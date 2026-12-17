@@ -432,6 +432,17 @@ def _pair_with_moments(K, xs, logc0, moments, prec, inverses):
 _FAST_PAIRING_MIN_PREC = 150
 
 
+def _fast_pairing_min_prec():
+    r"""
+    The number of moments from which the fast pairing is used:
+    ``_FAST_PAIRING_MIN_PREC``, or the value of the environment variable
+    ``DARMONPOINTS_FAST_PAIRING_MIN_PREC`` if set (with large divisors, as for
+    the group of level 5 in the quaternion algebra of discriminant 6 at
+    `p = 7`, the pairing with the moments is slow already at 100 moments).
+    """
+    v = os.environ.get("DARMONPOINTS_FAST_PAIRING_MIN_PREC", "")
+    return int(v) if v else _FAST_PAIRING_MIN_PREC
+
 
 def _fast_pairing_data(G, cocycle, Cp, prec):
     r"""
@@ -460,7 +471,7 @@ def _fast_pairing_data(G, cocycle, Cp, prec):
         return None
     p = ZZ(Cp.prime())
     n = V._depth - 1
-    if n < _FAST_PAIRING_MIN_PREC:
+    if n < _fast_pairing_min_prec():
         # At low precision, the matrices of moments are small and caching
         # them is faster
         return None
