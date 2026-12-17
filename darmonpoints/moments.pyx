@@ -2012,3 +2012,243 @@ def mobius_transform_points_many(list tasks, list divisors, p, N, t0, t1, slong 
         free(A.ns)
         free(A.status)
         fmpz_clear(fN); fmpz_clear(ft0); fmpz_clear(ft1); fmpz_clear(fp)
+
+
+# ----------------------------------------------------------------------
+# Moebius transforms with the repeated points merged in C
+# ----------------------------------------------------------------------
+
+cdef extern from "flint_wrap.h" nogil:
+    int fmpz_equal(const fmpz_t f, const fmpz_t g) noexcept
+    ulong fmpz_fdiv_ui(const fmpz_t g, ulong h) noexcept
+
+
+ctypedef struct _hash_args:
+    fmpz * ys
+    ulong * hashes
+    slong n
+    slong chunk
+
+
+cdef void _hash_worker(slong t, void * vargs) noexcept nogil:
+    cdef _hash_args * H = <_hash_args *> vargs
+    cdef slong i, lo = t * H.chunk, hi = lo + H.chunk
+    cdef ulong h0, h1
+    if hi > H.n:
+        hi = H.n
+    for i in range(lo, hi):
+        # 2^61 - 1 is prime: the residues of the two coordinates, mixed
+        h0 = fmpz_fdiv_ui(H.ys + 2 * i, <ulong> 2305843009213693951)
+        h1 = fmpz_fdiv_ui(H.ys + 2 * i + 1, <ulong> 2305843009213693951)
+        h0 = (h0 * <ulong> 0x9E3779B97F4A7C15) ^ (h1 + <ulong> 0x632BE59BD9B4E019 + (h0 << 6) + (h0 >> 2))
+        h0 ^= h0 >> 31
+        H.hashes[i] = h0
+
+
+def mobius_transform_merge_many(list tasks, list divisors, p, N, t0, t1, slong dK):
+    r"""
+    :func:`mobius_transform_points_many` (with the constants), followed by
+    the merging of :func:`darmonpoints.integrals._weight_classes`, without
+    building a Python object for every transformed point.
+
+    Return the pair ``(classes, ucoords)``: ``classes`` is the list of pairs
+    ``(w, points)`` that ``_weight_classes(*mobius_transform_points_many(...)[:2])``
+    returns (the repeated points merged by adding their weights, those of
+    weight zero dropped, grouped by weight; points as tuples of coordinates;
+    the same order: points by first occurrence, weights by first point), and
+    ``ucoords`` the coordinates of the product of the constants.
+
+    The transforms are computed in parallel as in
+    :func:`mobius_transform_points_many`; the points are hashed in parallel
+    and merged with a hash table (comparing the coordinates exactly).
+
+    EXAMPLES:
+
+    The same output as the transforms followed by ``_weight_classes``,
+    including points repeated by repeated tasks::
+
+        sage: from darmonpoints.moments import mobius_transform_points_many, mobius_transform_merge_many, set_num_threads, get_num_threads
+        sage: from darmonpoints.integrals import _weight_classes
+        sage: p = 7; N = p^9
+        sage: set_random_seed(5)
+        sage: divs = [([[p * ZZ.random_element(N // p), p * ZZ.random_element(N // p)] for _ in range(m)], [ZZ.random_element(-5, 6) for _ in range(m)]) for m in [3, 5]]
+        sage: tasks = [(ZZ.random_element(N), ZZ.random_element(N), p * ZZ.random_element(N), 1 + p * ZZ.random_element(N), choice([-2, 1, 3]), choice([0, 1])) for _ in range(20)]
+        sage: tasks += tasks[:7] + [(a, b, c, d, -k, j) for a, b, c, d, k, j in tasks[3:5]]
+        sage: P, W, U = mobius_transform_points_many(tasks, divs, p, N, 3, 1, 2)
+        sage: old = get_num_threads()
+        sage: for nt in [1, 3]:
+        ....:     set_num_threads(nt)
+        ....:     C, V = mobius_transform_merge_many(tasks, divs, p, N, 3, 1, 2)
+        ....:     assert C == _weight_classes(P, W) and V == U
+        sage: set_num_threads(old)
+        sage: sum(len(pts) for w, pts in C) < len(P)
+        True
+
+    Over `\ZZ` (``dK = 1``)::
+
+        sage: divs1 = [([[p * ZZ.random_element(N // p)] for _ in range(m)], [ZZ.random_element(-3, 4) for _ in range(m)]) for m in [4, 2]]
+        sage: tasks1 = [(ZZ.random_element(N), ZZ.random_element(N), p * ZZ.random_element(N), 1 + p * ZZ.random_element(N), choice([-1, 2]), choice([0, 1])) for _ in range(10)]
+        sage: tasks1 += tasks1
+        sage: P1, W1, U1 = mobius_transform_points_many(tasks1, divs1, p, N, 0, 0, 1)
+        sage: mobius_transform_merge_many(tasks1, divs1, p, N, 0, 0, 1) == (_weight_classes(P1, W1), U1)
+        True
+    """
+    cdef _mobius_args A
+    cdef _hash_args H
+    cdef fmpz_t fN, ft0, ft1, fp
+    cdef slong ntasks = len(tasks), ndiv = len(divisors), npts_div = 0, nout = 0
+    cdef slong i, k, j, m, cap, pos, nuniq, nchunks, wk, maxc = 0, maxn = 0
+    cdef int nthreads, st, found
+    cdef fmpz * u
+    cdef slong * table = NULL
+    cdef slong * uniq_idx = NULL
+    cdef slong * uniq_w = NULL
+    cdef ulong * uniq_hash = NULL
+    cdef ulong h
+    H.hashes = NULL
+    fmpz_init(fN); fmpz_init(ft0); fmpz_init(ft1); fmpz_init(fp)
+    _to_fmpz(fN, N); _to_fmpz(ft0, t0); _to_fmpz(ft1, t1); _to_fmpz(fp, p)
+    A.O.dK = dK
+    A.O.N = fN
+    A.O.t0 = ft0
+    A.O.t1 = ft1
+    A.p = fp
+    A.with_constant = True
+    for xs, ns in divisors:
+        npts_div += len(xs)
+        for n in ns:
+            maxn = max(maxn, abs(n))
+    for tsk in tasks:
+        nout += len(divisors[tsk[5]][0])
+        maxc = max(maxc, abs(tsk[4]))
+    # The merged weights are added in a C long
+    if Integer(maxc) * Integer(maxn) * Integer(nout + 1) >= Integer(2)**62:
+        raise OverflowError("weights too large for mobius_transform_merge_many")
+    A.mats = _fmpz_vec_init(4 * ntasks + 4)
+    A.xs = _fmpz_vec_init(2 * npts_div + 2)
+    A.ys = _fmpz_vec_init(2 * nout + 2)
+    A.units = _fmpz_vec_init(2 * ntasks + 2)
+    A.coeffs = <slong *> malloc((ntasks + 1) * sizeof(slong))
+    A.divisor = <slong *> malloc((ntasks + 1) * sizeof(slong))
+    A.out_start = <slong *> malloc((ntasks + 1) * sizeof(slong))
+    A.dstart = <slong *> malloc((ndiv + 1) * sizeof(slong))
+    A.ns = <slong *> malloc((npts_div + 1) * sizeof(slong))
+    A.status = <int *> malloc((ntasks + 1) * sizeof(int))
+    try:
+        if (A.coeffs == NULL or A.divisor == NULL or A.out_start == NULL
+                or A.dstart == NULL or A.ns == NULL or A.status == NULL):
+            raise MemoryError
+        i = 0
+        for k in range(ndiv):
+            xs, ns = divisors[k]
+            A.dstart[k] = i
+            for m in range(len(xs)):
+                _to_fmpz(A.xs + 2 * i, xs[m][0])
+                if dK == 2:
+                    _to_fmpz(A.xs + 2 * i + 1, xs[m][1])
+                A.ns[i] = ns[m]
+                i += 1
+        A.dstart[ndiv] = i
+        m = 0
+        for k in range(ntasks):
+            tsk = tasks[k]
+            for j in range(4):
+                _to_fmpz(A.mats + 4 * k + j, tsk[j])
+                fmpz_mod(A.mats + 4 * k + j, A.mats + 4 * k + j, fN)
+            A.coeffs[k] = tsk[4]
+            A.divisor[k] = tsk[5]
+            A.out_start[k] = m
+            m += len(divisors[tsk[5]][0])
+        nthreads = _threads()
+        _parallel_do(_mobius_worker, &A, ntasks, nthreads)
+        for k in range(ntasks):
+            st = A.status[k]
+            if st == 1:
+                raise ZeroDivisionError("not a unit")
+            if st == 2:
+                raise ValueError("the transformed point is not in the maximal ideal")
+        # hashes of the points, in parallel
+        H.ys = A.ys
+        H.n = nout
+        H.hashes = <ulong *> malloc((nout + 1) * sizeof(ulong))
+        cap = 16
+        while cap < 2 * nout:
+            cap *= 2
+        table = <slong *> malloc(cap * sizeof(slong))
+        uniq_idx = <slong *> malloc((nout + 1) * sizeof(slong))
+        uniq_w = <slong *> malloc((nout + 1) * sizeof(slong))
+        uniq_hash = <ulong *> malloc((nout + 1) * sizeof(ulong))
+        if H.hashes == NULL or table == NULL or uniq_idx == NULL or uniq_w == NULL or uniq_hash == NULL:
+            raise MemoryError
+        H.chunk = 4096
+        nchunks = (nout + H.chunk - 1) // H.chunk
+        if nchunks > 0:
+            _parallel_do(_hash_worker, &H, nchunks, nthreads)
+        # merge, in the order of the points (task by task)
+        for pos in range(cap):
+            table[pos] = -1
+        nuniq = 0
+        with nogil:
+            for k in range(ntasks):
+                for m in range(A.dstart[A.divisor[k] + 1] - A.dstart[A.divisor[k]]):
+                    i = A.out_start[k] + m
+                    wk = A.coeffs[k] * A.ns[A.dstart[A.divisor[k]] + m]
+                    h = H.hashes[i]
+                    pos = <slong> (h & <ulong> (cap - 1))
+                    found = 0
+                    while table[pos] != -1:
+                        j = table[pos]
+                        if (uniq_hash[j] == h and fmpz_equal(A.ys + 2 * uniq_idx[j], A.ys + 2 * i)
+                                and fmpz_equal(A.ys + 2 * uniq_idx[j] + 1, A.ys + 2 * i + 1)):
+                            uniq_w[j] += wk
+                            found = 1
+                            break
+                        pos = (pos + 1) & (cap - 1)
+                    if not found:
+                        table[pos] = nuniq
+                        uniq_idx[nuniq] = i
+                        uniq_w[nuniq] = wk
+                        uniq_hash[nuniq] = h
+                        nuniq += 1
+        classes = {}
+        for j in range(nuniq):
+            if uniq_w[j] == 0:
+                continue
+            i = uniq_idx[j]
+            if dK == 2:
+                y = (_from_fmpz(A.ys + 2 * i), _from_fmpz(A.ys + 2 * i + 1))
+            else:
+                y = (_from_fmpz(A.ys + 2 * i),)
+            w = Integer(uniq_w[j])
+            try:
+                classes[w].append(y)
+            except KeyError:
+                classes[w] = [y]
+        # product of the constants
+        u = _fmpz_vec_init(8)
+        try:
+            fmpz_one(u + 0)
+            for k in range(ntasks):
+                _ok_mul(u + 0, u + 1, u + 0, u + 1, A.units + 2 * k, A.units + 2 * k + 1, &A.O, u + 2)
+            ucoords = [_from_fmpz(u + 0), _from_fmpz(u + 1)] if dK == 2 else [_from_fmpz(u + 0)]
+        finally:
+            _fmpz_vec_clear(u, 8)
+        return list(classes.items()), ucoords
+    finally:
+        _fmpz_vec_clear(A.mats, 4 * ntasks + 4)
+        _fmpz_vec_clear(A.xs, 2 * npts_div + 2)
+        _fmpz_vec_clear(A.ys, 2 * nout + 2)
+        _fmpz_vec_clear(A.units, 2 * ntasks + 2)
+        free(A.coeffs)
+        free(A.divisor)
+        free(A.out_start)
+        free(A.dstart)
+        free(A.ns)
+        free(A.status)
+        free(H.hashes)
+        free(table)
+        free(uniq_idx)
+        free(uniq_w)
+        free(uniq_hash)
+        fmpz_clear(fN); fmpz_clear(ft0); fmpz_clear(ft1); fmpz_clear(fp)
+

@@ -3,6 +3,7 @@
 ##  INTEGRATION     ##
 ##                  ##
 ######################
+import os
 from collections import defaultdict
 from itertools import chain, groupby, islice, product, starmap, tee
 from operator import mul
@@ -483,19 +484,37 @@ def _finish_pairing(data):
     r"""
     The sum of the pairings recorded by :func:`_collect_pairing_points`.
     """
-    from .moments import mobius_transform_points_many, power_sums_many
+    from .moments import (
+        mobius_transform_merge_many,
+        mobius_transform_points_many,
+        power_sums_many,
+    )
 
     O, p, N, d = data["O"], data["p"], data["N"], data["d"]
     t0, t1 = data["t0"], data["t1"]
     # The transformed points of each generator, grouped by weight, and then
-    # all the power sums at once (with more work to share among threads)
+    # all the power sums at once (with more work to share among threads).
+    # The points are merged in C (mobius_transform_merge_many), unless
+    # DARMONPOINTS_PAIRING_MERGE=legacy: the same classes, without a Python
+    # object for each of the (many, often repeated) transformed points.
+    merge_in_c = os.environ.get("DARMONPOINTS_PAIRING_MERGE", "") != "legacy"
     problems = []
     units = []
     for acc in data["acc"]:
-        points, weights, u = mobius_transform_points_many(
-            acc["tasks"], data["divisors"], p, N, t0, t1, d
-        )
-        problems.append(_weight_classes(points, weights))
+        classes = None
+        if merge_in_c:
+            try:
+                classes, u = mobius_transform_merge_many(
+                    acc["tasks"], data["divisors"], p, N, t0, t1, d
+                )
+            except OverflowError:
+                classes = None
+        if classes is None:
+            points, weights, u = mobius_transform_points_many(
+                acc["tasks"], data["divisors"], p, N, t0, t1, d
+            )
+            classes = _weight_classes(points, weights)
+        problems.append(classes)
         units.append(u)
     lengths = set(len(cf) for cf, _ in data["polys"])
     if len(lengths) == 1:
