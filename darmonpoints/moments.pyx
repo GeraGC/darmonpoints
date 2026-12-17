@@ -2021,6 +2021,7 @@ def mobius_transform_points_many(list tasks, list divisors, p, N, t0, t1, slong 
 cdef extern from "flint_wrap.h" nogil:
     int fmpz_equal(const fmpz_t f, const fmpz_t g) noexcept
     ulong fmpz_fdiv_ui(const fmpz_t g, ulong h) noexcept
+    ulong fmpz_remove(fmpz_t rop, const fmpz_t op, const fmpz_t f) noexcept
 
 
 ctypedef struct _hash_args:
@@ -2252,3 +2253,286 @@ def mobius_transform_merge_many(list tasks, list divisors, p, N, t0, t1, slong d
         free(uniq_hash)
         fmpz_clear(fN); fmpz_clear(ft0); fmpz_clear(ft1); fmpz_clear(fp)
 
+
+# ----------------------------------------------------------------------
+# Edge data of the integration (integrals._locally_analytic_data), in C
+# ----------------------------------------------------------------------
+
+ctypedef struct _edge_args:
+    _ok_ctx O          # arithmetic modulo M = p^W
+    fmpz * p
+    fmpz * NX          # p^n: modulus of the output coordinates
+    slong W
+    slong n
+    slong npts
+    fmpz * P           # 2 coordinates of each point of the divisor
+    slong * ns         # multiplicity of each point
+    fmpz * mats        # a, b, c, d of each edge
+    fmpz * xs          # 2 coordinates (modulo p^n) of x_P for each (edge, point)
+    fmpz * c0          # 2 coordinates of the constant of each edge
+    slong * c0val      # valuation part of the constant of each edge
+    slong * vmax       # largest valuation of a * P + b over the points of each edge
+    int * status       # 0 ok, 1 subdivide, 2 not handled here
+
+
+cdef inline slong _vp(const fmpz * x, const fmpz * p, slong cap, fmpz * tmp) noexcept nogil:
+    cdef slong v
+    if fmpz_is_zero(x):
+        return cap
+    v = <slong> fmpz_remove(tmp, x, p)
+    return v if v < cap else cap
+
+
+cdef void _edge_worker(slong e, void * vargs) noexcept nogil:
+    cdef _edge_args * A = <_edge_args *> vargs
+    cdef slong npts = A.npts
+    cdef fmpz * tmp = _fmpz_vec_init(8)
+    cdef fmpz * w = _fmpz_vec_init(12)
+    cdef fmpz * num = _fmpz_vec_init(2 * npts + 2)
+    cdef fmpz * norms = _fmpz_vec_init(npts + 1)
+    cdef fmpz * prefix = _fmpz_vec_init(npts + 1)
+    cdef slong * vs = <slong *> malloc((npts + 1) * sizeof(slong))
+    if vs == NULL:
+        A.status[e] = 2
+    else:
+        A.status[e] = _edge_task(A, e, tmp, w, num, norms, prefix, vs)
+    free(vs)
+    _fmpz_vec_clear(tmp, 8)
+    _fmpz_vec_clear(w, 12)
+    _fmpz_vec_clear(num, 2 * npts + 2)
+    _fmpz_vec_clear(norms, npts + 1)
+    _fmpz_vec_clear(prefix, npts + 1)
+
+
+cdef int _edge_task(_edge_args * A, slong e, fmpz * tmp, fmpz * w, fmpz * num, fmpz * norms,
+                    fmpz * prefix, slong * vs) noexcept nogil:
+    r"""
+    The edge data of the edge ``e`` (see :func:`edge_data_many`). Return 0,
+    or 1 if the edge must be subdivided, or 2 if it is not handled here.
+    """
+    cdef _ok_ctx * O = &A.O
+    cdef fmpz * a = A.mats + 4 * e
+    cdef slong W = A.W, npts = A.npts, i, v, vn, vmax = 0, c0val = 0, nP
+    cdef fmpz * P
+    cdef fmpz * u
+    cdef fmpz * x
+    fmpz_one(prefix + 0)
+    for i in range(npts):
+        P = A.P + 2 * i
+        u = A.xs + 2 * (e * npts + i)
+        # u = a P + b (made a unit below), num = c P + d
+        fmpz_mul(tmp, a + 0, P)
+        fmpz_add(tmp, tmp, a + 1)
+        fmpz_mod(u, tmp, O.N)
+        fmpz_mul(tmp, a + 0, P + 1)
+        fmpz_mod(u + 1, tmp, O.N)
+        fmpz_mul(tmp, a + 2, P)
+        fmpz_add(tmp, tmp, a + 3)
+        fmpz_mod(num + 2 * i, tmp, O.N)
+        fmpz_mul(tmp, a + 2, P + 1)
+        fmpz_mod(num + 2 * i + 1, tmp, O.N)
+        v = _vp(u, A.p, W, tmp)
+        vn = _vp(u + 1, A.p, W, tmp)
+        if vn < v:
+            v = vn
+        vn = _vp(num + 2 * i, A.p, W, tmp)
+        nP = _vp(num + 2 * i + 1, A.p, W, tmp)
+        if nP < vn:
+            vn = nP
+        if vn < W and vn - v <= 0:
+            return 1  # x_P is not in the maximal ideal
+        if 4 * v >= W or 2 * vn >= W or W - 2 * v < A.n + 1:
+            return 2  # not enough precision for a safe answer
+        if v > 0:
+            fmpz_pow_ui(w + 0, A.p, <ulong> v)
+            fmpz_divexact(u, u, w + 0)
+            fmpz_divexact(u + 1, u + 1, w + 0)
+        vs[i] = v
+        if v > vmax:
+            vmax = v
+        c0val += A.ns[i] * v
+        _ok_norm(norms + i, u, u + 1, O, tmp)
+        fmpz_mul(tmp, prefix + i, norms + i)
+        fmpz_mod(prefix + i + 1, tmp, O.N)
+    # inverses of the norms (one modular inversion)
+    if not fmpz_invmod(w + 1, prefix + npts, O.N):
+        return 2
+    for i in range(npts - 1, -1, -1):
+        fmpz_mul(tmp, w + 1, prefix + i)
+        fmpz_mul(w + 1, w + 1, norms + i)
+        fmpz_mod(w + 1, w + 1, O.N)
+        fmpz_mod(norms + i, tmp, O.N)
+    # w + 2, w + 3: product of (-u)^n_P over n_P > 0; w + 4, w + 5: over n_P < 0
+    fmpz_one(w + 2)
+    fmpz_zero(w + 3)
+    fmpz_one(w + 4)
+    fmpz_zero(w + 5)
+    for i in range(npts):
+        u = A.xs + 2 * (e * npts + i)
+        nP = A.ns[i]
+        # constant: -u
+        fmpz_neg(w + 6, u)
+        fmpz_mod(w + 6, w + 6, O.N)
+        fmpz_neg(w + 7, u + 1)
+        fmpz_mod(w + 7, w + 7, O.N)
+        if nP > 0:
+            _ok_mul_pow(w + 2, w + 3, w + 6, w + 7, <ulong> nP, O, tmp)
+        elif nP < 0:
+            _ok_mul_pow(w + 4, w + 5, w + 6, w + 7, <ulong> (-nP), O, tmp)
+        # x = num u^-1 / p^v, with u^-1 = conj(u) / N(u)
+        _ok_conj(w + 8, w + 9, u, u + 1, O, tmp)
+        fmpz_mul(w + 8, w + 8, norms + i)
+        fmpz_mod(w + 8, w + 8, O.N)
+        fmpz_mul(w + 9, w + 9, norms + i)
+        fmpz_mod(w + 9, w + 9, O.N)
+        x = u  # overwrite u with x
+        _ok_mul(x, x + 1, num + 2 * i, num + 2 * i + 1, w + 8, w + 9, O, tmp)
+        v = vs[i]
+        if v > 0:
+            fmpz_pow_ui(w + 0, A.p, <ulong> v)
+            if not (fmpz_divisible(x, w + 0) and fmpz_divisible(x + 1, w + 0)):
+                return 2
+            fmpz_divexact(x, x, w + 0)
+            fmpz_divexact(x + 1, x + 1, w + 0)
+        fmpz_mod(x, x, A.NX)
+        fmpz_mod(x + 1, x + 1, A.NX)
+    if not _ok_inv(w + 4, w + 5, w + 4, w + 5, O, tmp):
+        return 2
+    _ok_mul(A.c0 + 2 * e, A.c0 + 2 * e + 1, w + 2, w + 3, w + 4, w + 5, O, tmp)
+    A.c0val[e] = c0val
+    A.vmax[e] = vmax
+    return 0
+
+
+def edge_data_many(list edges, list points, list ns, p, slong W, slong n, t0, t1, slong dK):
+    r"""
+    The edge data of :func:`darmonpoints.integrals._locally_analytic_data` for
+    several edges at once, in parallel.
+
+    INPUT:
+
+    - ``edges`` -- list of tuples ``(a, b, c, d)`` of integers: the matrices
+      of the edges, known modulo `p^W`
+    - ``points``, ``ns`` -- the coordinates (lists of ``dK`` integers, in
+      the basis `1, g` of `O = \ZZ_p[g]/(g^2 - t_1 g - t_0)` or of `\ZZ_p`)
+      of the points `P` of the divisor, known modulo `p^W`, and their
+      multiplicities
+    - ``W`` -- the precision of the input; ``n`` -- the precision wanted for
+      the points `x_P`
+
+    For each edge, with `h_P = a P + b = p^{v_P} u_P` (`u_P` a unit), this
+    computes the points `x_P = (c P + d) / h_P` modulo `p^n`, the constant
+    `c_0 = \prod_P (-u_P)^{n_P}` modulo `p^{W - \max v_P}` and
+    `\sum_P n_P v_P`. All the input digits are used as exact integers, so `x_P`
+    is right modulo `p^{W - 2 v_P}` and `u_P` modulo `p^{W - v_P}`.
+
+    OUTPUT: a list with an entry for each edge: ``None`` if some `x_P` is
+    not in the maximal ideal (the edge must be subdivided), ``False`` if the
+    edge is not handled here (not enough precision: `W - 2 v_P \leq n`, or
+    a degenerate point), and otherwise the tuple ``(xs, c0, prec_c0,
+    c0val)``, with ``xs`` the list of the coordinates of the `x_P` modulo
+    `p^n` and ``c0`` those of `c_0` modulo `p^{W}` (right modulo
+    `p^{\mathrm{prec\_c0}}`).
+
+    EXAMPLES:
+
+    Compared with the same computation in `\QQ_{7^2}`::
+
+        sage: from darmonpoints.moments import edge_data_many
+        sage: p, W, n = 7, 40, 20
+        sage: R.<y> = ZZ[]
+        sage: K.<g> = Qq(p^2, W, modulus=y^2 - y + 3)
+        sage: set_random_seed(3)
+        sage: pts = [K([ZZ.random_element(p^W), ZZ.random_element(p^W)]) for _ in range(5)]
+        sage: pts.append(p * K([1 + p * ZZ.random_element(p^W), ZZ.random_element(p^W)]))
+        sage: ns = [1, -1, 2, -3, 1, 2]
+        sage: edges = [(p * ZZ.random_element(p^W), 1 + p * ZZ.random_element(p^W), p * ZZ.random_element(p^W), p * ZZ.random_element(p^W)) for _ in range(3)]
+        sage: edges.append((1, 0, p^3, p^3))
+        sage: coords = lambda z: ([ZZ(c) for c in z.polynomial().list()] + [0, 0])[:2]
+        sage: ans = edge_data_many(edges, [coords(P) for P in pts], ns, p, W, n, -3, 1, 2)
+        sage: for (a, b, c, d), r in zip(edges, ans):
+        ....:     xs = [K(c * P + d) / K(a * P + b) for P in pts]
+        ....:     c0 = prod((-K(a * P + b)).unit_part()^m for P, m in zip(pts, ns))
+        ....:     assert all((K(xc) - x0).valuation() >= n for xc, x0 in zip(r[0], xs))
+        ....:     assert (K(r[1]) - c0).valuation() >= r[2]
+        ....:     assert r[3] == sum(m * K(a * P + b).valuation() for P, m in zip(pts, ns))
+        sage: [r[2] for r in ans], [r[3] for r in ans]
+        ([40, 40, 40, 39], [0, 0, 0, 4])
+
+    An edge where some `x_P` is not in the maximal ideal::
+
+        sage: edge_data_many([(0, 1, 1, 0)], [coords(P) for P in pts], ns, p, W, n, -3, 1, 2)
+        [None]
+    """
+    cdef _edge_args A
+    cdef fmpz_t fM, fp, fNX, ft0, ft1
+    cdef slong nedges = len(edges), npts = len(points), i, e, j
+    cdef int nthreads
+    if npts == 0:
+        return [([], [1, 0][:dK], W, 0) for _ in edges]
+    fmpz_init(fM); fmpz_init(fp); fmpz_init(fNX); fmpz_init(ft0); fmpz_init(ft1)
+    _to_fmpz(fp, p)
+    fmpz_pow_ui(fM, fp, <ulong> W)
+    fmpz_pow_ui(fNX, fp, <ulong> n)
+    _to_fmpz(ft0, t0 if dK == 2 else 0)
+    _to_fmpz(ft1, t1 if dK == 2 else 0)
+    A.O.dK = dK
+    A.O.N = fM
+    A.O.t0 = ft0
+    A.O.t1 = ft1
+    A.p = fp
+    A.NX = fNX
+    A.W = W
+    A.n = n
+    A.npts = npts
+    A.P = _fmpz_vec_init(2 * npts + 2)
+    A.ns = <slong *> malloc((npts + 1) * sizeof(slong))
+    A.mats = _fmpz_vec_init(4 * nedges + 4)
+    A.xs = _fmpz_vec_init(2 * nedges * npts + 2)
+    A.c0 = _fmpz_vec_init(2 * nedges + 2)
+    A.c0val = <slong *> malloc((nedges + 1) * sizeof(slong))
+    A.vmax = <slong *> malloc((nedges + 1) * sizeof(slong))
+    A.status = <int *> malloc((nedges + 1) * sizeof(int))
+    try:
+        if A.ns == NULL or A.c0val == NULL or A.vmax == NULL or A.status == NULL:
+            raise MemoryError
+        for i in range(npts):
+            _to_fmpz(A.P + 2 * i, points[i][0])
+            fmpz_mod(A.P + 2 * i, A.P + 2 * i, fM)
+            if dK == 2:
+                _to_fmpz(A.P + 2 * i + 1, points[i][1])
+                fmpz_mod(A.P + 2 * i + 1, A.P + 2 * i + 1, fM)
+            A.ns[i] = ns[i]
+        for e in range(nedges):
+            for j in range(4):
+                _to_fmpz(A.mats + 4 * e + j, edges[e][j])
+                fmpz_mod(A.mats + 4 * e + j, A.mats + 4 * e + j, fM)
+        nthreads = _threads()
+        _parallel_do(_edge_worker, &A, nedges, nthreads)
+        ans = []
+        for e in range(nedges):
+            if A.status[e] == 1:
+                ans.append(None)
+                continue
+            if A.status[e] == 2:
+                ans.append(False)
+                continue
+            if dK == 2:
+                xs = [[_from_fmpz(A.xs + 2 * (e * npts + i)), _from_fmpz(A.xs + 2 * (e * npts + i) + 1)]
+                      for i in range(npts)]
+                c0 = [_from_fmpz(A.c0 + 2 * e), _from_fmpz(A.c0 + 2 * e + 1)]
+            else:
+                xs = [[_from_fmpz(A.xs + 2 * (e * npts + i))] for i in range(npts)]
+                c0 = [_from_fmpz(A.c0 + 2 * e)]
+            ans.append((xs, c0, W - A.vmax[e], A.c0val[e]))
+        return ans
+    finally:
+        _fmpz_vec_clear(A.P, 2 * npts + 2)
+        _fmpz_vec_clear(A.mats, 4 * nedges + 4)
+        _fmpz_vec_clear(A.xs, 2 * nedges * npts + 2)
+        _fmpz_vec_clear(A.c0, 2 * nedges + 2)
+        free(A.ns)
+        free(A.c0val)
+        free(A.vmax)
+        free(A.status)
+        fmpz_clear(fM); fmpz_clear(fp); fmpz_clear(fNX); fmpz_clear(ft0); fmpz_clear(ft1)

@@ -273,6 +273,140 @@ def _locally_analytic_data(G, divisor, prec=None, depth=1):
         edgelist = newedgelist
 
 
+def _edge_data_python(K, divisor, a, b, c, d):
+    r"""
+    The body of :func:`_locally_analytic_data` for one edge: ``None`` if the
+    edge must be subdivided, and otherwise ``(xs, c0val, c0unit)``.
+    """
+    c0unit = K.one()
+    c0val = 0
+    xs = []
+    for P, n in divisor:
+        hp0 = K(a * P + b)
+        x = K(c * P + d) / hp0
+        if x.valuation() <= 0:
+            return None
+        xs.append((x, QQ(n)))
+        c0unit *= (-hp0).unit_part() ** n
+        c0val += n * hp0.valuation()
+    return xs, c0val, c0unit
+
+
+def _locally_analytic_data_fast(G, divisor, data, prec=None, depth=1):
+    r"""
+    :func:`_locally_analytic_data` for the fast pairing (``data`` from
+    :func:`_fast_pairing_data`), with the points `x_P` given by their
+    coordinates modulo `p^n` (as :func:`_collect_pairing_points` uses them):
+    yields ``((h, rev), (xcoords, ns), c0val, c0unit)``, in the same order and
+    with the same subdivisions.
+
+    The edges of each level are computed at once, in C
+    (:func:`darmonpoints.moments.edge_data_many`), from the digits of the
+    points and of the matrices of the edges, modulo `p^W` (`W` the least of
+    their absolute precisions and the precision cap); an edge that this does
+    not handle (not enough precision for `x_P` modulo `p^n`) is computed as
+    in :func:`_locally_analytic_data`, and so is everything if a point is not
+    integral.
+    """
+    from .moments import edge_data_many
+
+    if depth % 2 != 1:
+        raise NotImplementedError("Need to allow for reversed edges.")
+    K = divisor.parent().base_ring()
+    if prec is None:
+        prec = K.precision_cap()
+    O, p, n, N = data["O"], data["p"], data["n"], data["N"]
+    dK, t0, t1 = data["d"], data["t0"], data["t1"]
+    pts = list(divisor)
+    ns = [ZZ(m) for _, m in pts]
+
+    def from_python(r):
+        xs, c0val, c0unit = r
+        return ([[o % N for o in O.coords(xP)] for xP, _ in xs], ns), c0val, c0unit
+
+    def absprec(z):
+        pa = z.precision_absolute()
+        return None if pa == Infinity else ZZ(pa)
+
+    # The points may have negative valuation (e.g. after the twist by w_p):
+    # with P = P0 / p^s, x_P = (c P0 + d p^s) / (a P0 + b p^s), the unit part
+    # of a P + b is that of a P0 + b p^s, and its valuation is s less.
+    try:
+        s = max([0] + [-ZZ(P.valuation()) for P, _ in pts if not P.is_zero()])
+        ps = p**s
+        pcoords = [O.coords(P * ps) for P, _ in pts]
+        W0 = min(
+            [ZZ(prec)]
+            + [w + s for w in (absprec(P) for P, _ in pts) if w is not None]
+        )
+    except (ValueError, TypeError, ArithmeticError):
+        pcoords = None
+    edgelist = [
+        ((-1) ** (depth + 1), o, QQ(1) / QQ(p + 1)) for o in G.get_covering(depth)
+    ]
+    while len(edgelist) > 0:
+        newedgelist = []
+        mats = []
+        shifts = []
+        W = W0 if pcoords is not None else None
+        for parity, (rev, h), wt in edgelist:
+            assert not rev  # TODO: allow for reversed edges as well
+            m = [K(o) for o in G.embed(h, prec).list()]
+            mats.append(m)
+            # The Moebius map of p^t m is that of m: make the matrix integral
+            t = max([0] + [-ZZ(o.valuation()) for o in m if not o.is_zero()])
+            shifts.append(t)
+            if W is not None:
+                # b and d are also multiplied by p^s
+                W = min(
+                    [W]
+                    + [
+                        w + t + (s if k in (1, 3) else 0)
+                        for k, w in enumerate(absprec(o) for o in m)
+                        if w is not None
+                    ]
+                )
+        ints = None
+        if W is not None and W > n:
+            try:
+                ints = []
+                for m, t in zip(mats, shifts):
+                    pt = p**t
+                    cc = [O.coords(o * pt) for o in m]
+                    # the matrices of the edges have entries in Q_p
+                    if any(c != 0 for row in cc for c in row[1:]):
+                        ints = None
+                        break
+                    ints.append((cc[0][0], cc[1][0] * ps, cc[2][0], cc[3][0] * ps))
+            except (ValueError, TypeError, ArithmeticError):
+                ints = None
+        if ints is not None:
+            results = edge_data_many(ints, pcoords, ns, p, W, n, t0, t1, dK)
+        else:
+            results = [False] * len(edgelist)
+        for (parity, (rev, h), wt), m, t, r in zip(edgelist, mats, shifts, results):
+            if r is False:
+                r = _edge_data_python(K, divisor, *m)
+                if r is not None:
+                    r = from_python(r)
+            elif r is not None:
+                xcoords, c0, pc0, c0val = r
+                # a P + b = (kernel's a P0 + b p^s) / p^(s + t)
+                r = (xcoords, ns), ZZ(c0val) - (s + t) * sum(ns), O.element(c0, pc0)
+            if r is None:
+                verbose("Subdividing because (Valuation problem)...")
+                newedgelist.extend(
+                    [
+                        ((-1) ** 2 * parity, o, wt / QQ(p**2))
+                        for o in G.subdivide([(rev, h)], parity, 2)
+                    ]
+                )
+                continue
+            xs, c0val, c0unit = r
+            yield ((h, rev), xs, c0val, c0unit)
+        edgelist = newedgelist
+
+
 def _pair_with_moments(K, xs, logc0, moments, prec, inverses):
     r"""
     The pairing of `\log(c_0) + \sum_P n_P \log(1 - x_P z)` (truncated at
@@ -296,6 +430,7 @@ def _pair_with_moments(K, xs, logc0, moments, prec, inverses):
 # slower than pairing with the moments; above, it is faster, and it does not
 # need to keep the matrices of moments, which take a lot of memory)
 _FAST_PAIRING_MIN_PREC = 150
+
 
 
 def _fast_pairing_data(G, cocycle, Cp, prec):
@@ -355,6 +490,7 @@ def _fast_pairing_data(G, cocycle, Cp, prec):
         H=H,
         O=O,
         p=p,
+        n=n,
         N=N,
         d=O.d,
         t0=t0,
@@ -408,8 +544,12 @@ def _collect_pairing_points(G, cocycle, g, h, xs, c0, data):
     fgrad = H.fox_gradient(tuple(x.word_rep))
     Mh = Gpn(hp).matrix()
     local = data["local"]
-    xcoords = [[o % N for o in O.coords(xP)] for xP, _ in xs]
-    ns = [ZZ(nP) for _, nP in xs]
+    if isinstance(xs, tuple):
+        # (coordinates modulo N, multiplicities), from _locally_analytic_data_fast
+        xcoords, ns = xs
+    else:
+        xcoords = [[o % N for o in O.coords(xP)] for xP, _ in xs]
+        ns = [ZZ(nP) for _, nP in xs]
     divisors = data["divisors"]
     kdiv = len(divisors)
     divisors.append((xcoords, ns))
@@ -570,11 +710,18 @@ def integrate_H1(
     resval = ZZ(0)
     inverses = [None] + [Cp(QQ(1) / m) for m in range(1, prec + 1)]
     fast = _fast_pairing_data(G, cocycle, Cp, prec)
+    # The edge data of the fast pairing in C (_locally_analytic_data_fast),
+    # unless DARMONPOINTS_PAIRING_EDGES=legacy
+    fast_edges = os.environ.get("DARMONPOINTS_PAIRING_EDGES", "") != "legacy"
     for g, D in cycle:
         if twist:
             D = D.left_act_by_matrix(G.embed(G.wp(), prec).change_ring(Cp))
             g = g.conjugate_by(G.wp() ** -1)
-        for (h, rev), xs, c0val, c0unit in _locally_analytic_data(G, D, prec, depth):
+        if fast is not None and fast_edges:
+            edge_data = _locally_analytic_data_fast(G, D, fast, prec, depth)
+        else:
+            edge_data = _locally_analytic_data(G, D, prec, depth)
+        for (h, rev), xs, c0val, c0unit in edge_data:
             mu0 = cocycle["liftee"].evaluate(g, h, at_identity=G.use_shapiro())[0]
             if fast is not None:
                 if rev:
