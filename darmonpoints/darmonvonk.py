@@ -1276,13 +1276,14 @@ class DVCocycle(SageObject):
         return Div([(n.sign(), P) for P, n in ans])
 
 
-def prime_list_candidates(D1, D2, extra_conductor_1=1, extra_conductor_2=1):
+def prime_list_candidates(D1, D2, extra_conductor_1=1, extra_conductor_2=1, S=1):
     r"""
     The primes `\ell` dividing `(D_1 D_2 - x^2)/4` for some `x`, and not split in
     `\QQ(\sqrt{D_1})` nor in `\QQ(\sqrt{D_2})`. Here `D_i` is the discriminant of the
     order that ``Di`` stands for (see :func:`darmonpoints.util.discriminant_conductor`;
     the maximal order for a fundamental discriminant or a radicand like 3), multiplied by
-    the square of ``extra_conductor_i``.
+    the square of ``extra_conductor_i``. With ``S > 1`` only the `x` with `4 S \mid D_1 D_2 - x^2` are used
+    (the default ``S = 1`` is the original behaviour).
 
     EXAMPLES::
 
@@ -1316,7 +1317,7 @@ def prime_list_candidates(D1, D2, extra_conductor_1=1, extra_conductor_2=1):
         )
     for x in range(RR(D1D2).sqrt().ceil()):
         res = D1D2 - x * x
-        if res % 4 == 0:
+        if res % (4 * S) == 0:
             for p, _ in (res // 4).factor():
                 if kronecker_symbol(D1, p) != 1 and kronecker_symbol(D2, p) != 1:
                     prime_list.add(p)
