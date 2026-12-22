@@ -122,7 +122,10 @@ class TestFrozenSymbols(unittest.TestCase):
                   "FORBID_MAGMA_ENV", "encode_real", "decode_real", "encode_quaternion", "decode_quaternion"):
             self.assertTrue(hasattr(gio, n), n)
         self.assertEqual(gio.FORBID_MAGMA_ENV, "DARMONPOINTS_FORBID_MAGMA")
-        self.assertEqual(gio.SCHEMA_VERSION, 1)
+        # store contract after WP 0c: writers produce schema 2, readers accept 1 and 2 forever
+        self.assertEqual(gio.SCHEMA_VERSION, 2)
+        self.assertIn(1, gio.READABLE_SCHEMA_VERSIONS)
+        self.assertIn(2, gio.READABLE_SCHEMA_VERSIONS)
         self.assertFalse(issubclass(gio.MagmaForbiddenError, ImportError))
 
 
