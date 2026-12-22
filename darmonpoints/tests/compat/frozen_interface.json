@@ -178,7 +178,7 @@
   "darmonpoints.darmonpoints.construct_homology_cycle": {
    "kind": "callable",
    "research_private": false,
-   "signature": "(P, G, D, prec, hecke_poly_getter, outfile=None, max_n=None, elliptic_curve=None, smoothen_prime=None, **kwargs)"
+   "signature": "(P, G, D, prec, hecke_poly_getter, outfile=None, max_n=None, elliptic_curve=None, smoothen_prime=None, use_magma=None, **kwargs)"
   },
   "darmonpoints.darmonpoints.darmon_point": {
    "kind": "callable",
