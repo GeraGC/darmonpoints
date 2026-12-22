@@ -434,7 +434,7 @@ def _order_discriminant(D, extra_conductor):
     return dK * (f * ZZ(extra_conductor)) ** 2
 
 
-def conjectural_field(D1, D2, magma=None, return_units=False, extra_conductor_1=1, extra_conductor_2=1, base=None):
+def conjectural_field(D1, D2, magma=None, return_units=False, *, extra_conductor_1=1, extra_conductor_2=1, base=None):
     r"""
     The conjectural field of definition of the values for the pair ``(D1, D2)``, with generator ``z`` and defining
     polynomial ``polredabs`` of :func:`conjectural_field_poly`.
@@ -444,8 +444,11 @@ def conjectural_field(D1, D2, magma=None, return_units=False, extra_conductor_1=
     - ``D1``, ``D2`` -- discriminants (or radicands); elements of a number field ``base`` for the relative case, where
       the compositum of the ray class fields modulo the extra conductors is returned.
     - ``magma`` -- ignored (kept so that the old signature ``(D1, D2, magma, return_units)`` still works).
-    - ``return_units`` -- also return the images of the fundamental units of the two quadratic fields.
-    - ``extra_conductor_1``, ``extra_conductor_2`` -- multiply the conductors.
+    - ``return_units`` -- a ``bool``: also return the images of the fundamental units of the two quadratic fields.
+    - ``extra_conductor_1``, ``extra_conductor_2`` -- multiply the conductors (keyword only, as ``base``).
+
+    The fourth positional argument of ``darmonvonk.construct_conjectural_field`` was ``extra_conductor_1``; here it
+    is ``return_units``, and anything but a ``bool`` there raises ``TypeError``.
 
     EXAMPLES::
 
@@ -455,7 +458,13 @@ def conjectural_field(D1, D2, magma=None, return_units=False, extra_conductor_1=
         (8, 2, True)
         sage: conjectural_field(5, 12, extra_conductor_2=7) == conjectural_field(5, 588)
         True
+        sage: conjectural_field(5, 12, None, 7)
+        Traceback (most recent call last):
+        ...
+        TypeError: return_units must be a bool, not 7 (the conductors are keyword arguments)
     """
+    if not isinstance(return_units, bool):
+        raise TypeError(f"return_units must be a bool, not {return_units!r} (the conductors are keyword arguments)")
     if base is None:
         try:
             QQ(D1), QQ(D2)

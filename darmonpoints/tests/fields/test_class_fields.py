@@ -149,6 +149,14 @@ class ConjecturalFieldTests(unittest.TestCase):
             old = dvk.construct_conjectural_field(D1, D2, None, c1, c2, return_units=False)
             self.assertTrue(pari.nfisincl(M.defining_polynomial(), old.defining_polynomial()), (D1, D2, c1, c2))
 
+    def test_old_positional_calls_rejected(self):
+        """The old function took ``(D1, D2, magma, extra_conductor_1, extra_conductor_2, base, return_units)``: such
+        a call must not silently drop a conductor."""
+        for args, kwargs in [((7,), {}), ((1,), {}), ((7, 1), {}), ((1, 1, None, False), {}),
+                             ((7, 1), {"return_units": False})]:
+            with self.assertRaises(TypeError, msg=(args, kwargs)):
+                cf.conjectural_field(5, 12, None, *args, **kwargs)
+
     def test_imaginary_and_relative(self):
         for D1, D2 in [(-23, 5), (-4, -3), (5, -20)]:
             M = cf.conjectural_field(D1, D2)
