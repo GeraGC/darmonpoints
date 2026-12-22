@@ -17,7 +17,9 @@ any monic polynomial or any multiple of `p`, but its valuation is only right in 
 is an inexact zero `O(p^N)` (as after most arithmetic: products turn an exact zero coordinate into one) it returns
 the root with its honest precision, a `\pi`-coordinate `O(p^{N - v_p(2) - v(x)})` (the old one treated `b` as an
 exact zero and returned an exact zero coordinate), or raises :class:`~darmonpoints.core.errors.PrecisionError`
-when the digits of `a + b\pi` do not determine the root; ``__bool__`` replaces the Python 2 ``__nonzero__``.
+when the digits of `a + b\pi` do not determine the root; the root of an element whose two coordinates are zero to
+their precisions is a zero with both coordinates inexact (the old one returned an exact zero `\pi`-coordinate,
+wrong when the lifts of `a` have odd valuation); ``__bool__`` replaces the Python 2 ``__nonzero__``.
 
 EXAMPLES::
 
@@ -124,7 +126,9 @@ class QuadExtElement(FieldElement):
         `y` is found from `P y^2` and `x = b/(2y)`. When `b = 0` exactly the root is ``our_sqrt(a)`` or a multiple
         of `\pi` (as in the old function). When `b = O(p^N)` is an inexact zero, `a` is only known modulo
         `p^{2N - v(a) + 1 - 2 v_p(2)}` (`P y^2` or `x^2`, whichever is not `a`, is that small), and the root is
-        found from that; ``PrecisionError`` if this leaves `a` undetermined.
+        found from that; ``PrecisionError`` if this leaves `a` undetermined. When `a` and `b` are both zero to
+        their precisions, `u = O(\pi^M)` with `M = \min(2 N_a, 2 N_b + 1)`, and the root is the zero
+        `O(\pi^{\lceil M/2 \rceil})` (both coordinates inexact; as ``our_sqrt`` of an inexact zero).
 
         EXAMPLES::
 
@@ -144,6 +148,8 @@ class QuadExtElement(FieldElement):
             Traceback (most recent call last):
             ...
             PrecisionError: the square root of a + O(p^2)*pi is not determined: a is only known modulo p^-1
+            sage: print(K(K.base()(0).add_bigoh(5)).sqrt())  # u = O(pi^10): the root is O(pi^5)
+            O(7^3) + ( O(7^2) )*pi
             sage: L = QuadExt(Qp(2, 20), 2)
             sage: print(L(1, L.base()(0).add_bigoh(6)).sqrt())  # a is known modulo 2^11, not 2^13
             1 + 2 + 2^2 + 2^3 + 2^4 + 2^5 + 2^6 + 2^7 + 2^8 + 2^9 + O(2^10) + ( O(2^5) )*pi
@@ -155,6 +161,16 @@ class QuadExtElement(FieldElement):
             raise NotImplementedError("square roots in extensions with a linear term")
         a, b = self._a, self._b
         base = self.parent().base()
+        if a == 0 and b == 0:
+            # a zero: u = O(pi^Mu), Mu = min(2 N_a, 2 N_b + 1), so every root of every lift lies in the ball
+            # O(pi^k), k = ceil(Mu / 2), i.e. x = O(p^ceil(k/2)) and y = O(p^ceil((k-1)/2)); neither coordinate
+            # is claimed exact unless u is the exact zero (the old function returned (O(p^ceil(N_a/2)), 0))
+            Mu = min(2 * a.precision_absolute(), 2 * b.precision_absolute() + 1)
+            if Mu == Infinity:
+                return self.__class__(self.parent(), (base.zero(), base.zero()), check=False)
+            k = -((-ZZ(Mu)) // 2)
+            x, y = base.zero().add_bigoh(-((-k) // 2)), base.zero().add_bigoh(-((1 - k) // 2))
+            return self.__class__(self.parent(), (x, y), check=False)
         if b == 0:
             N = b.precision_absolute()
             if N == Infinity:  # b exactly zero (the old function)
@@ -162,8 +178,6 @@ class QuadExtElement(FieldElement):
                     return self.__class__(self.parent(), (our_sqrt(a), base.zero()), check=False)
                 except ValueError:
                     return self.__class__(self.parent(), (base.zero(), our_sqrt(base(-a * s)) / s), check=False)
-            if a == 0:
-                raise PrecisionError("the square root of %s is not determined at this precision" % (self,))
             # b = 2xy = O(p^N): the smaller of x^2, P y^2 (the one that is not a to its valuation) has valuation
             # >= 2N - 2 v_p(2) - v(a) + 1 (v(y) >= N - v_p(2) - v(x) with v(x^2) = v(a), or the same with x and y
             # exchanged), so a is the larger one only modulo p^M, M = 2N - v(a) + 1 - 2 v_p(2)

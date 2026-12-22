@@ -351,6 +351,28 @@ class TestQuadExtSqrtLifts(unittest.TestCase):
             self.assertTrue(any(_coordinates_congruent(w, s, Bb) for s in roots), t)
             count("quadext_sqrt_p2_example_lifts")
 
+    def test_zero_coordinates(self):
+        """Finding 2: the square root of a + b pi with both coordinates zero to their precisions is the ball
+        O(pi^ceil(M/2)), M = min(2 N_a, 2 N_b + 1), with both coordinates inexact; the old one returned an exact zero
+        pi-coordinate, but a lift with a of odd valuation has its root in the pi-coordinate."""
+        B = Qp(7, 20)
+        K = QuadExt(B, 7)
+        w = K(B(0).add_bigoh(19), 0).sqrt()  # the verifier's example
+        x, y = w.list()
+        self.assertEqual((x.precision_absolute(), y.precision_absolute()), (10, 9))
+        self.assertEqual(K(7 ** 19).sqrt().list()[1].valuation(), 9)  # a lift: its root is 7^9 pi
+        # (N_a, N_b) -> precisions of (x, y); N_b None: b exactly zero
+        cases = [((19, None), (10, 9)), ((19, 4), (3, 2)), ((3, 8), (2, 1)), ((0, 0), (0, 0)), ((5, 2), (2, 1))]
+        for (Na, Nb), expected in cases:
+            a = B(0).add_bigoh(Na)
+            b = B(0) if Nb is None else B(0).add_bigoh(Nb)
+            w = K(a, b).sqrt()
+            self.assertEqual(tuple(c.precision_absolute() for c in w.list()), expected, (Na, Nb))
+            self.assertTrue(all(c == 0 for c in w.list()))
+            count("quadext_sqrt_zero")
+        z = K(0).sqrt()
+        self.assertTrue(all(c == 0 and c.precision_absolute() == Infinity for c in z.list()))  # the exact zero
+
 def _coordinates_congruent(w, s, Bb):
     """Whether the root w = x + y pi of a QuadExt is congruent, coordinate by coordinate to its precision, to the
     element s of Sage's extension of Bb."""
