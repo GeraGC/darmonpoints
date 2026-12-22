@@ -28,6 +28,7 @@ from sage.rings.rational_field import Q as QQ
 from sage.rings.real_mpfr import RR, RealField
 
 
+# kept: fast word-representation path used by arithgroup, see rewrite PLAN 0e
 def get_word_rep_fast(self, delta, Pold=None):
     cdef int realprec = 800
     cdef int ii = 0
@@ -248,6 +249,7 @@ class QuadExtElement(FieldElement):
         else:
             return y.trace_absolute()
 
+# kept: quadratic extension used by the fast paths, see rewrite PLAN 0e
 class QuadExt(UniqueRepresentation, Field): # Implement extension by x^2 - r*x + s
     r"""
     A quadratic extension of a p-adic field.

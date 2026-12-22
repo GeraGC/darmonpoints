@@ -583,6 +583,7 @@ class _OKCoordinates(SageObject):
             return K([B(c[i * f : (i + 1) * f]) for i in range(self.e)]).add_bigoh(N)
         return _from_coordinates(c, K).add_bigoh(N)
 
+# kept: used by integrals, see rewrite PLAN 0e
 
 @cached_function
 def _ok_coordinates(K):
