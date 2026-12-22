@@ -15,23 +15,30 @@ EXAMPLES::
 def _missing_extensions(root):
     r"""
     The Cython sources under ``root`` that have no compiled extension next to
-    them, as a sorted list of paths relative to ``root``.
+    them, as a sorted list of paths relative to ``root``. A ``.py`` file or a
+    directory with the same name does not count as a compiled extension.
 
     EXAMPLES::
 
         sage: from darmonpoints import _missing_extensions
         sage: d = tmp_dir()
         sage: open(os.path.join(d, 'foo.pyx'), 'w').close()
+        sage: open(os.path.join(d, 'foo.py'), 'w').close()
         sage: _missing_extensions(d)
         ['foo.pyx']
     """
     import os
-    from importlib.machinery import PathFinder
+    from importlib.machinery import EXTENSION_SUFFIXES, PathFinder
 
     missing = []
     for dirpath, _, files in os.walk(root):
         for f in files:
-            if f.endswith(".pyx") and PathFinder.find_spec(f[:-4], [dirpath]) is None:
+            if not f.endswith(".pyx"):
+                continue
+            # What "import" would load: it must be a compiled module
+            spec = PathFinder.find_spec(f[:-4], [dirpath])
+            origin = (spec and spec.origin) or ""
+            if not origin.endswith(tuple(EXTENSION_SUFFIXES)):
                 missing.append(os.path.relpath(os.path.join(dirpath, f), root))
     return sorted(missing)
 

@@ -1,5 +1,8 @@
 """Packaging checks on the source tree: every package is packaged, every Cython module is compiled and required."""
 import os
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -39,6 +42,29 @@ class TestPackaging(unittest.TestCase):
             for name in ["__init__.py", "kernel.pyx"]:
                 open(os.path.join(sub, name), "w").close()
             self.assertEqual(darmonpoints._missing_extensions(d), [os.path.join("sub", "kernel.pyx")])
+
+    def test_python_file_is_not_an_extension(self):
+        with tempfile.TemporaryDirectory() as d:
+            for name in ["kernel.pyx", "kernel.py"]:
+                open(os.path.join(d, name), "w").close()
+            self.assertEqual(darmonpoints._missing_extensions(d), ["kernel.pyx"])
+
+    def test_import_raises_when_an_extension_is_missing(self):
+        # Import, in a new process, a copy of __init__.py next to a .pyx that was not built
+        code = (
+            "import importlib.util as u, sys\n"
+            "s = u.spec_from_file_location('darmonpoints', sys.argv[1] + '/__init__.py',"
+            " submodule_search_locations=[sys.argv[1]])\n"
+            "m = u.module_from_spec(s)\n"
+            "sys.modules['darmonpoints'] = m\n"
+            "s.loader.exec_module(m)\n"
+        )
+        with tempfile.TemporaryDirectory() as d:
+            shutil.copy(PKG / "__init__.py", d)
+            open(os.path.join(d, "kernel.pyx"), "w").close()
+            run = subprocess.run([sys.executable, "-c", code, d], capture_output=True, text=True)
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("ImportError: darmonpoints: compiled extensions missing for kernel.pyx", run.stderr)
 
 
 if __name__ == "__main__":
