@@ -90,6 +90,15 @@ class Log:
         return self._muted > 0
 
     def write(self, text):
+        r"""
+        Write ``text`` to the stream, unless muted.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.core.logging import Log
+            sage: Log().write("text")
+            text
+        """
         if not self.is_muted:
             stream = sys.stdout if self.stream is None else self.stream
             stream.write(text)
@@ -126,6 +135,16 @@ class Log:
         return ff
 
     def update_progress(self, progress, msg="", barLength=20):
+        r"""
+        Draw a progress bar (see :func:`progress_text`), unless progress is switched off.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.core.logging import Log
+            sage: Log().update_progress(float(0.25), "work", barLength=4)
+            Percent: [#---] 25.00% ( work )
+            sage: Log(progress=False).update_progress(float(0.25))
+        """
         if self.show_progress:
             self.write(progress_text(progress, msg, barLength))
 

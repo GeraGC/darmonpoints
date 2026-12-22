@@ -42,6 +42,11 @@ __all__ = [
 ]
 
 
+def _check(name, value, allowed):
+    if value not in allowed:
+        raise ValueError("unknown %s %r; expected one of %s" % (name, value, allowed))
+
+
 @dataclass(frozen=True)
 class PrecisionSettings:
     # moments from which the fast pairing is used (integrals._FAST_PAIRING_MIN_PREC)
@@ -56,6 +61,11 @@ class MethodSettings:
     parallelize: bool = False
     sign_at_infinity: int = 1
     lindep_generators: str = "expanded"
+
+    def __post_init__(self):
+        _check("up_method", self.up_method, ("naive", "bigmatrix"))
+        _check("sign_at_infinity", self.sign_at_infinity, (1, -1))
+        _check("lindep_generators", self.lindep_generators, ("expanded", "compact"))
 
 
 @dataclass(frozen=True)
@@ -202,6 +212,9 @@ class Settings:
     point: PointSettings = field(default_factory=PointSettings)
     curves: CurveSearchSettings = field(default_factory=CurveSearchSettings)
 
+    def __post_init__(self):
+        _check("recognition_method", self.recognition_method, ("new", "legacy"))
+
     @classmethod
     def load(cls, config_file=None, env=None, command=None, **overrides):
         r"""
@@ -242,6 +255,14 @@ class Settings:
             Traceback (most recent call last):
             ...
             TypeError: unknown setting 'nonsense'
+            sage: Settings().replace(recognition_method="nonsense")
+            Traceback (most recent call last):
+            ...
+            ValueError: unknown recognition_method 'nonsense'; expected one of ('new', 'legacy')
+            sage: Settings().replace(methods={"up_method": 17})
+            Traceback (most recent call last):
+            ...
+            ValueError: unknown up_method 17; expected one of ('naive', 'bigmatrix')
         """
         names = {f.name for f in fields(self)}
         for key, value in list(changes.items()):
