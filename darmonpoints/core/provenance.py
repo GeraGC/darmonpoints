@@ -5,6 +5,10 @@ Successor of ``level_computations.provenance`` and of the header of :mod:`darmon
 is read from ``.git`` directly (also in worktrees), because some nodes have no ``git`` binary; whether the
 checkout has uncommitted changes is only known when there is one.
 
+Nothing is cached here (there is no module state). ``level_computations.provenance`` records the code a process
+was *started* with: a long job which needs that takes a :class:`CodeSnapshot` when it starts and passes it on,
+so that commits made while it runs are not recorded.
+
 EXAMPLES::
 
     sage: from darmonpoints.core.provenance import make_header, read_header
@@ -23,7 +27,7 @@ import platform
 import subprocess
 from pathlib import Path
 
-__all__ = ["git_commit", "checkout", "code_version", "versions", "make_header", "read_header"]
+__all__ = ["CodeSnapshot", "git_commit", "checkout", "code_version", "versions", "make_header", "read_header"]
 
 _PACKAGE_DIR = Path(__file__).resolve().parents[1]
 
@@ -99,16 +103,55 @@ def checkout(path=None):
     return {"commit": commit, "branch": branch, "dirty": dirty}
 
 
+class CodeSnapshot:
+    r"""
+    The state of the checkout containing ``path`` (default: the darmonpoints package), read once, when the object
+    is made.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.core.provenance import CodeSnapshot, make_header
+        sage: snapshot = CodeSnapshot()
+        sage: make_header(snapshot=snapshot)["darmonpoints_commit"] == snapshot.commit
+        True
+        sage: sorted(CodeSnapshot("/").code_version("x"))
+        ['branch', 'commit', 'dirty', 'repository', 'written']
+    """
+
+    def __init__(self, path=None):
+        self._info = checkout(path)
+
+    @property
+    def commit(self):
+        return self._info["commit"]
+
+    def code_version(self, repository):
+        r"""
+        The record of :func:`code_version`: the state at the time of the snapshot, ``written`` now.
+        """
+        info = dict(self._info)
+        info["repository"] = repository
+        info["written"] = datetime.datetime.now().isoformat(timespec="seconds")
+        return info
+
+
 def git_commit(path=None):
     r"""
     The commit of the checkout containing ``path`` (default: the darmonpoints package), or None.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.core.provenance import git_commit
+        sage: git_commit("/") is None
+        True
     """
     return checkout(path)["commit"]
 
 
 def code_version(root, repository):
     r"""
-    ``{"commit", "branch", "dirty", "repository", "written"}`` for the checkout at ``root``.
+    ``{"commit", "branch", "dirty", "repository", "written"}`` for the checkout at ``root``, as it is now (see
+    :class:`CodeSnapshot` for the code a process was started with).
 
     EXAMPLES::
 
@@ -116,10 +159,7 @@ def code_version(root, repository):
         sage: sorted(code_version("/", "x"))
         ['branch', 'commit', 'dirty', 'repository', 'written']
     """
-    info = checkout(root)
-    info["repository"] = repository
-    info["written"] = datetime.datetime.now().isoformat(timespec="seconds")
-    return info
+    return CodeSnapshot(root).code_version(repository)
 
 
 def versions():
@@ -149,16 +189,17 @@ def versions():
     }
 
 
-def make_header(seed=None, backend=None, magma_version=None):
+def make_header(seed=None, backend=None, magma_version=None, snapshot=None):
     r"""
     The header of a stored file, with the keys of the group store (schema 1 and 2). ``magma_version`` is only
-    given by callers holding a started Magma session.
+    given by callers holding a started Magma session. With ``snapshot`` (a :class:`CodeSnapshot`) its commit is
+    recorded, else the current one (as ``store.make_header`` does).
     """
     from sage.version import version as sage_version
 
     return {
         "created": datetime.datetime.now().isoformat(timespec="seconds"),
-        "darmonpoints_commit": git_commit(),
+        "darmonpoints_commit": git_commit() if snapshot is None else snapshot.commit,
         "sage_version": sage_version,
         "magma_version": magma_version,
         "seed": None if seed is None else int(seed),

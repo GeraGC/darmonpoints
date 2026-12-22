@@ -1,6 +1,7 @@
 import os
 import shutil
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -20,6 +21,18 @@ class TestProvenance(unittest.TestCase):
             root = Path(darmonpoints.__file__).parent
             out = subprocess.run(["git", "-C", str(root), "branch", "--show-current"], capture_output=True, text=True)
             self.assertEqual(provenance.checkout()["branch"], out.stdout.strip() or None)
+
+    def test_snapshot(self):
+        with tempfile.TemporaryDirectory() as d:
+            git = Path(d) / ".git"
+            (git / "refs/heads").mkdir(parents=True)
+            (git / "HEAD").write_text("ref: refs/heads/main\n")
+            (git / "refs/heads/main").write_text("a" * 40 + "\n")
+            snapshot = provenance.CodeSnapshot(d)
+            (git / "refs/heads/main").write_text("b" * 40 + "\n")  # a commit made while the job runs
+            self.assertEqual(snapshot.code_version("x")["commit"], "a" * 40)
+            self.assertEqual(provenance.make_header(snapshot=snapshot)["darmonpoints_commit"], "a" * 40)
+            self.assertEqual(provenance.code_version(d, "x")["commit"], "b" * 40)
 
     def test_header(self):
         old, new = store.make_header(seed=5, backend="pari"), provenance.make_header(seed=5, backend="pari")
