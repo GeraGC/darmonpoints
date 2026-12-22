@@ -27,7 +27,6 @@ def _import_data_json():
         return None
 
 
-@unittest.skipUnless((DATASETS / "json").is_dir(), "no datasets")
 class TestUnsupportedFields(unittest.TestCase):
     def test_two_step_extensions(self):
         R = PolynomialRing(QQ, "y")
@@ -38,6 +37,7 @@ class TestUnsupportedFields(unittest.TestCase):
                 self.assertRaises(records.Unsupported, records.Encoder().enc, x)
 
 
+@unittest.skipUnless((DATASETS / "json").is_dir(), "no datasets")
 class TestResultFiles(unittest.TestCase):
     def test_byte_identity(self):
         old = _import_data_json()

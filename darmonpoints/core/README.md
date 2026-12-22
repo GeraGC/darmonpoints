@@ -18,7 +18,8 @@ representative:
 `+ -`: min(A, B). `*`: min(v(a)+B, v(b)+A, A+B) (v = precision when the value vanishes). `1/a`: A - 2v(a), needs
 v(a) < A. `log` (log p = 0): min_k p^k r - ek with r = A - v(a). `exp`: A, needs v(a), A > e/(p-1).
 Exact operands (integers, rationals, exact zero) carry no error; raw p-adic operands (including inexact zeros) are
-trusted to their `precision_absolute()`; no result of an operation exceeds the precision cap. The guarantee is relative
+trusted to their `precision_absolute()`; an exact zero is certified only to the precision cap of its field (in a capped-relative field a product of
+elements of positive valuation may correctly be certified beyond the cap). The guarantee is relative
 to the certificates of the inputs: wrapping a p-adic element trusts its `precision_absolute()`.
 
 ## Configuration inventory

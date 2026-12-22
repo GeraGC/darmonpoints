@@ -64,7 +64,7 @@ class MethodSettings:
 
     def __post_init__(self):
         _check("up_method", self.up_method, ("naive", "bigmatrix"))
-        _check("sign_at_infinity", self.sign_at_infinity, (1, -1))
+        _check("sign_at_infinity", self.sign_at_infinity, (1, -1, 0))  # 0: plus + minus parts
         _check("lindep_generators", self.lindep_generators, ("expanded", "compact"))
 
 

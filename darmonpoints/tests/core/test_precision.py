@@ -92,6 +92,7 @@ class TestCertified(unittest.TestCase):
         self.assertEqual((z.prec, z.valuation()), (4, 4))
         self.assertEqual((z * Certified(K(5), 9)).prec, 5)
         self.assertEqual(Certified(K(0)).prec, 20)
+        self.assertEqual(Certified(K(0), 500).prec, 20)
         self.assertEqual((z + 0).prec, 4)
         self.assertEqual((z * 0).prec, 20)
         self.assertRaises(PrecisionError, z.inverse)

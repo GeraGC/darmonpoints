@@ -68,6 +68,14 @@ class TestConfig(unittest.TestCase):
                 n += sum(self.compare(path, c) for c in COMMANDS)
         print("\nrandom ini files: 100 files, %d values equal to the old readers" % n)
 
+    def test_value_checks(self):
+        for s in (1, -1, 0):
+            self.assertEqual(config.MethodSettings(sign_at_infinity=s).sign_at_infinity, s)
+        for kw in ({"sign_at_infinity": 2}, {"lindep_generators": "bogus"}, {"up_method": "bogus"}):
+            self.assertRaises(ValueError, config.MethodSettings, **kw)
+        for g in ("expanded", "compact"):
+            self.assertEqual(config.MethodSettings(lindep_generators=g).lindep_generators, g)
+
     def test_bad_files(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "c.ini")

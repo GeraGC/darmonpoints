@@ -19,8 +19,9 @@ computed representative.
 
 Exact operands (integers, rationals, the exact zero) have no error. Any other operand which is not a
 :class:`Certified` is converted to the parent and trusted only to its ``precision_absolute()``, so that for
-instance `O(p^3)` is not taken to be zero. The result of an operation never claims more than the precision cap
-of the parent allows.
+instance `O(p^3)` is not taken to be zero. An exact zero is certified only to the
+precision cap of the parent; in a capped-relative field a product of elements of positive valuation may correctly
+be certified beyond the cap.
 
 EXAMPLES::
 
