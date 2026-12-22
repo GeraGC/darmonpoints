@@ -48,6 +48,7 @@ Elements of given norm and given minimal polynomial::
     (1, 5)
 """
 
+import math
 from itertools import product
 
 from sage.algebras.quatalg.quaternion_algebra import QuaternionAlgebra
@@ -800,7 +801,10 @@ class QuaternionAlgebraPari(SageObject):
             scale = ZZ(2) ** 40
             G0p = pari(matrix(ZZ, k, k, [(scale * e).round() for e in G0.list()]))
             targetp = pari([QQ((-ui * scale).round()) / scale for ui in u]).Col()
-            res = pari.qfcvp(G0p, targetp, ((C - offset) * scale).ceil(), maxcount, 0)
+            # C grows by a float factor when the search is enlarged, so the bound can be a Python float (no .ceil())
+            bound = (C - offset) * scale
+            bound = bound.ceil() if hasattr(bound, "ceil") else ZZ(math.ceil(bound))
+            res = pari.qfcvp(G0p, targetp, bound, maxcount, 0)
             vecs = res[2]
             for jj in self._filter_by_norm(
                 slice_forms, vecs, n0, absolute=False, affine=True
