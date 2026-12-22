@@ -18,4 +18,5 @@ dependencies = []
 packages = [
     "darmonpoints",
     "darmonpoints.groups",
+    "darmonpoints.core", "darmonpoints.tests.core",
 ]
