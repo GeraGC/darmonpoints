@@ -2,5 +2,6 @@ recursive-include darmonpoints *.pyx *.pxd *.gp *.h
 include darmonpoints/config.ini
 recursive-include darmonpoints/tables *.sage
 recursive-include darmonpoints/fdom *
+recursive-include darmonpoints/qquadratic *
 recursive-include darmonpoints/KleinianGroups-1.0 *
 include _build/darmonpoints_backend.py

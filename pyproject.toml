@@ -29,6 +29,7 @@ darmonpoints = [
     "**/*.pxd",
     "**/*.gp",
     "fdom/*",
+    "qquadratic/**/*",
     "tables/*.sage",
     "KleinianGroups-1.0/**/*",
 ]
