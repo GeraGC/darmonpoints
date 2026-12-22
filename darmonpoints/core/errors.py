@@ -1,0 +1,79 @@
+r"""
+The typed exceptions of darmonpoints.
+
+``StoredGroupMismatch`` and ``MagmaForbiddenError`` are the classes that
+:mod:`darmonpoints.groups.store` (alias ``darmonpoints.arithgroup_io``) has always had. They are defined here and
+imported there; their printed name (``__module__``) stays ``darmonpoints.groups.store``, so that tracebacks,
+doctests and pickles written before the move are unchanged.
+
+EXAMPLES::
+
+    sage: from darmonpoints.core import errors
+    sage: from darmonpoints.groups import store
+    sage: store.StoredGroupMismatch is errors.StoredGroupMismatch
+    True
+    sage: store.MagmaForbiddenError is errors.MagmaForbiddenError
+    True
+"""
+
+from sage.rings.padics.precision_error import PrecisionError as _SagePrecisionError
+
+__all__ = ["StoredGroupMismatch", "MagmaForbiddenError", "PrecisionError", "Timeout"]
+
+
+class StoredGroupMismatch(ValueError):
+    r"""
+    The stored data of a group is inconsistent, or does not describe the requested group.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.core.errors import StoredGroupMismatch
+        sage: issubclass(StoredGroupMismatch, ValueError)
+        True
+    """
+
+
+class MagmaForbiddenError(RuntimeError):
+    r"""
+    Magma was needed while the environment variable DARMONPOINTS_FORBID_MAGMA was set.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.core.errors import MagmaForbiddenError
+        sage: issubclass(MagmaForbiddenError, RuntimeError)
+        True
+    """
+
+
+class PrecisionError(_SagePrecisionError):
+    r"""
+    A result cannot be given to the requested precision, or nothing can be certified.
+
+    It is a subclass of Sage's ``PrecisionError``, so ``except`` clauses for that one still catch it.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.core.errors import PrecisionError
+        sage: from sage.rings.padics.precision_error import PrecisionError as SageError
+        sage: try:
+        ....:     raise PrecisionError("too little")
+        ....: except SageError as e:
+        ....:     print(e)
+        too little
+    """
+
+
+class Timeout(RuntimeError):
+    r"""
+    A computation exceeded its time budget.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.core.errors import Timeout
+        sage: issubclass(Timeout, RuntimeError)
+        True
+    """
+
+
+# The names printed by tracebacks (and matched by doctests) and used by pickle: see the module docstring.
+StoredGroupMismatch.__module__ = MagmaForbiddenError.__module__ = "darmonpoints.groups.store"

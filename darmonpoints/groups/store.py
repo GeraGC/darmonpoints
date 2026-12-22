@@ -61,6 +61,7 @@ from sage.rings.padics.factory import Qp
 from sage.rings.rational_field import Q as QQ
 from sage.rings.real_mpfr import RealField
 
+from ..core.errors import MagmaForbiddenError, StoredGroupMismatch
 from ..util import is_in_Gamma0loc, lift_padic_splitting, multiply_out
 
 SCHEMA_VERSION = 2  # what export_* and the writers produce
@@ -68,18 +69,6 @@ READABLE_SCHEMA_VERSIONS = (1, 2)  # what import_* accepts (version 1 is read fo
 FORBID_MAGMA_ENV = "DARMONPOINTS_FORBID_MAGMA"
 FUCHSIAN_KIND = "fuchsian_rational_quaternion"
 SARITH_KIND = "sarithmetic_rational_quaternion"
-
-
-class StoredGroupMismatch(ValueError):
-    r"""
-    The stored data of a group is inconsistent, or does not describe the requested group.
-    """
-
-
-class MagmaForbiddenError(RuntimeError):
-    r"""
-    Magma was needed while the environment variable DARMONPOINTS_FORBID_MAGMA was set.
-    """
 
 
 def magma_forbidden():
