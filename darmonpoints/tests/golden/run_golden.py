@@ -47,7 +47,7 @@ def main():
     meta["end"] = time.strftime("%Y-%m-%d %H:%M:%S")
     out = Path(a.out) / f"{a.tier.lower()}_results.json"
     out.write_text(json.dumps({"meta": meta, "results": results}, indent=1, default=str))
-    bad = [r for r in results if r["status"] not in ("pass", "listed", "needs_magma")]
+    bad = [r for r in results if r["status"] not in ("pass", "listed", "needs_magma", "data_missing")]
     print("failures:", [r["id"] for r in bad])
     return 1 if bad else 0
 

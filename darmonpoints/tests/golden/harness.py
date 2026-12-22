@@ -44,7 +44,7 @@ def run_unittest(item):
     out = {"tests": res.testsRun, "skipped": len(res.skipped), "failures": len(res.failures) + len(res.errors)}
     if item.get("forbid_skips") and res.skipped:
         out["skip_reasons"] = sorted({r for _, r in res.skipped})
-        return "fail", dict(out, detail="skipped tests (datasets missing?) count as failures: %s" % out["skip_reasons"])
+        return ("data_missing" if item.get("data_gap") else "fail"), dict(out, detail="skipped tests (datasets missing?) count as failures: %s" % out["skip_reasons"])
     if res.failures or res.errors:
         return ("needs_magma" if _is_magma(msg) else "fail"), dict(out, detail=msg[-1500:])
     return "pass", out

@@ -104,7 +104,8 @@ T1 = [
     dict(id="T1-06", title="recognition (5_6_1, Dco 8, Dcy 92)", rule="E records, R", kind="unittest",
          lc_modules=["tests.test_recognition"], forbid_skips=True, timeout_s=1200, reference=[]),
     dict(id="T1-07", title="certificates (5_6_1 (8,53) P200)", rule="E, R", kind="unittest",
-         lc_modules=["tests.test_certificates"], forbid_skips=True, timeout_s=1200, reference=[]),
+         lc_modules=["tests.test_certificates"], forbid_skips=True, timeout_s=1200, reference=[],
+         data_gap="the P200 J values and recognition files of 5_6_1 (8, 53) are not in datasets (7 tests skip): reported as data_missing, not a pass"),
     dict(id="T1-08", title="parity n (5_6_1 (53,12) P700): Jn database values", rule="E, U", kind="unittest",
          lc_modules=["tests.test_parity_n"], forbid_skips=True, timeout_s=1200, reference=[]),
     dict(id="T1-09", title="lift-free stored spot checks (4 pairs)", rule="U (rule 3: Jp, Jq)", kind="unittest",
@@ -136,7 +137,7 @@ T1 = [
          reference=dpref("3101_p60", "30a1_3_10_1_P60ref_s+1.json") + dpref("3101_p100", "30a1_3_10_1_P100ref_s+1.json")
          + dpref("561_p60", "30a1_5_6_1_P60ref_s+1.json") + dpref("561_p100", "30a1_5_6_1_P100ref_s+1.json")),
     dict(id="T1-15", title="doctest D1: darmon_point(7, 35a1, 41, 20, cohomological=False) = -70*alpha + 449", rule="R",
-         kind="doctest", module="darmonpoints.darmonpoints", line=205, long=True, timeout_s=1200, reference=[], cell="A"),
+         kind="check", func=K + "darmon_point_35a1", params={}, timeout_s=1200, reference=[], cell="A"),
     dict(id="T1-16", title="doctest V1: DV value p=5, D=13, level 1,3, prec 60, algdep (full polynomial frozen)", rule="R (up to sign)",
          kind="check", func=K + "dv_algdep_point", params={}, timeout_s=1800, cell="B", reference=refs("refs/T1-16_dv_algdep.json")),
     dict(id="T1-17", title="fused regress: 30a1 5_6_1 D53 P160 and 210e1 7_6_5 D24 P160 (emb 0, s=+1)", rule="M(p^N), cycle class",

@@ -171,7 +171,7 @@ def periods_cell_E(level=(5, 6, 1), curve="30a1", ell=7, prec=60):
                                                     get_overconvergent_class_quaternionic)
     from darmonpoints.homology import get_homology_kernel, inverse_shapiro, lattice_homology_cycle
     from darmonpoints.integrals import integrate_H1
-    p, D, N = level
+    p, D, N = (ZZ(x) for x in level)
     E = EllipticCurve(curve)
     a_ell = ZZ(E.ap(ell))
     a_p = ZZ(E.ap(p))

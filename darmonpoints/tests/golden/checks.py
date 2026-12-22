@@ -62,7 +62,7 @@ def check_export_part(levels, what):
         elif what == "in_field":
             bad = {k: v for k, v in r["n_failures"].items() if k.startswith("in_field")}
         assert not any(bad.values()), f"{level}: {bad}"
-        info[level] = {"snippet": r["stats"]["snippet_checked"], "in_field": r["stats"]["in_field_checked"]}
+        info[level] = {"snippet": r["stats"].get("snippet_checked"), "in_field": r["stats"].get("in_field_checked")}
     return info
 
 
@@ -138,4 +138,14 @@ def darmon_point_78a1():
     a = E.base_ring().gen()
     P0 = E(22, 48 * a - 11)
     assert any(P == s * P0 + T for s in (1, -1) for T in E.torsion_points()), str(P)
+    return {"point": str(P)}
+
+
+def darmon_point_35a1():
+    """T1-15: doctest D1: Stark-Heegner point p = 7, D = 41, prec 20 of 35a1 is -70*alpha + 449."""
+    from sage.all import EllipticCurve
+    from darmonpoints.darmonpoints import darmon_point
+    P = darmon_point(7, EllipticCurve("35a1"), 41, 20, cohomological=False, use_magma=False, use_ps_dists=True,
+                     progress_bar=False)[0]
+    assert str(P) == "-70*alpha + 449", str(P)
     return {"point": str(P)}
