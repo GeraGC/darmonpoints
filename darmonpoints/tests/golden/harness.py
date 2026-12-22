@@ -38,7 +38,8 @@ def run_unittest(item):
     loader = unittest.TestLoader()
     for node in (item.get("lc_tests") or item.get("lc_modules") or []) + item.get("dp_modules", []):
         suite.addTests(loader.loadTestsFromName(node))
-    res = unittest.TextTestRunner(stream=open(os.devnull, "w")  # noqa, verbosity=0).run(suite)
+    with open(os.devnull, "w") as devnull:
+        res = unittest.TextTestRunner(stream=devnull, verbosity=0).run(suite)
     msg = "".join(t + "\n" + tb for t, tb in res.failures + res.errors)
     out = {"tests": res.testsRun, "skipped": len(res.skipped), "failures": len(res.failures) + len(res.errors)}
     if item.get("forbid_skips") and res.skipped:
