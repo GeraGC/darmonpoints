@@ -18,7 +18,7 @@ EXAMPLES::
 
 from sage.rings.padics.precision_error import PrecisionError as _SagePrecisionError
 
-__all__ = ["StoredGroupMismatch", "MagmaForbiddenError", "PrecisionError", "Timeout"]
+__all__ = ["StoredGroupMismatch", "MagmaForbiddenError", "PrecisionError", "Timeout", "FieldMismatchError"]
 
 
 class StoredGroupMismatch(ValueError):
@@ -72,6 +72,23 @@ class Timeout(RuntimeError):
         sage: from darmonpoints.core.errors import Timeout
         sage: issubclass(Timeout, RuntimeError)
         True
+    """
+
+
+class FieldMismatchError(ValueError):
+    r"""
+    Values of different p-adic fields (field models, see :mod:`darmonpoints.padic.field_model`) would be mixed in
+    one file or session.
+
+    Successor of ``level_computations.field_convention.FieldMismatchError`` (also a ``ValueError``); the two classes
+    are distinct until level-computations imports this one.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.core.errors import FieldMismatchError
+        sage: from darmonpoints.padic.field_model import FieldMismatchError as F
+        sage: F is FieldMismatchError, issubclass(F, ValueError)
+        (True, True)
     """
 
 
