@@ -103,5 +103,83 @@ class TestMagmaFree(unittest.TestCase):
                 G.large_group().element_of_norm(11, use_magma=True)
 
 
+class TestStoredHint(unittest.TestCase):
+    r"""The stored g0 hint of the small group is used only when Magma is forbidden or absent."""
+
+    def _group_with_hint(self):
+        from sage.all import QQ, set_random_seed
+        from darmonpoints.sarithgroup import ArithGroup
+
+        set_random_seed(2000000)
+        G = ArithGroup(QQ, 6, None, 5)
+        reps = G.get_hecke_reps(11, use_magma=False)
+        hint = reps[1]
+        G.get_hecke_reps.clear_cache()
+        G.__dict__["_stored_hecke_g0_hints"] = {11: (hint,)}
+        return G, reps, hint
+
+    def test_hint_used_when_forbidden(self):
+        G, reps, hint = self._group_with_hint()
+        with magma_trap(forbid=True):
+            got = G.get_hecke_reps(11)
+        self.assertEqual(got[0], hint)
+
+    def test_hint_not_used_when_allowed(self):
+        r"""Magma allowed and a session: element_of_norm is asked (with use_magma=True), the hint is ignored."""
+        G, reps, hint = self._group_with_hint()
+        calls = []
+        orig = G.element_of_norm
+
+        def recording(l, use_magma=True, **kwds):
+            calls.append((l, use_magma))
+            return orig(l, use_magma=False, **kwds)  # stands for Magma's answer
+
+        G.element_of_norm = recording
+        G.__dict__["magma"] = object()  # a session (never used: the Magma class is the recording stub)
+        with magma_trap(forbid=False):
+            got = G.get_hecke_reps(11)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][1], True)
+        self.assertEqual(got[0], reps[0])
+        self.assertNotEqual(got[0], hint)
+
+    def test_small_group_hint_on_stored_561(self):
+        r"""Stored 5_6_1 (hecke_reps in the v2 store): a hint is g0 of Gpn, the reps are valid, no Magma."""
+        from sage.all import ZZ
+        from darmonpoints.groups.store import validate_hecke_reps
+
+        try:
+            import arith_group_store as ags
+        except ImportError:
+            raise unittest.SkipTest("level-computations is not on the path")
+        root = os.path.expanduser("~/DarmonVonk/datasets/arith_groups_v2")
+        if not os.path.isdir(root):
+            raise unittest.SkipTest("v2 store not found")
+        from pathlib import Path
+
+        with magma_trap(forbid=True):
+            G = ags.load_arith_group(5, 6, 1, magma=None, roots=[Path(root)])
+            Gn, Gpn = G.large_group(), G.small_group()
+            self.assertIsNot(Gn, Gpn)
+            hints = Gpn.__dict__.get("_stored_hecke_g0_hints") or {}
+            self.assertTrue(hints)
+            chosen = {}
+            for l in sorted(hints):
+                g0 = Gpn._stored_hecke_g0(l)
+                if g0 is not None:
+                    chosen[l] = g0
+            self.assertTrue(
+                chosen,
+                "no stored representative lies in the order of Gpn for any l: the seeding is a no-op",
+            )
+            l = sorted(chosen)[0]
+            reps = Gpn.get_hecke_reps(l)
+            self.assertEqual(reps[0], chosen[l])
+            validate_hecke_reps(Gpn, l, reps, full=True)
+            for r in reps:
+                self.assertEqual(r.reduced_norm(), ZZ(l))
+            print("5_6_1 Gpn hints in order for l in", sorted(chosen), "of", sorted(hints))
+
+
 if __name__ == "__main__":
     unittest.main()

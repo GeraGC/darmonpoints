@@ -463,13 +463,20 @@ class ArithGroup_generic(AlgebraicGroup):
                 return True
         except AttributeError:
             pass
+        return not self._magma_unavailable()
+
+    def _magma_unavailable(self):
+        r"""
+        True when Magma is forbidden (``DARMONPOINTS_FORBID_MAGMA``) or this group has no Magma
+        session to ask (same rule as ``_effective_use_magma``, without the ``use_magma`` argument).
+        """
         from .groups.store import magma_forbidden
 
         if magma_forbidden():
-            return False
+            return True
         if "magma" in self.__dict__ and self.__dict__["magma"] is None:
-            return False
-        return True
+            return True
+        return False
 
     @cached_method(
         key=lambda self, l, use_magma, g0, progress: (
@@ -502,7 +509,8 @@ class ArithGroup_generic(AlgebraicGroup):
         elif l == -Infinity:
             reps = [self.wp()]
         else:
-            if g0 is None:
+            if g0 is None and self._magma_unavailable():
+                # only without Magma: with Magma allowed the behaviour is unchanged
                 g0 = self._stored_hecke_g0(l)
             if g0 is None:
                 g0 = self.element_of_norm(l, use_magma=use_magma, force_sign=True)
