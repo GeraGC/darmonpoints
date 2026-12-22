@@ -48,9 +48,16 @@ class TestGpSelection(unittest.TestCase):
         self.assertEqual(gp.eval("print(%s)" % NUMEMB).strip(), "4")
 
     def test_init_gp_raises_on_pari_version_mismatch(self):
-        os.environ[qq.ENV_PARI] = "2.99.0"
-        with self.assertRaisesRegex(RuntimeError, "another version"):
+        with mock.patch.object(qq, "_pari_version", return_value=(2, 99, 0)), \
+                self.assertRaisesRegex(RuntimeError, "another version"):
             self.dm.init_gp(seed=1)
+
+    def test_init_gp_after_the_environment_changed(self):
+        # the variables exported when data_management was imported are gone
+        os.environ.pop(qq.ENV_LIBRARY, None)
+        gp = self.dm.init_gp(seed=1)
+        self.addCleanup(gp.quit)
+        self.assertEqual(gp.eval("print(%s)" % NUMEMB).strip(), "4")
 
 
 if __name__ == "__main__":
