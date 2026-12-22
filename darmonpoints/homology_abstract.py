@@ -321,6 +321,19 @@ class ArithHomologyElement(HomologyElement):
 
 
 class ArithHomology(HomologyGroup):
+    r"""
+    The homology group `H_1(\Gamma, V)` attached to a big arithmetic group.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.sarithgroup import BigArithGroup
+        sage: from darmonpoints.homology_abstract import ArithHomology
+        sage: G = BigArithGroup(5, 6, 1, use_shapiro=False, outfile='/dev/null')
+        sage: H = ArithHomology(G, ZZ^1)
+        sage: H.group() is G.small_group() and H.S_arithgroup() is G
+        True
+    """
+
     Element = ArithHomologyElement
 
     def __init__(self, G, V):

@@ -1,6 +1,10 @@
 # This file lists the dependencies needed to build and test all of the package.
 # Create a conda environment with these dependencies preinstalled with:
 # conda env create -f environment.yml
+# Versions pinned to the SageMath 10.7 environment used for the reference
+# results (PARI 2.17.2, cypari2 2.2.2, FLINT 3.3.1, Python 3.12). Cython is
+# pinned to 3.0.12, the version that built Sage 10.7: the extensions of
+# darmonpoints cimport from Sage and fail to import otherwise.
 name: darmonpoints-dev
 channels:
   - conda-forge
@@ -8,8 +12,8 @@ dependencies:
   - alabaster
   - black>=23,<24
   - python-build
-  - cysignals
-  - cython
+  - cysignals=1.12.5
+  - cython=3.0.12
   - docutils
   - fplll
   - fpylll
@@ -22,12 +26,15 @@ dependencies:
   - matplotlib-base
   - myst-parser
   - myst-nb
+  - pari=2.17.2
+  - cypari2=2.2.2
+  - libflint=3.3.1
   - pip
   - pygments
   - pylint>=3,<3.1
-  - python
+  - python=3.12
   - rever
-  - sagelib
+  - sagelib=10.7
   - sagemath-db-conway-polynomials
   - sagemath-db-elliptic-curves
   - sphinx

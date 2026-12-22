@@ -91,7 +91,7 @@ def _check_cython_version():
 
 _check_cython_version()
 extensions = cythonize(
-    os.path.join("darmonpoints", "*.pyx"), include_path=_cython_include_path()
+    os.path.join("darmonpoints", "**", "*.pyx"), include_path=_cython_include_path()
 )
 for ext in extensions:
     ext.include_dirs = list(ext.include_dirs) + _include_dirs()

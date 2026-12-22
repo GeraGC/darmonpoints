@@ -378,6 +378,20 @@ def find_tau0_and_gtau(
 
 
 def find_optimal_embeddings(F, use_magma=False, extra_conductor=1, magma=None):
+    r"""
+    Matrices giving optimal embeddings of the order of conductor
+    ``extra_conductor`` of the quadratic field `F` into `M_2(\ZZ)`, one for
+    each (narrow) class.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.limits import find_optimal_embeddings
+        sage: F.<r> = QuadraticField(5)
+        sage: w = F.maximal_order().ring_generators()[0]
+        sage: [M] = find_optimal_embeddings(F)
+        sage: M.charpoly() == w.minpoly()
+        True
+    """
     w = F.maximal_order().ring_generators()[0]
     D = F.discriminant()
     ## this matrix gives an optimal embedding of conductor 1

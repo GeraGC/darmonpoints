@@ -14,6 +14,10 @@
 /dist
 /rever
 /darmonpoints/*.c
+/darmonpoints/core/**/*.c
+/darmonpoints/padic/**/*.c
+/darmonpoints/fields/**/*.c
+/darmonpoints/qalg/**/*.c
 /darmonpoints.egg-info
 /darmonpoints/*.so
 /darmonpoints/__pycache__

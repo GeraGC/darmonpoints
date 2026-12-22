@@ -5,6 +5,26 @@ cimport cython
 
 
 def compute_lift_sparse_cy(list big_system, list indeps, edge_to_eqs):
+    r"""
+    Solve a sparse linear system with unit pivots.
+
+    ``big_system`` is a list of rows (dictionaries ``{column: coefficient}``),
+    ``indeps`` the list of right-hand sides and ``edge_to_eqs`` maps each
+    column to the list of rows containing it. The arguments are modified in
+    place. Returns the dictionary ``{column: value}``.
+
+    EXAMPLES:
+
+    The system `x + y = 3`, `y = 1`::
+
+        sage: from darmonpoints.sparse import compute_lift_sparse_cy
+        sage: rows = [{'x': 1, 'y': 1}, {'y': 1}]
+        sage: import contextlib, io
+        sage: with contextlib.redirect_stdout(io.StringIO()):  # progress bar
+        ....:     ans = compute_lift_sparse_cy(rows, [3, 1], {'x': [0], 'y': [0, 1]})
+        sage: ans == {'x': 2, 'y': 1}
+        True
+    """
     cdef dict pivots = {}
     cdef int ncols = len(edge_to_eqs)
     cdef int nrows = len(big_system)

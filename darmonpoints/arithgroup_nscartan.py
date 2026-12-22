@@ -56,6 +56,14 @@ def lift(A, N):
 
     Follows Shimura, Lemma 1.38, p21.
 
+    EXAMPLES::
+
+        sage: from darmonpoints.arithgroup_nscartan import lift
+        sage: A = matrix(ZZ, 2, 2, [2, 0, 0, 3])
+        sage: B = lift(A, 5)
+        sage: B.det(), B.change_ring(Zmod(5)) == A.change_ring(Zmod(5))
+        (1, True)
+
     """
     assert A.is_square()
     assert A.determinant() != 0
