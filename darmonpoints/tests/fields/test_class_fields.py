@@ -153,7 +153,7 @@ class ConjecturalFieldTests(unittest.TestCase):
         """The old function took ``(D1, D2, magma, extra_conductor_1, extra_conductor_2, base, return_units)``: such
         a call must not silently drop a conductor."""
         for args, kwargs in [((7,), {}), ((1,), {}), ((7, 1), {}), ((1, 1, None, False), {}),
-                             ((7, 1), {"return_units": False})]:
+                             ((7, 1), {"return_units": False}), ((True, 7), {}), ((False, 1, 1), {})]:
             with self.assertRaises(TypeError, msg=(args, kwargs)):
                 cf.conjectural_field(5, 12, None, *args, **kwargs)
 
@@ -186,9 +186,12 @@ class ConjecturalFieldTests(unittest.TestCase):
         self.assertEqual(degrees, {(1, 1): 8, (2, 1): 16, (1, 2): 16})
 
     def test_overlapping_cyclic_pairs(self):
-        """Cyclic pairs whose ``polcompositum`` has several factors: the first one is the stored convention."""
+        """Cyclic pairs whose ``polcompositum`` has several factors: the first one is the stored convention.
+
+        Narrow class numbers <= 2 only: for larger ones (seen with D = 229) PARI's ``polcompositum`` does not return
+        the same unreduced polynomial on every call, in lc and here alike."""
         dvkw = lc_module("dvk_wrappers")
-        for D1, D2 in [(5, 5), (12, 12), (12, 24), (24, 12), (229, 229)]:
+        for D1, D2 in [(5, 5), (12, 12), (12, 24), (24, 12), (8, 8)]:
             self.assertTrue(cf.narrow_class_group_is_cyclic(D1) and cf.narrow_class_group_is_cyclic(D2))
             self.assertGreater(len(pari.polcompositum(cf.narrow_hcf_poly(D1), cf.narrow_hcf_poly(D2))), 1)
             self.assertEqual(cf.conjectural_field_poly(D1, D2), _Qx(dvkw.conjectural_field_poly(D1, D2)), (D1, D2))
