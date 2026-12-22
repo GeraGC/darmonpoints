@@ -13,9 +13,11 @@ The old Cython module stays (it also holds ``get_word_rep_fast``) and is the ora
 
 Differences with the old class: the polynomial must be Eisenstein over an unramified base (the old class accepted
 any monic polynomial or any multiple of `p`, but its valuation is only right in that case); ``sqrt`` works for
-`b \ne 0` (the old one called ``our_sqrt`` on the element itself, which raises ``AttributeError``) and raises
-:class:`~darmonpoints.core.errors.PrecisionError` when `b` is an inexact zero (the old one treated it as an exact
-zero and returned an exact zero coordinate); ``__bool__`` replaces the Python 2 ``__nonzero__``.
+`b \ne 0` (the old one called ``our_sqrt`` on the element itself, which raises ``AttributeError``), and when `b`
+is an inexact zero `O(p^N)` (as after most arithmetic: products turn an exact zero coordinate into one) it returns
+the root with its honest precision, a `\pi`-coordinate `O(p^{N - v(x)})` (the old one treated `b` as an exact
+zero and returned an exact zero coordinate), or raises :class:`~darmonpoints.core.errors.PrecisionError` when the
+digits of `a + b\pi` do not determine the root; ``__bool__`` replaces the Python 2 ``__nonzero__``.
 
 EXAMPLES::
 
@@ -116,6 +118,14 @@ class QuadExtElement(FieldElement):
         r"""
         A square root (``ValueError`` if there is none). Only for `\pi^2 = P` (no linear term).
 
+        Write the root as `x + y\pi`: `x^2 + P y^2 = a` and `2xy = b`, so `x^2` and `P y^2` are
+        `(a \pm \sqrt{N})/2`, `N = a^2 - P b^2` the norm; `x^2` is the one of even valuation (`P y^2` has odd
+        valuation), and `x` is ``our_sqrt`` of it, `y = b/(2x)`. When `x^2` is zero to its precision (`x` is small)
+        `y` is found from `P y^2` and `x = b/(2y)`. When `b = 0` exactly the root is ``our_sqrt(a)`` or a multiple
+        of `\pi` (as in the old function). When `b = O(p^N)` is an inexact zero, `a` is only known modulo
+        `p^{2N - v(a) + 1}` (`P y^2` or `x^2`, whichever is not `a`, is that small), and the root is found from
+        that; ``PrecisionError`` if this leaves `a` undetermined.
+
         EXAMPLES::
 
             sage: from darmonpoints.padic.extensions import QuadExt
@@ -124,10 +134,16 @@ class QuadExtElement(FieldElement):
             True
             sage: K(3).sqrt()**2 == K(3), K(7).sqrt() == K.gen() or K(7).sqrt() == -K.gen()
             (True, True)
-            sage: K(1, K.base()(0).add_bigoh(5)).sqrt()
+            sage: r = (K(3)**2).sqrt(); print(r)
+            3 + O(7^10) + ( O(7^10) )*pi
+            sage: (K.gen()**2).sqrt() in (K.gen(), -K.gen())
+            True
+            sage: v = K(4, K.base()(7)**8); v.sqrt()**2 == v
+            True
+            sage: K(7^6, K.base()(0).add_bigoh(2)).sqrt()
             Traceback (most recent call last):
             ...
-            PrecisionError: the square root of a + O(p^5)*pi is not determined coordinatewise
+            PrecisionError: the square root of a + O(p^2)*pi is not determined: a is only known modulo p^-1
         """
         if return_all:
             raise NotImplementedError("return_all")
@@ -137,22 +153,38 @@ class QuadExtElement(FieldElement):
         a, b = self._a, self._b
         base = self.parent().base()
         if b == 0:
-            if b.precision_absolute() != Infinity:
+            N = b.precision_absolute()
+            if N == Infinity:  # b exactly zero (the old function)
+                try:
+                    return self.__class__(self.parent(), (our_sqrt(a), base.zero()), check=False)
+                except ValueError:
+                    return self.__class__(self.parent(), (base.zero(), our_sqrt(base(-a * s)) / s), check=False)
+            if a == 0:
+                raise PrecisionError("the square root of %s is not determined at this precision" % (self,))
+            M = 2 * ZZ(N) - a.valuation() + 1
+            a_known = a.add_bigoh(M)
+            if a_known == 0:
                 raise PrecisionError(
-                    "the square root of a + O(p^%s)*pi is not determined coordinatewise" % b.precision_absolute()
+                    "the square root of a + O(p^%s)*pi is not determined: a is only known modulo p^%s" % (N, M)
                 )
-            try:
-                return self.__class__(self.parent(), (our_sqrt(a), base.zero()), check=False)
-            except ValueError:
-                return self.__class__(self.parent(), (base.zero(), our_sqrt(base(-a * s)) / s), check=False)
+            if a_known.valuation() % 2 == 0:
+                x = our_sqrt(a_known)
+                return self.__class__(self.parent(), (x, base(b / (2 * x))), check=False)
+            y = our_sqrt(base(-a_known * s)) / s
+            return self.__class__(self.parent(), (base(b / (2 * y)), y), check=False)
         sqrtnrm = our_sqrt(base(self.norm_relative()))
-        try:
-            x = our_sqrt(base((a + sqrtnrm) / 2))
-        except ValueError:
-            x = our_sqrt(base((a - sqrtnrm) / 2))
-        if x == 0:
+        halves = [base((a + sqrtnrm) / 2), base((a - sqrtnrm) / 2)]
+        # x^2 is the half of even valuation, P y^2 the one of odd valuation; either may be zero to its precision
+        even = [t for t in halves if t != 0 and t.valuation() % 2 == 0]
+        if even:
+            x = our_sqrt(even[0])
+            y = base(b / (2 * x))
+            return self.__class__(self.parent(), (x, y), check=False)
+        odd = [t for t in halves if t != 0]
+        if not odd:
             raise PrecisionError("the square root of %s is not determined at this precision" % (self,))
-        y = base(b / (2 * x))
+        y = our_sqrt(base(-odd[0] * s)) / s
+        x = base(b / (2 * y))
         return self.__class__(self.parent(), (x, y), check=False)
 
     def norm_relative(self):

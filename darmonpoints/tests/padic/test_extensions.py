@@ -109,8 +109,11 @@ class TestQuadExtOld(unittest.TestCase):
                 count("quadext_sqrt_general")
         self.assertEqual(bad[:5], [])
         K = QuadExt(Qp(5, 10), 5)
+        # (review fix: an inexact-zero pi-coordinate raises only when the digits do not determine the root)
+        u = K(1, Qp(5, 10)(0).add_bigoh(4))
+        self.assertEqual(u.sqrt() ** 2, u)
         with self.assertRaises(PrecisionError):
-            K(1, Qp(5, 10)(0).add_bigoh(4)).sqrt()
+            K(5 ** 6, Qp(5, 10)(0).add_bigoh(2)).sqrt()
         with self.assertRaises(ValueError):
             K(K.gen()).sqrt()  # odd valuation
 
@@ -172,6 +175,108 @@ class TestQuadExtSage(unittest.TestCase):
             res[name] = time.perf_counter() - t
         print("QUADEXT-TIMING old %.3f s new %.3f s (1960 mul+div+add at prec 100)" % (res["old"], res["new"]))
         self.assertLess(res["new"], 3 * res["old"] + 0.5)
+
+
+def _pm(w, r):
+    """Whether w = r or w = -r (QuadExt equality: both coordinates equal to their common precision)."""
+    return w == r or w == -r
+
+
+class TestQuadExtSqrtReviewFix(unittest.TestCase):
+    """QuadExtElement.sqrt (review fixes): squares whose pi-coordinate is small (one of (a +- sqrt(N))/2 is zero to
+    its precision), and squares of base elements or of the generator (the pi-coordinate of a product is an
+    inexact zero)."""
+
+    def test_small_coordinates(self):
+        """(x + y pi)^2 with y much smaller than x, or x much smaller than y: the root is found (the code before
+        the fix tried only one of (a +- sqrt(N))/2 and raised when it was zero to its precision)."""
+        K0 = Qq(ZZ(49), 20, names="z")
+        K = QuadExt(K0, 7)
+        for a in (4, -3, -1, 1, 3, -4):
+            for k in range(8, 20):
+                u = K(a, K0(7) ** k)
+                r = u.sqrt()
+                self.assertEqual(r * r, u, (a, k))
+                count("quadext_sqrt_small_b")
+        rng = seeded(5006)
+        bad = []
+        for _ in range(300):
+            p = rng.choice(PRIMES)
+            B = rng.choice(_bases(p, 20))
+            K = QuadExt(B, rng.choice((p, 3 * p if p != 3 else 2 * p)))
+            x, y = (random_integral(B, rng, unit=True) for _ in range(2))
+            j = rng.randrange(6, 16)
+            x, y = (x, B(p) ** j * y) if rng.random() < 0.5 else (B(p) ** j * x, y)
+            r = K(x, y)
+            u = r * r
+            w, we = run(u.sqrt)
+            if we is not None or w * w != u or not _pm(w, r):
+                bad.append((p, x, y, w, we))
+            count("quadext_sqrt_small_coordinate")
+        self.assertEqual(bad[:5], [])
+
+    def test_squares_of_base_elements(self):
+        """Squares of base elements, of their products with the generator, and of the generator: the
+        pi-coordinate is an inexact zero; the root is +-the element, value-equal to the old function's (which
+        returned an exact zero coordinate), with the pi-coordinate known to its honest precision."""
+        rng = seeded(5007)
+        bad = []
+        for _ in range(300):
+            p = rng.choice(PRIMES)
+            B = rng.choice(_bases(p, 20))
+            P = rng.choice((p, 3 * p if p != 3 else 2 * p))
+            K, Ko = QuadExt(B, P), OldQuadExt(B, P)
+            c = _random_base(B, rng)
+            r = rng.choice((K(c), K(c) * K.gen(), K.gen()))
+            u = r * r
+            self.assertTrue(u.list()[1] == 0 and u.list()[1].precision_absolute() < 10 ** 9)
+            w, we = run(u.sqrt)
+            o, oe = run(Ko(*u.list()).sqrt)
+            count("quadext_sqrt_base_square")
+            if we is not None or not _pm(w, r) or w * w != u:
+                bad.append(("root", p, P, r, w, we))
+                continue
+            if oe is None:
+                if not all(a == b for a, b in zip(w.list(), o.list())):
+                    bad.append(("old", p, P, r, w, o))
+                count("quadext_sqrt_base_square_old_equal")
+            if w.list()[0] == 0 and w.list()[1] == 0:
+                bad.append(("zero", r, w))
+        self.assertEqual(bad[:5], [])
+
+    def test_inexact_zero_coordinate_lifts(self):
+        """a + O(p^N) pi: the root returned is congruent, to its precision, to +-the root of every lift
+        a + p^N t pi; PrecisionError exactly when 2N - v(a) + 1 <= v(a) (a not determined modulo the
+        uncertainty)."""
+        rng = seeded(5008)
+        bad = []
+        for _ in range(200):
+            p = rng.choice(PRIMES)
+            B = rng.choice(_bases(p, 20))
+            K = QuadExt(B, p)
+            c = random_integral(B, rng, unit=True)
+            k = rng.randrange(0, 5)
+            a = B(p) ** k * c * c if rng.random() < 0.5 else B(p) ** (k + 1) * c * c  # x^2 or P y^2
+            N = rng.randrange(1, 12)
+            u = K(a, B(0).add_bigoh(N))
+            w, we = run(u.sqrt)
+            count("quadext_sqrt_inexact_b")
+            determined = 2 * N - a.valuation() + 1 > a.valuation()
+            if not determined:
+                if we is not PrecisionError:
+                    bad.append(("undetermined", p, a, N, w, we))
+                continue
+            if we is not None:
+                bad.append(("raised", p, a, N, we))
+                continue
+            for _ in range(3):
+                t = random_integral(B, rng)
+                ul = K(a, B(p) ** N * t)
+                wl, wle = run(ul.sqrt)
+                if wle is not None or not _pm(wl, w):
+                    bad.append(("lift", p, a, N, t, w, wl, wle))
+                count("quadext_sqrt_inexact_b_lift")
+        self.assertEqual(bad[:5], [])
 
 
 class TestFrobenius(unittest.TestCase):
