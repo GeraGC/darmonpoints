@@ -51,6 +51,15 @@ def _embeddings(D_B, N, d):
     return [str(e) for e in dm.retrieve_data("EMB", dm.embeddings_id(D_B, N, d))["embeddings"]]
 
 
+def no_magma_hecke_reps(G):
+    """The stored groups carry a lazy Magma, and get_hecke_reps defaults to use_magma=True (element_of_norm through
+    Magma's ElementOfNorm). Force the long-enumeration path of element_of_norm on both groups of the BigArithGroup.
+    (Baseline behaviour: without this the cycle smoothing and the homology kernel raise MagmaForbiddenError.)"""
+    for H in [x for x in (G.Gn, getattr(G, "Gpn", None)) if x is not None]:
+        H.get_hecke_reps = (lambda l, use_magma=True, g0=None, progress=False, _o=H.get_hecke_reps:
+                            _o(l, use_magma=False, g0=g0, progress=progress))
+
+
 def dp_points(curve, group, discs, signs, prec, embeddings=None, use_magma_hecke=False):
     """Quaternionic Darmon points J of the weight-2 newform of ``curve`` on the stored group, per sign, discriminant
     and cycle embedding; layout of the frozen references (dp_optimization/reference/*/*.json): result[sign][disc][emb]
@@ -68,10 +77,8 @@ def dp_points(curve, group, discs, signs, prec, embeddings=None, use_magma_hecke
     with ags.magma_forbidden():
         G = load_stored_group(p, D_B, N)
         Coh = ArithCoh(G)
-        if not use_magma_hecke:      # the stored groups carry a lazy Magma: take the long-enumeration path instead
-            for H in [x for x in (G.Gn, getattr(G, 'Gpn', None)) if x is not None]:
-                H.get_hecke_reps = (lambda l, use_magma=True, g0=None, progress=False, _o=H.get_hecke_reps:
-                                    _o(l, use_magma=False, g0=g0, progress=progress))
+        if not use_magma_hecke:
+            no_magma_hecke_reps(G)
         cycles = {}
         for s in signs:
             phiE = get_cocycle_from_elliptic_curve(Coh, E, sign=s, use_magma=False)
@@ -179,6 +186,7 @@ def periods_cell_E(level=(5, 6, 1), curve="30a1", ell=7, prec=60):
     out = {}
     with ags.magma_forbidden():
         G = load_stored_group(p, D, N)
+        no_magma_hecke_reps(G)
         Coh = ArithCoh(G)
         ker = get_homology_kernel(G, hecke_data=[(ell, QQ["x"]([-a_ell, 1]))])
         xls = [inverse_shapiro(G, o) for o in ker]
