@@ -344,7 +344,7 @@ class ArithGroup_generic(AlgebraicGroup):
         stored = self.__dict__.get("_stored_padic_splitting")
         if stored is not None and self.F == QQ:
             # Stored splitting (see arithgroup_io), Hensel-lifted if needed: no Magma
-            from .arithgroup_io import decode_padic_splitting
+            from .groups.store import decode_padic_splitting
 
             a, b = self.B.invariants()
             self._II, self._JJ = decode_padic_splitting(stored, prime, prec, a, b)
