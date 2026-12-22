@@ -2,28 +2,56 @@ r"""
 Integer-coefficient helpers for p-adic computations (``padic.integers``).
 
 Coordinates of the elements of a `p`-adic field in a `\ZZ_p`-basis of its ring of integers
-(``_OKCoordinates``), integer matrices of the action of Moebius transformations
-(``_integer_moebius_matrix``), products of integer matrices with vectors of elements
-(``_IntegerOperator``) and the tracking of the precision of such iterations
-(``_PrecisionTracker``).
+(:class:`OKCoordinates`), integer matrices of the action of Moebius transformations
+(:func:`integer_moebius_matrix`), products of integer matrices with vectors of elements
+(:class:`IntegerOperator`) and the tracking of the precision of such iterations
+(:class:`PrecisionTracker`).
 
-These helpers used to live in ``theta_additive``, which still re-exports them (``integrals``,
-``meromorphic`` and ``schottky`` import them from there).
+History: WP 0g moved these helpers from ``theta_additive`` to ``darmonpoints/padic_integers.py``; WP 1b1 moved them
+here. ``darmonpoints.padic_integers`` and ``darmonpoints.theta_additive`` re-export the same objects (identity, not
+copies) under their old underscore names, for ``integrals``, ``meromorphic`` and ``schottky``. The public names are
+aliases of the old ones. The per-field cache of the old ``_ok_coordinates`` (a module-level ``cached_function``)
+stays in ``darmonpoints.padic_integers``; here :func:`ok_coordinates` builds a new object, which the caller keeps.
+
+The compiled kernel ``moebius_moment_matrix`` (``darmonpoints.moments``) is required: there is no Python fallback
+(the Python reference used to check it lives in ``darmonpoints/tests/padic/test_integers.py``).
+
+EXAMPLES::
+
+    sage: from darmonpoints.padic.integers import OKCoordinates, integer_moebius_matrix
+    sage: K.<a> = Qq(5^2, 10)
+    sage: O = OKCoordinates(K)
+    sage: x = 3 + 7*a
+    sage: c = O.coords(x); c
+    [3, 7]
+    sage: O.element(c, 10) == x
+    True
+    sage: integer_moebius_matrix(1, 2, 0, 3, 5^4)
+    [1 0 0]
+    [2 1 0]
+    [4 4 1]
 """
 
-from sage.matrix.constructor import Matrix, matrix
-from sage.misc.cachefunc import cached_function
+from sage.matrix.constructor import matrix
 from sage.misc.lazy_attribute import lazy_attribute
 from sage.modules.free_module_element import free_module_element as vector
 from sage.rings.infinity import Infinity
 from sage.rings.integer_ring import ZZ
-from sage.rings.rational_field import QQ
 from sage.structure.sage_object import SageObject
 
-try:
-    from .moments import moebius_moment_matrix
-except ImportError:  # the compiled extension is not available
-    moebius_moment_matrix = None
+from ..moments import moebius_moment_matrix
+
+__all__ = [
+    "OKCoordinates",
+    "IntegerOperator",
+    "PrecisionTracker",
+    "integer_moebius_matrix",
+    "coordinates",
+    "from_coordinates",
+    "integral_basis",
+    "ok_coordinates",
+    "ramification_data",
+]
 
 
 def _to_integer(x, pN):
@@ -97,27 +125,18 @@ def _integer_moebius_matrix(a1, b1, c1, P, pN):
     r"""
     The P x P integer matrix whose row r contains the coefficients of zz^r
     modulo pN, where zz = (b1 + a1 t) / (1 + c1 t) (as in
-    MeromorphicFunctions._action_matrix_moebius, but with integers).
+    MeromorphicFunctions._action_matrix_moebius, but with integers), computed by the
+    compiled kernel ``moments.moebius_moment_matrix``.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.padic.integers import integer_moebius_matrix
+        sage: integer_moebius_matrix(1, 1, 1, 3, 7^3)
+        [1 0 0]
+        [1 0 0]
+        [1 0 0]
     """
-    if moebius_moment_matrix is not None:
-        return moebius_moment_matrix(a1, b1, c1, 1, pN, P)
-    rows = [[1] + [0] * (P - 1)]
-    w = rows[0]
-    for _ in range(1, P):
-        u = []
-        prev_w = 0
-        prev_u = 0
-        for wk in w:
-            uk = (b1 * wk + a1 * prev_w - c1 * prev_u) % pN
-            prev_w = wk
-            prev_u = uk
-            u.append(uk)
-        if not any(u):
-            break  # All the remaining powers vanish
-        rows.append(u)
-        w = u
-    rows += [[0] * P for _ in range(P - len(rows))]
-    return matrix(ZZ, rows)
+    return moebius_moment_matrix(a1, b1, c1, 1, pN, P)
 
 
 def _check_integral(elements):
@@ -560,9 +579,22 @@ class _OKCoordinates(SageObject):
         return _from_coordinates(c, K).add_bigoh(N)
 
 
-# kept: used by integrals (production), see rewrite PLAN 0e
-@cached_function
-def _ok_coordinates(K):
+def ok_coordinates(K):
+    r"""
+    A new :class:`OKCoordinates` object of the p-adic field ``K`` (not cached: the caller keeps it).
+
+    The old ``darmonpoints.padic_integers._ok_coordinates`` is the same constructor behind a per-field
+    ``cached_function`` (module-level state, kept there for the old callers).
+
+    EXAMPLES::
+
+        sage: from darmonpoints.padic.integers import ok_coordinates
+        sage: K = Qp(7, 10)
+        sage: O = ok_coordinates(K); O.d, O.e, O.moduli(3)
+        (1, 1, [343])
+        sage: ok_coordinates(K) is O
+        False
+    """
     return _OKCoordinates(K)
 
 
@@ -573,3 +605,14 @@ def _ramification_data(K):
     except AttributeError:
         e = K.ramification_index()
     return p, ZZ(e)
+
+
+# Public names (aliases of the classes and functions above: same objects)
+OKCoordinates = _OKCoordinates
+IntegerOperator = _IntegerOperator
+PrecisionTracker = _PrecisionTracker
+integer_moebius_matrix = _integer_moebius_matrix
+coordinates = _coordinates
+from_coordinates = _from_coordinates
+integral_basis = _integral_basis
+ramification_data = _ramification_data
