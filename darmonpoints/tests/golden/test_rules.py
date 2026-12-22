@@ -73,6 +73,29 @@ class TestRules(unittest.TestCase):
         with self.assertRaises(R.RuleViolation):
             R.up_to_inversion(x, y, False, cmp)
 
+    def test_floor_digits(self):
+        K = self.K
+        lo = K(7, 3)
+        with self.assertRaises(R.RuleViolation):
+            R.agree_to_min_precision(lo, K(7, 3))                                     # precision-3 pair: below the floor
+        with self.assertRaises(R.RuleViolation):
+            R.epsilon_factor(K(1, 3), K(2 + 5))                                       # low-precision ratio
+
+    def test_unit_lattice_eps(self):
+        K, p = self.K, self.p
+        eps = K(2 + 5)
+        ref = {"Jeven": K(2 + 5), "Jodd": K(3 + 2 * 5), "J0": K(7)}
+        def mk(C, n=1):
+            return {"Jeven": ref["Jeven"] * C ** (p * n), "Jodd": ref["Jodd"] * C ** n, "J0": ref["J0"] * C ** ((1 - p) * n)}
+        R.unit_lattice(mk(eps ** 24), ref, p, eps=eps)                                # an eps^24 move is allowed
+        with self.assertRaises(R.RuleViolation):
+            R.unit_lattice(mk(K(6 + 5 ** 2)), ref, p, eps=eps)                        # consistent unit, not an eps power
+
+    def test_lindep_timezone(self):
+        self.assertTrue(R.lindep_exact_allowed({"commit_date": "2026-11-16T17:12:06Z"}))      # = 18:12:06 CET
+        self.assertFalse(R.lindep_exact_allowed({"commit_date": "2026-11-16T17:12:05Z"}))
+        self.assertTrue(R.lindep_exact_allowed({"commit_date": "2026-11-16T18:12:06"}))
+
     def test_lindep_provenance(self):
         self.assertFalse(R.lindep_exact_allowed(None))
         self.assertFalse(R.lindep_exact_allowed({"commit_date": "2026-11-15T10:00:00"}))

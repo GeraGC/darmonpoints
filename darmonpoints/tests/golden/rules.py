@@ -14,11 +14,18 @@ p-adic values are Sage p-adic elements (or elements of unramified extensions); n
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 LINDEP_FIX_COMMIT = "d81fc5c"                     # level-computations: "the returned polynomial is that of the value"
-LINDEP_FIX_DATE = datetime(2026, 11, 16, 18, 12, 6)
+_CET = timezone(timedelta(hours=1))               # commit dates of the author's repositories: CET; naive strings are read as CET
+LINDEP_FIX_DATE = datetime(2026, 11, 16, 18, 12, 6, tzinfo=_CET)
 DEFAULT_ALLOWED_EPS_EXPONENTS = (0, 24, -24)      # eps_cy^k observed between PARI- and Magma-built groups (7_6_5)
+MIN_DIGITS = 8                                    # floor of compared digits: a precision-3 pair never "agrees" (rule 6)
+
+# Where each rule is enforced by a corpus item (the rest of the corpus only calls rules 1, 5 and 6).  Rules 2, 3 and 7
+# have no corpus data to act on before Stage 1 (they need a PARI-built reference, WP 0c); they are unit-tested here.
+RULES_ENFORCED_BY = {1: ["T0-*", "T1-01", "T1-02"], 2: [], 3: [], 4: ["T0-22 (empty observed set until a PARI-built reference exists)"],
+                     5: ["T1-16 (hecke=False: no inversion)"], 6: ["T1-11..14", "T1-16", "T1-17", "SYN-E-01"], 7: []}
 
 
 class RuleViolation(AssertionError):
@@ -55,10 +62,13 @@ def min_precision(*precisions):
     return min(ps)
 
 
-def agree_to_min_precision(x, y, stored_precisions=(), margin=0, what=""):
-    """Rule 6: x == y modulo p^(min(precisions) - margin); the precisions default to those of x and y.
+def agree_to_min_precision(x, y, stored_precisions=(), margin=0, what="", min_digits=MIN_DIGITS):
+    """Rule 6: x == y modulo p^(min(precisions) - margin); the precisions default to those of x and y. The compared
+    precision must be at least ``min_digits`` (a low-precision pair is a violation, not a pass).
     Returns the number of agreeing digits."""
     N = min_precision(x.precision_absolute(), y.precision_absolute(), *stored_precisions) - margin
+    if N < min_digits:
+        raise RuleViolation(f"{what}: only {N} digits to compare (floor {min_digits})")
     n = agree_abs(x, y)
     if n < N:
         raise RuleViolation(f"{what}: agreement {n} < required {N} digits")
@@ -97,9 +107,11 @@ def lift_free(Jeven, Jodd, J0, p):
     return {"Jp": Jeven * J0 / Jodd, "Jq": Jeven / Jodd ** int(p)}
 
 
-def unit_lattice(new, ref, p, N=None, what=""):
+def unit_lattice(new, ref, p, N=None, what="", eps=None, allowed=DEFAULT_ALLOWED_EPS_EXPONENTS):
     """Rule 3: the triples (Jeven, Jodd, J0) of ``new`` and ``ref`` differ by (C^(pn), C^n, C^((1-p)n)) with C a unit:
     with r_x = new_x / ref_x, r_even = r_odd^p and r_0 = r_odd^(1-p), r_odd a unit. Returns the unit r_odd.
+    If ``eps`` (the fundamental unit of the cycle field) is given, r_odd must also be eps^k with k in ``allowed``
+    (epsilon_24 / epsilon_8 powers): a unit that is consistent across the three values but is no such power fails.
     ``new``, ``ref``: dicts with Jeven, Jodd, J0."""
     r = {k: new[k] / ref[k] for k in ("Jeven", "Jodd", "J0")}
     ro = r["Jodd"]
@@ -109,8 +121,12 @@ def unit_lattice(new, ref, p, N=None, what=""):
     N = cap if N is None else min(N, cap)
     e = agree_abs(r["Jeven"], ro ** int(p))
     z = agree_abs(r["J0"], ro ** (1 - int(p)))
+    if N < MIN_DIGITS:
+        raise RuleViolation(f"{what}: only {N} digits to compare (floor {MIN_DIGITS})")
     if e < N or z < N:
         raise RuleViolation(f"{what}: not in the (p,1,1-p) lattice: even {e}, J0 {z}, need {N}")
+    if eps is not None:
+        epsilon_factor(ro, eps, allowed=allowed, N=N, what=what + " (r_odd)")
     return ro
 
 
@@ -118,6 +134,8 @@ def epsilon_factor(ratio, eps, allowed=DEFAULT_ALLOWED_EPS_EXPONENTS, recorded=N
     """Rule 4: ratio = eps^k (modulo p^N) for some k in ``allowed``; if ``recorded`` is given k must equal it.
     ``eps``: the fundamental unit of the cycle field (cy), embedded. Returns k. Fails if outside the allowed set."""
     cap = ratio.precision_absolute() if N is None else N
+    if cap < MIN_DIGITS:
+        raise RuleViolation(f"{what}: only {cap} digits to compare (floor {MIN_DIGITS})")
     for k in sorted(allowed, key=abs):
         if agree_abs(ratio, eps ** k) >= cap:
             if recorded is not None and k != recorded:
@@ -150,7 +168,9 @@ def lindep_exact_allowed(provenance):
     if d is None:
         return False
     if isinstance(d, str):
-        d = datetime.fromisoformat(d.replace("Z", "").split("+")[0])
+        d = datetime.fromisoformat(d.replace("Z", "+00:00"))
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=_CET)
     return d >= LINDEP_FIX_DATE
 
 
