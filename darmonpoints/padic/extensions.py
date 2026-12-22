@@ -122,13 +122,14 @@ class QuadExtElement(FieldElement):
 
         Write the root as `x + y\pi`: `x^2 + P y^2 = a` and `2xy = b`, so `x^2` and `P y^2` are
         `(a \pm \sqrt{N})/2`, `N = a^2 - P b^2` the norm; `x^2` is the one of even valuation (`P y^2` has odd
-        valuation), and `x` is ``our_sqrt`` of it, `y = b/(2x)`. When `x^2` is zero to its precision (`x` is small)
-        `y` is found from `P y^2` and `x = b/(2y)`. When `b = 0` exactly the root is ``our_sqrt(a)`` or a multiple
-        of `\pi` (as in the old function). When `b = O(p^N)` is an inexact zero, `a` is only known modulo
-        `p^{2N - v(a) + 1 - 2 v_p(2)}` (`P y^2` or `x^2`, whichever is not `a`, is that small), and the root is
-        found from that; ``PrecisionError`` if this leaves `a` undetermined. When `a` and `b` are both zero to
-        their precisions, `u = O(\pi^M)` with `M = \min(2 N_a, 2 N_b + 1)`, and the root is the zero
-        `O(\pi^{\lceil M/2 \rceil})` (both coordinates inexact; as ``our_sqrt`` of an inexact zero).
+        valuation), and `x` is ``our_sqrt`` of it, `y = b/(2x)`. When `x^2` is zero to its precision (`x` is small),
+        or for `p = 2` known to too few digits for ``our_sqrt``, `y` is found from `P y^2` and `x = b/(2y)`. When
+        `b = 0` exactly the root is ``our_sqrt(a)`` or a multiple of `\pi` (as in the old function). When `b = O(p^N)`
+        is an inexact zero, `a` is only known modulo `p^{2N - v(a) + 1 - 2 v_p(2)}` (`P y^2` or `x^2`, whichever is
+        not `a`, is that small), and the root is found from that; ``PrecisionError`` if this leaves `a`
+        undetermined. When `a` and `b` are both zero to their precisions, `u = O(\pi^M)` with
+        `M = \min(2 N_a, 2 N_b + 1)`, and the root is the zero `O(\pi^{\lceil M/2 \rceil})` (both coordinates
+        inexact; as ``our_sqrt`` of an inexact zero).
 
         EXAMPLES::
 
@@ -194,13 +195,19 @@ class QuadExtElement(FieldElement):
             return self.__class__(self.parent(), (base(b / (2 * y)), y), check=False)
         sqrtnrm = our_sqrt(base(self.norm_relative()))
         halves = [base((a + sqrtnrm) / 2), base((a - sqrtnrm) / 2)]
-        # x^2 is the half of even valuation, P y^2 the one of odd valuation; either may be zero to its precision
+        # x^2 is the half of even valuation, P y^2 the one of odd valuation; either may be zero to its precision, or
+        # (p = 2) known to too few digits for our_sqrt: then the other one is used
         even = [t for t in halves if t != 0 and t.valuation() % 2 == 0]
+        odd = [t for t in halves if t != 0 and t.valuation() % 2 == 1]
         if even:
-            x = our_sqrt(even[0])
-            y = base(b / (2 * x))
-            return self.__class__(self.parent(), (x, y), check=False)
-        odd = [t for t in halves if t != 0]
+            try:
+                x = our_sqrt(even[0])
+            except PrecisionError:
+                if not odd:
+                    raise
+            else:
+                y = base(b / (2 * x))
+                return self.__class__(self.parent(), (x, y), check=False)
         if not odd:
             raise PrecisionError("the square root of %s is not determined at this precision" % (self,))
         y = our_sqrt(base(-odd[0] * s)) / s

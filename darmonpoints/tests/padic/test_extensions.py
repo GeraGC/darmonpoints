@@ -228,6 +228,22 @@ class TestQuadExtSqrtReviewFix(unittest.TestCase):
                 bad.append((p, x, y, w, we))
             count("quadext_sqrt_small_coordinate")
         self.assertEqual(bad[:5], [])
+        # (verify fix round) p = 2 and p = 3 explicitly (p = 2: base Q_2, where our_sqrt works)
+        rng = seeded(5011)
+        for p in (2, 3):
+            for _ in range(100):
+                B = Qp(p, 20) if p == 2 else rng.choice(_bases(p, 20))
+                K = QuadExt(B, rng.choice((p, -p, 3 * p) if p == 2 else (p, 2 * p)))
+                x, y = (random_integral(B, rng, unit=True) for _ in range(2))
+                j = rng.randrange(6, 16)
+                x, y = (x, B(p) ** j * y) if rng.random() < 0.5 else (B(p) ** j * x, y)
+                r = K(x, y)
+                u = r * r
+                w, we = run(u.sqrt)
+                if we is not None or w * w != u or not _pm(w, r):
+                    bad.append((p, x, y, w, we))
+                count("quadext_sqrt_small_coordinate_p%s" % p)
+        self.assertEqual(bad[:5], [])
 
     def test_squares_of_base_elements(self):
         """Squares of base elements, of their products with the generator, and of the generator: the
