@@ -2076,14 +2076,14 @@ def get_rational_cocycle_from_ap(Coh, getap, sign=1, use_magma=True, **kwargs):
 
     A prime whose Hecke matrix cannot be computed (``RuntimeError``) is
     skipped, but not when Magma is needed and forbidden
-    (:class:`darmonpoints.arithgroup_io.MagmaForbiddenError`): then every
+    (:class:`darmonpoints.groups.store.MagmaForbiddenError`): then every
     prime would be skipped and the loop would never end.
 
     TESTS::
 
         sage: from darmonpoints.sarithgroup import BigArithGroup
         sage: from darmonpoints.cohomology_arithmetic import ArithCoh, get_rational_cocycle_from_ap
-        sage: from darmonpoints.arithgroup_io import MagmaForbiddenError
+        sage: from darmonpoints.groups.store import MagmaForbiddenError
         sage: G = BigArithGroup(5, 6, 1, base=QQ, use_shapiro=False, outfile='/tmp/darmonpoints.tmp')
         sage: Coh = ArithCoh(G)
         sage: def hm(l, use_magma=True, g0=None):
@@ -2094,7 +2094,7 @@ def get_rational_cocycle_from_ap(Coh, getap, sign=1, use_magma=True, **kwargs):
         sage: get_rational_cocycle_from_ap(Coh, lambda q: 0)
         Traceback (most recent call last):
         ...
-        darmonpoints.arithgroup_io.MagmaForbiddenError: Magma is needed here
+        darmonpoints.groups.store.MagmaForbiddenError: Magma is needed here
     """
     F = Coh.group().base_ring()
     if F.signature()[1] == 0 or (
