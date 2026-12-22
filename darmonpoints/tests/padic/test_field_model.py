@@ -3,9 +3,15 @@ lift_free.embed_sqrt, util.padic_field_maps / field_automorphisms, class_fields.
 
 Inputs: every (p, field modulus, precision cap, D) of the stored J-value files (datasets/json/J_values, the fields
 table of each file and D = Dco, Dcy from its name, parsed with the 0d file-name parser), and seeded random (p, D).
-Needs lc on PYTHONPATH and the datasets (DARMON_DATASETS or DATASETS, default ~/DarmonVonk/datasets): skipped
-without them, failure with COMPAT_REQUIRE_LC=1 when the default location is missing (an explicit location without
-datasets skips).
+Needs lc on PYTHONPATH (skipped without it; failure with COMPAT_REQUIRE_LC=1) and the datasets.
+
+Datasets location (rule of ``stored_data_status``). DARMON_DATASETS (the variable of core/test_records.py), else
+DATASETS, else ~/DarmonVonk/datasets. The stored-data tests run when the location holds ``json/J_values``. Otherwise
+they are skipped, except under COMPAT_REQUIRE_LC=1, where a missing location is a failure (a typo, or the
+default location missing) unless the location was set explicitly to a path whose first component does not exist,
+which declares that there are no datasets: the documented no-datasets run ``DARMON_DATASETS=/nonexistent`` is
+skipped, ``DARMON_DATASETS=~/DarmonVonk/datasest`` fails. core/test_records.py reads the same DARMON_DATASETS and
+is skipped in the same no-datasets run; it skips (does not fail) whenever ``<location>/json`` is missing.
 """
 import glob
 import gzip
@@ -22,10 +28,26 @@ from darmonpoints.padic import field_model as fm
 from darmonpoints.tests.padic._helpers import PRIMES, count, dump_counts, fingerprint, random_integral, run, seeded
 
 REQUIRE = os.environ.get("COMPAT_REQUIRE_LC") == "1"
-# DARMON_DATASETS (the name the core tests use) or DATASETS overrides the location; a location given explicitly that
-# holds no datasets skips the stored-data tests, the default location missing fails under COMPAT_REQUIRE_LC=1
+# DARMON_DATASETS (the name the core tests use) or DATASETS overrides the location (module documentation)
 DATASETS_ENV = os.environ.get("DARMON_DATASETS") or os.environ.get("DATASETS")
 DATASETS = DATASETS_ENV or os.path.expanduser("~/DarmonVonk/datasets")
+
+
+def _declared_absent(path):
+    """Whether ``path`` declares on purpose that there are no datasets: its first component below the root does not
+    exist (as /nonexistent). A typo of a real path keeps an existing first component (/home/...)."""
+    parts = [c for c in os.path.abspath(path).split(os.sep) if c]
+    return bool(parts) and not os.path.exists(os.sep + parts[0])
+
+
+def stored_data_status(location, explicit, require):
+    """'run', 'skip' or 'fail' for the stored-data tests: the datasets at ``location`` (``explicit``: given by
+    DARMON_DATASETS or DATASETS), under COMPAT_REQUIRE_LC=1 if ``require`` (module documentation)."""
+    if os.path.isdir(os.path.join(location, "json", "J_values")):
+        return "run"
+    if not require or (explicit and _declared_absent(location)):
+        return "skip"
+    return "fail"
 
 try:
     from level_computations import class_fields as lc_cf
@@ -74,9 +96,13 @@ def stored_cases():
 class TestStoredData(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        if not os.path.isdir(os.path.join(DATASETS, "json", "J_values")):
-            if REQUIRE and not DATASETS_ENV:
-                raise RuntimeError("datasets not found")
+        status = stored_data_status(DATASETS, bool(DATASETS_ENV), REQUIRE)
+        if status == "fail":
+            raise RuntimeError(
+                "datasets not found at %s (COMPAT_REQUIRE_LC=1; to run without datasets set DARMON_DATASETS to a path"
+                " whose first component does not exist, e.g. /nonexistent)" % DATASETS
+            )
+        if status == "skip":
             raise unittest.SkipTest("datasets not found at %s" % DATASETS)
         cls.cases, cls.nfiles = stored_cases()
 
@@ -142,6 +168,34 @@ class TestStoredData(unittest.TestCase):
                         bad.append(("embed", K1, D))
                     count("padic_embeddings")
         self.assertEqual(bad[:5], [])
+
+
+class TestDatasetsLocationRule(unittest.TestCase):
+    """The rule that decides whether the stored-data tests run (verify fix: a typo in an explicit location used to
+    be skipped even under COMPAT_REQUIRE_LC=1)."""
+
+    def test_rule(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            data = os.path.join(tmp, "datasets")
+            os.makedirs(os.path.join(data, "json", "J_values"))
+            typo = os.path.join(tmp, "datasest")  # an existing first component (/tmp), a missing location
+            cases = [
+                ((data, True, True), "run"),
+                ((data, False, False), "run"),
+                ((typo, True, True), "fail"),  # a typo fails loudly under COMPAT_REQUIRE_LC=1
+                ((tmp, True, True), "fail"),  # an existing directory without the datasets
+                (("/nonexistent", True, True), "skip"),  # the documented no-datasets run
+                (("/nonexistent/datasets", True, True), "skip"),
+                ((typo, False, True), "fail"),  # the default location missing
+                ((typo, True, False), "skip"),
+                ((typo, False, False), "skip"),
+                (("/nonexistent", True, False), "skip"),
+            ]
+            for args, expected in cases:
+                self.assertEqual(stored_data_status(*args), expected, args)
+                count("datasets_location_rule")
 
 
 @unittest.skipIf(lc_fc is None, "level_computations not importable")
