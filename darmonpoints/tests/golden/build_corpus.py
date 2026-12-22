@@ -55,6 +55,7 @@ def dpref(case, name):
     return refs(HERE / "refs/dp" / case / name)
 
 
+K0 = "darmonpoints.tests.golden.checks:"
 T0 = [
     dict(id="T0-01", title="stored group (5,6,1): round trip, rebuild without Magma", rule="E", kind="unittest",
          lc_modules=["tests.test_arith_group_store"], reference=refs("../../../../../level-computations-dev/tests/data") if False else [],
@@ -67,8 +68,8 @@ T0 = [
          module="darmonpoints.quatorder", line=863, source="doctest A5"),
     dict(id="T0-05", title="quadratic_field_embeds_in_quaternion_algebra", rule="E", kind="doctest",
          module="darmonpoints.util", line=2901, source="doctest A5"),
-    dict(id="T0-06", title="Schottky period (u_function / improve path) vs period_naive agree to prec", rule="M(p^prec)", kind="doctest",
-         module="darmonpoints.schottky", line=929, name="darmonpoints.schottky.SchottkyGroup.period", source="doctest P1"),
+    dict(id="T0-06", title="Schottky period (u_function / improve path) vs period_naive agree to 20 digits", rule="M(p^prec)", kind="check",
+         func=K0 + "schottky_period_vs_naive", params={"prec": 20}, timeout_s=300, source="doctest P1 (SchottkyGroup.period) at prec 20"),
     dict(id="T0-07", title="parity identities Jp = Jeven J0/Jodd, Jm, Jn on synthetic values", rule="E", kind="unittest",
          lc_tests=["tests.test_parity_n.SyntheticTests"], source="test_parity_n (synthetic part)"),
     dict(id="T0-08", title="lift-free field isomorphism and generic_data record (the Jp/Jq formulas are pinned by T0-07 and T1-10, not here)", rule="E", kind="unittest",

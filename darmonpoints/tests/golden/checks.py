@@ -209,3 +209,20 @@ def corpus_consistency():
             if item.get("exact_lindep") and not lindep_exact_allowed(item.get("lindep_provenance")):
                 raise RuleViolation(f"{item['id']}: exact lindep comparison without post-d81fc5c provenance (rule 7)")
     return {"references": n_refs, "eps_cy_observed": observed}
+
+
+def schottky_period_vs_naive(prec=20):
+    """T0-06: the doctest of SchottkyGroup.period (3-adic, genus 2) at a precision where the improvement iteration of
+    _u_function matters: period(i, j) agrees with period_naive(i, j) to ``prec`` digits. Without ``improve`` the
+    agreement drops to 6 digits at prec 20 (mutation tested); the doctest at prec 10 and the finder-selected docstring
+    did not exercise this path."""
+    from sage.all import Qp, matrix
+    from darmonpoints.schottky import SchottkyGroup
+    K = Qp(3, 300)
+    G = SchottkyGroup(K, (matrix(K, 2, 2, [-5, 32, -8, 35]), matrix(K, 2, 2, [-13, 80, -8, 43])))
+    vals = {}
+    for i, j in ((0, 0), (0, 1), (1, 1)):
+        v = (G.period_naive(i, j, prec) - G.period(i, j, prec)).valuation()
+        assert v >= prec, f"period({i},{j}) differs from period_naive to {v} < {prec} digits"
+        vals[f"{i}{j}"] = int(v)
+    return vals

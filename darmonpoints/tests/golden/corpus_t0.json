@@ -92,13 +92,15 @@
  },
  {
   "id": "T0-06",
-  "title": "Schottky period (u_function / improve path) vs period_naive agree to prec",
+  "title": "Schottky period (u_function / improve path) vs period_naive agree to 20 digits",
   "rule": "M(p^prec)",
-  "kind": "doctest",
-  "module": "darmonpoints.schottky",
-  "line": 929,
-  "name": "darmonpoints.schottky.SchottkyGroup.period",
-  "source": "doctest P1",
+  "kind": "check",
+  "func": "darmonpoints.tests.golden.checks:schottky_period_vs_naive",
+  "params": {
+   "prec": 20
+  },
+  "timeout_s": 300,
+  "source": "doctest P1 (SchottkyGroup.period) at prec 20",
   "tier": "T0",
   "magma_free": true,
   "eps_cy": null,
