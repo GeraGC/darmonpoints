@@ -1,0 +1,877 @@
+[
+ {
+  "id": "T1-01",
+  "title": "check_export counts at 7_6_5 P500 (960 points)",
+  "rule": "E (counts)",
+  "kind": "check",
+  "func": "darmonpoints.tests.golden.checks:check_export_counts",
+  "params": {
+   "levels": [
+    "7_6_5"
+   ]
+  },
+  "timeout_s": 600,
+  "reference": [
+   {
+    "path": "refs/check_export_7_6_5.json",
+    "sha256": "74e150deb617f2f7bb209b78f2e7bcbfd23565b50a882695d7c55827b535d79c",
+    "origin": "counts copied from dvk-database tests/check_export.py on build/data (datasets f4fe87ed), precision = catalog precision of the level; frozen 2026-12-22 (WP 0a)"
+   }
+  ],
+  "tier": "T1",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": {
+   "allowed": [
+    0,
+    24,
+    -24
+   ],
+   "recorded": null,
+   "note": "no PARI-built group in this item (stored Magma-built group on both sides): no eps_cy factor expected. Director decision 2026-12-22: rule 4 stays active with an empty observed set until a PARI-built 7_6_5 reference is frozen (after WP 0c makes PARI groups storable); T0-22 checks every recorded value."
+  }
+ },
+ {
+  "id": "T1-02",
+  "title": "check_export counts for the other six levels",
+  "rule": "E (counts)",
+  "kind": "check",
+  "func": "darmonpoints.tests.golden.checks:check_export_counts",
+  "params": {
+   "levels": [
+    "3_10_1",
+    "3_10_7",
+    "3_14_5",
+    "5_14_3",
+    "5_6_1",
+    "5_6_7"
+   ]
+  },
+  "timeout_s": 1800,
+  "reference": [
+   {
+    "path": "refs/check_export_3_10_1.json",
+    "sha256": "38182ec7f4d5ba17d0bfc63d1285713281352471712a8929911026722b0a8aee",
+    "origin": "counts copied from dvk-database tests/check_export.py on build/data (datasets f4fe87ed), precision = catalog precision of the level; frozen 2026-12-22 (WP 0a)"
+   },
+   {
+    "path": "refs/check_export_3_10_7.json",
+    "sha256": "532e254874c7acdba23fa3607d8b3dff8a58ea1985aefa49b0baf79acd79b077",
+    "origin": "counts copied from dvk-database tests/check_export.py on build/data (datasets f4fe87ed), precision = catalog precision of the level; frozen 2026-12-22 (WP 0a)"
+   },
+   {
+    "path": "refs/check_export_3_14_5.json",
+    "sha256": "f2c57b7bb487fa2ba72107d0785ed6b18b9ee3e958f40e8084fe677fd4b89d18",
+    "origin": "counts copied from dvk-database tests/check_export.py on build/data (datasets f4fe87ed), precision = catalog precision of the level; frozen 2026-12-22 (WP 0a)"
+   },
+   {
+    "path": "refs/check_export_5_14_3.json",
+    "sha256": "4b2290df5f98982d203dd3ed24d42b246b3f406432846483152789fb8de3c720",
+    "origin": "counts copied from dvk-database tests/check_export.py on build/data (datasets f4fe87ed), precision = catalog precision of the level; frozen 2026-12-22 (WP 0a)"
+   },
+   {
+    "path": "refs/check_export_5_6_1.json",
+    "sha256": "4d81ebf214a64c47f1b69cfc3f8e6e1780085d120eb94287072c4dad73ac6104",
+    "origin": "counts copied from dvk-database tests/check_export.py on build/data (datasets f4fe87ed), precision = catalog precision of the level; frozen 2026-12-22 (WP 0a)"
+   },
+   {
+    "path": "refs/check_export_5_6_7.json",
+    "sha256": "8d799e42f541d9a4e3dd563694faa94cd7ed529322c78743dafb969c405ba0ca",
+    "origin": "counts copied from dvk-database tests/check_export.py on build/data (datasets f4fe87ed), precision = catalog precision of the level; frozen 2026-12-22 (WP 0a)"
+   }
+  ],
+  "tier": "T1",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": {
+   "allowed": [
+    0,
+    24,
+    -24
+   ],
+   "recorded": null,
+   "note": "no PARI-built group in this item (stored Magma-built group on both sides): no eps_cy factor expected. Director decision 2026-12-22: rule 4 stays active with an empty observed set until a PARI-built 7_6_5 reference is frozen (after WP 0c makes PARI groups storable); T0-22 checks every recorded value."
+  }
+ },
+ {
+  "id": "T1-03",
+  "title": "snippet round trip (exported snippet = stored J, same valuation and precision)",
+  "rule": "E, M(p^N)",
+  "kind": "check",
+  "func": "darmonpoints.tests.golden.checks:check_export_part",
+  "params": {
+   "levels": [
+    "7_6_5",
+    "3_10_1",
+    "3_10_7",
+    "3_14_5",
+    "5_14_3",
+    "5_6_1",
+    "5_6_7"
+   ],
+   "what": "snippet"
+  },
+  "timeout_s": 1800,
+  "reference": [],
+  "tier": "T1",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": {
+   "allowed": [
+    0,
+    24,
+    -24
+   ],
+   "recorded": null,
+   "note": "no PARI-built group in this item (stored Magma-built group on both sides): no eps_cy factor expected. Director decision 2026-12-22: rule 4 stays active with an empty observed set until a PARI-built 7_6_5 reference is frozen (after WP 0c makes PARI groups storable); T0-22 checks every recorded value."
+  }
+ },
+ {
+  "id": "T1-04",
+  "title": "lindep ff cancels the certified root to the relative precision",
+  "rule": "M(p^N)",
+  "kind": "check",
+  "func": "darmonpoints.tests.golden.checks:check_export_part",
+  "params": {
+   "levels": [
+    "7_6_5",
+    "3_10_1",
+    "3_10_7",
+    "3_14_5",
+    "5_14_3",
+    "5_6_1",
+    "5_6_7"
+   ],
+   "what": "lindep"
+  },
+  "timeout_s": 1800,
+  "reference": [],
+  "tier": "T1",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": {
+   "allowed": [
+    0,
+    24,
+    -24
+   ],
+   "recorded": null,
+   "note": "no PARI-built group in this item (stored Magma-built group on both sides): no eps_cy factor expected. Director decision 2026-12-22: rule 4 stays active with an empty observed set until a PARI-built 7_6_5 reference is frozen (after WP 0c makes PARI groups storable); T0-22 checks every recorded value."
+  }
+ },
+ {
+  "id": "T1-05",
+  "title": "in-field x = beta/gamma in NumberField(H)",
+  "rule": "R",
+  "kind": "check",
+  "func": "darmonpoints.tests.golden.checks:check_export_part",
+  "params": {
+   "levels": [
+    "7_6_5",
+    "3_10_1",
+    "3_10_7",
+    "3_14_5",
+    "5_14_3",
+    "5_6_1",
+    "5_6_7"
+   ],
+   "what": "in_field"
+  },
+  "timeout_s": 1800,
+  "reference": [],
+  "tier": "T1",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": {
+   "allowed": [
+    0,
+    24,
+    -24
+   ],
+   "recorded": null,
+   "note": "no PARI-built group in this item (stored Magma-built group on both sides): no eps_cy factor expected. Director decision 2026-12-22: rule 4 stays active with an empty observed set until a PARI-built 7_6_5 reference is frozen (after WP 0c makes PARI groups storable); T0-22 checks every recorded value."
+  }
+ },
+ {
+  "id": "T1-06",
+  "title": "recognition (5_6_1, Dco 8, Dcy 92)",
+  "rule": "E records, R",
+  "kind": "unittest",
+  "lc_modules": [
+   "tests.test_recognition"
+  ],
+  "forbid_skips": true,
+  "timeout_s": 1200,
+  "reference": [],
+  "tier": "T1",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": {
+   "allowed": [
+    0,
+    24,
+    -24
+   ],
+   "recorded": null,
+   "note": "no PARI-built group in this item (stored Magma-built group on both sides): no eps_cy factor expected. Director decision 2026-12-22: rule 4 stays active with an empty observed set until a PARI-built 7_6_5 reference is frozen (after WP 0c makes PARI groups storable); T0-22 checks every recorded value."
+  }
+ },
+ {
+  "id": "T1-07",
+  "title": "certificates: stored comparison files of 5_6_1 (8,53) P700 (re-pointed from P200)",
+  "rule": "E, R",
+  "kind": "check",
+  "func": "darmonpoints.tests.golden.checks:certificates_stored_cell",
+  "params": {},
+  "timeout_s": 600,
+  "reference": [],
+  "source": "level-computations tests/test_certificates.py StoredDataTests, re-pointed",
+  "repoint_note": "Review fix 2026-12-22: the lc test reads the WORK roots (PhD_tests/Level_computations), needs the P200 J values (present), P200 algdeps (present) and the P200 lindep files of 5_6_1 (8,53), which exist nowhere (lindeps/ holds only P700; lindeps_before_d81fc5c was removed in the 2026-12-03 history cleanup). The 18 other tests of the module are not in the corpus any more except through T0-16; the item now checks the stored P700 certificate files of the same cell (all comparisons agree, lindep + in-field present, in-field files exist). Stored data is never regenerated.",
+  "tier": "T1",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": {
+   "allowed": [
+    0,
+    24,
+    -24
+   ],
+   "recorded": null,
+   "note": "no PARI-built group in this item (stored Magma-built group on both sides): no eps_cy factor expected. Director decision 2026-12-22: rule 4 stays active with an empty observed set until a PARI-built 7_6_5 reference is frozen (after WP 0c makes PARI groups storable); T0-22 checks every recorded value."
+  }
+ },
+ {
+  "id": "T1-08",
+  "title": "parity n (5_6_1 (53,12) P700): Jn database values",
+  "rule": "E, U",
+  "kind": "unittest",
+  "lc_modules": [
+   "tests.test_parity_n"
+  ],
+  "forbid_skips": true,
+  "timeout_s": 1200,
+  "reference": [],
+  "tier": "T1",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": {
+   "allowed": [
+    0,
+    24,
+    -24
+   ],
+   "recorded": null,
+   "note": "no PARI-built group in this item (stored Magma-built group on both sides): no eps_cy factor expected. Director decision 2026-12-22: rule 4 stays active with an empty observed set until a PARI-built 7_6_5 reference is frozen (after WP 0c makes PARI groups storable); T0-22 checks every recorded value."
+  }
+ },
+ {
+  "id": "T1-09",
+  "title": "lift-free stored spot checks (4 pairs)",
+  "rule": "U (rule 3: Jp, Jq)",
+  "kind": "unittest",
+  "lc_modules": [
+   "tests.test_lift_free"
+  ],
+  "forbid_skips": true,
+  "timeout_s": 1200,
+  "reference": [],
+  "tier": "T1",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": {
+   "allowed": [
+    0,
+    24,
+    -24
+   ],
+   "recorded": null,
+   "note": "no PARI-built group in this item (stored Magma-built group on both sides): no eps_cy factor expected. Director decision 2026-12-22: rule 4 stays active with an empty observed set until a PARI-built 7_6_5 reference is frozen (after WP 0c makes PARI groups storable); T0-22 checks every recorded value."
+  }
+ },
+ {
+  "id": "T1-10",
+  "title": "lift-free database values",
+  "rule": "E",
+  "kind": "unittest",
+  "lc_modules": [
+   "tests.test_lift_free_db",
+   "tests.test_certificate_reports"
+  ],
+  "forbid_skips": true,
+  "timeout_s": 1200,
+  "reference": [],
+  "tier": "T1",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": {
+   "allowed": [
+    0,
+    24,
+    -24
+   ],
+   "recorded": null,
+   "note": "no PARI-built group in this item (stored Magma-built group on both sides): no eps_cy factor expected. Director decision 2026-12-22: rule 4 stays active with an empty observed set until a PARI-built 7_6_5 reference is frozen (after WP 0c makes PARI groups storable); T0-22 checks every recorded value."
+  }
+ },
+ {
+  "id": "T1-11",
+  "title": "DP points 30a1 on 3_10_1, discs 53, 77, signs +-1, P100, Magma forbidden",
+  "rule": "M(p^N), cycle class",
+  "kind": "check",
+  "func": "darmonpoints.tests.golden.checks:dp_recompute",
+  "params": {
+   "reference": "3101_p100",
+   "curve": "30a1",
+   "group": [
+    3,
+    10,
+    1
+   ],
+   "discs": [
+    53,
+    77
+   ],
+   "signs": [
+    1,
+    -1
+   ],
+   "prec": 100,
+   "ref_files": "30a1_3_10_1_P100ref_s%s.json"
+  },
+  "timeout_s": 3600,
+  "cell": "A",
+  "reference": [
+   {
+    "path": "refs/dp/3101_p100/30a1_3_10_1_P100ref_s+1.json",
+    "sha256": "8031d8fb6ba04099b0f60e142576fb6b70050008065c14aa7eb96500cc712401",
+    "origin": "dp_optimization reference/3101_p100 (Magma-era darmon_points.py runs, P100), copied unchanged"
+   },
+   {
+    "path": "refs/dp/3101_p100/30a1_3_10_1_P100ref_s-1.json",
+    "sha256": "44b1e37c129b45ebd38c2b65f381d4fe3831fa3e9e32a9bea0ce7da6e0d3112a",
+    "origin": "dp_optimization reference/3101_p100 (Magma-era darmon_points.py runs, P100), copied unchanged"
+   },
+   {
+    "path": "refs/dp/expected_classes.json",
+    "sha256": "b0db4bc0349606e441953547ef6fa391650bd1f49c03b414033081d6211ad314",
+    "origin": "baseline recompute 5557b08 (Magma forbidden, a13, 2026-12-22, WP 0a review fix): per point class / k / zeta order / compared precision N / digits"
+   }
+  ],
+  "tier": "T1",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": {
+   "allowed": [
+    0,
+    24,
+    -24
+   ],
+   "recorded": null,
+   "note": "no PARI-built group in this item (stored Magma-built group on both sides): no eps_cy factor expected. Director decision 2026-12-22: rule 4 stays active with an empty observed set until a PARI-built 7_6_5 reference is frozen (after WP 0c makes PARI groups storable); T0-22 checks every recorded value."
+  }
+ },
+ {
+  "id": "T1-12",
+  "title": "DP points 30a1 on 5_6_1, discs 53, 77, 93, P20 and P60",
+  "rule": "M(p^N), cycle class",
+  "kind": "check",
+  "checks": [
+   {
+    "func": "darmonpoints.tests.golden.checks:dp_recompute",
+    "params": {
+     "reference": "561_p20",
+     "curve": "30a1",
+     "group": [
+      5,
+      6,
+      1
+     ],
+     "discs": [
+      53,
+      77,
+      93
+     ],
+     "signs": [
+      1,
+      -1
+     ],
+     "prec": 20,
+     "ref_files": "30a1_5_6_1_P20ref_s%s.json"
+    }
+   },
+   {
+    "func": "darmonpoints.tests.golden.checks:dp_recompute",
+    "params": {
+     "reference": "561_p60",
+     "curve": "30a1",
+     "group": [
+      5,
+      6,
+      1
+     ],
+     "discs": [
+      53,
+      77,
+      93
+     ],
+     "signs": [
+      1,
+      -1
+     ],
+     "prec": 60,
+     "ref_files": "30a1_5_6_1_P60ref_s%s.json"
+    }
+   }
+  ],
+  "timeout_s": 3600,
+  "cell": "A",
+  "reference": [
+   {
+    "path": "refs/dp/561_p20/30a1_5_6_1_P20ref_s+1.json",
+    "sha256": "8c988da9fde1ae7dbd8e78901eba72602aaafd7d0d68fe13541f05f0b36c692e",
+    "origin": "dp_optimization reference/561_p20 (Magma-era darmon_points.py runs, P20), copied unchanged"
+   },
+   {
+    "path": "refs/dp/561_p20/30a1_5_6_1_P20ref_s-1.json",
+    "sha256": "3fba5b8c5f1194936395191f42c6f8f6fb700f890da940591bd9199358cdbd2f",
+    "origin": "dp_optimization reference/561_p20 (Magma-era darmon_points.py runs, P20), copied unchanged"
+   },
+   {
+    "path": "refs/dp/561_p60/30a1_5_6_1_P60ref_s+1.json",
+    "sha256": "f38d99bb3a1056adc687609d5e93c3e51a6ea3071867ef7cc87ab3c83a50d0c5",
+    "origin": "dp_optimization reference/561_p60 (Magma-era darmon_points.py runs, P60), copied unchanged"
+   },
+   {
+    "path": "refs/dp/561_p60/30a1_5_6_1_P60ref_s-1.json",
+    "sha256": "00a9a9dcadf4b1aa5a594fd2f553599f2a1eeb547f6412e09a8c8de15bb8dfa3",
+    "origin": "dp_optimization reference/561_p60 (Magma-era darmon_points.py runs, P60), copied unchanged"
+   },
+   {
+    "path": "refs/dp/expected_classes.json",
+    "sha256": "b0db4bc0349606e441953547ef6fa391650bd1f49c03b414033081d6211ad314",
+    "origin": "baseline recompute 5557b08 (Magma forbidden, a13, 2026-12-22, WP 0a review fix): per point class / k / zeta order / compared precision N / digits"
+   }
+  ],
+  "tier": "T1",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": {
+   "allowed": [
+    0,
+    24,
+    -24
+   ],
+   "recorded": null,
+   "note": "no PARI-built group in this item (stored Magma-built group on both sides): no eps_cy factor expected. Director decision 2026-12-22: rule 4 stays active with an empty observed set until a PARI-built 7_6_5 reference is frozen (after WP 0c makes PARI groups storable); T0-22 checks every recorded value."
+  }
+ },
+ {
+  "id": "T1-13",
+  "title": "DP point 210e1 on 7_6_5, disc 24, emb 0, sign +1, P60 (the full set costs ~2 h)",
+  "rule": "M(p^N), cycle class",
+  "kind": "check",
+  "func": "darmonpoints.tests.golden.checks:dp_recompute",
+  "params": {
+   "reference": "765_p60",
+   "curve": "210e1",
+   "group": [
+    7,
+    6,
+    5
+   ],
+   "discs": [
+    24
+   ],
+   "signs": [
+    1
+   ],
+   "prec": 60,
+   "embeddings": [
+    0
+   ],
+   "ref_files": "210e1_7_6_5_P60ref_s%s.json"
+  },
+  "timeout_s": 7200,
+  "cell": "A",
+  "reference": [
+   {
+    "path": "refs/dp/765_p60/210e1_7_6_5_P60ref_s+1.json",
+    "sha256": "1f172d9d06a73ad33855f77f11a64d14da304c46ea540a4daeb658ac8d84a4c7",
+    "origin": "dp_optimization reference/765_p60 (Magma-era darmon_points.py runs, P60), copied unchanged"
+   },
+   {
+    "path": "refs/dp/expected_classes.json",
+    "sha256": "b0db4bc0349606e441953547ef6fa391650bd1f49c03b414033081d6211ad314",
+    "origin": "baseline recompute 5557b08 (Magma forbidden, a13, 2026-12-22, WP 0a review fix): per point class / k / zeta order / compared precision N / digits"
+   }
+  ],
+  "tier": "T1",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": {
+   "allowed": [
+    0,
+    24,
+    -24
+   ],
+   "recorded": null,
+   "note": "no PARI-built group in this item (stored Magma-built group on both sides): no eps_cy factor expected. Director decision 2026-12-22: rule 4 stays active with an empty observed set until a PARI-built 7_6_5 reference is frozen (after WP 0c makes PARI groups storable); T0-22 checks every recorded value."
+  }
+ },
+ {
+  "id": "T1-14",
+  "title": "frozen DP references agree across precisions (P60 vs P100 at 3_10_1 and 5_6_1)",
+  "rule": "M(p^min prec)",
+  "kind": "check",
+  "checks": [
+   {
+    "func": "darmonpoints.tests.golden.checks:dp_frozen_pair",
+    "params": {
+     "lo": [
+      "3101_p60",
+      "30a1_3_10_1_P60ref_s%s.json"
+     ],
+     "hi": [
+      "3101_p100",
+      "30a1_3_10_1_P100ref_s%s.json"
+     ],
+     "curve": "30a1",
+     "p": 3,
+     "discs": [
+      "53",
+      "77"
+     ]
+    }
+   },
+   {
+    "func": "darmonpoints.tests.golden.checks:dp_frozen_pair",
+    "params": {
+     "lo": [
+      "561_p60",
+      "30a1_5_6_1_P60ref_s%s.json"
+     ],
+     "hi": [
+      "561_p100",
+      "30a1_5_6_1_P100ref_s%s.json"
+     ],
+     "curve": "30a1",
+     "p": 5,
+     "discs": [
+      "53",
+      "77",
+      "93"
+     ]
+    }
+   }
+  ],
+  "timeout_s": 600,
+  "cell": "A",
+  "reference": [
+   {
+    "path": "refs/dp/3101_p60/30a1_3_10_1_P60ref_s+1.json",
+    "sha256": "a7c7aae7458d2eb848acd32124e832b7f1c92fb23c557c2b0428f4e03c388c32",
+    "origin": "dp_optimization reference/3101_p60 (Magma-era darmon_points.py runs, P60), copied unchanged"
+   },
+   {
+    "path": "refs/dp/3101_p100/30a1_3_10_1_P100ref_s+1.json",
+    "sha256": "8031d8fb6ba04099b0f60e142576fb6b70050008065c14aa7eb96500cc712401",
+    "origin": "dp_optimization reference/3101_p100 (Magma-era darmon_points.py runs, P100), copied unchanged"
+   },
+   {
+    "path": "refs/dp/561_p60/30a1_5_6_1_P60ref_s+1.json",
+    "sha256": "f38d99bb3a1056adc687609d5e93c3e51a6ea3071867ef7cc87ab3c83a50d0c5",
+    "origin": "dp_optimization reference/561_p60 (Magma-era darmon_points.py runs, P60), copied unchanged"
+   },
+   {
+    "path": "refs/dp/561_p100/30a1_5_6_1_P100ref_s+1.json",
+    "sha256": "d08e380677fe537da4cc1b066ef7a93b4983fe12c02f4298413b37a98ea71f35",
+    "origin": "dp_optimization reference/561_p100 (Magma-era darmon_points.py runs, P100), copied unchanged"
+   },
+   {
+    "path": "refs/dp/expected_classes.json",
+    "sha256": "b0db4bc0349606e441953547ef6fa391650bd1f49c03b414033081d6211ad314",
+    "origin": "baseline recompute 5557b08 (Magma forbidden, a13, 2026-12-22, WP 0a review fix): per point class / k / zeta order / compared precision N / digits"
+   }
+  ],
+  "tier": "T1",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": {
+   "allowed": [
+    0,
+    24,
+    -24
+   ],
+   "recorded": null,
+   "note": "no PARI-built group in this item (stored Magma-built group on both sides): no eps_cy factor expected. Director decision 2026-12-22: rule 4 stays active with an empty observed set until a PARI-built 7_6_5 reference is frozen (after WP 0c makes PARI groups storable); T0-22 checks every recorded value."
+  }
+ },
+ {
+  "id": "T1-15",
+  "title": "doctest D1: darmon_point(7, 35a1, 41, 20, cohomological=False) = -70*alpha + 449",
+  "rule": "R",
+  "kind": "check",
+  "func": "darmonpoints.tests.golden.checks:darmon_point_35a1",
+  "params": {},
+  "timeout_s": 1200,
+  "reference": [],
+  "cell": "A",
+  "tier": "T1",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": {
+   "allowed": [
+    0,
+    24,
+    -24
+   ],
+   "recorded": null,
+   "note": "no PARI-built group in this item (stored Magma-built group on both sides): no eps_cy factor expected. Director decision 2026-12-22: rule 4 stays active with an empty observed set until a PARI-built 7_6_5 reference is frozen (after WP 0c makes PARI groups storable); T0-22 checks every recorded value."
+  }
+ },
+ {
+  "id": "T1-16",
+  "title": "doctest V1: DV value p=5, D=13, level 1,3, prec 60, algdep (full polynomial frozen)",
+  "rule": "R (up to sign)",
+  "kind": "check",
+  "func": "darmonpoints.tests.golden.checks:dv_algdep_point",
+  "params": {},
+  "timeout_s": 1800,
+  "cell": "B",
+  "reference": [
+   {
+    "path": "refs/T1-16_dv_algdep.json",
+    "sha256": "1915ea643c0c5847a6c8d312bfe01e33950a7a63dda95bfed1607db66964f834",
+    "origin": "frozen on the baseline 5557b08 (a13, 2026-12-22, logs/freeze16b.log), precision 60, darmon_vonk_point(5,1,3,13,60,'+')"
+   }
+  ],
+  "tier": "T1",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": {
+   "allowed": [
+    0,
+    24,
+    -24
+   ],
+   "recorded": null,
+   "note": "no PARI-built group in this item (stored Magma-built group on both sides): no eps_cy factor expected. Director decision 2026-12-22: rule 4 stays active with an empty observed set until a PARI-built 7_6_5 reference is frozen (after WP 0c makes PARI groups storable); T0-22 checks every recorded value."
+  }
+ },
+ {
+  "id": "T1-17",
+  "title": "fused regress: 30a1 5_6_1 D53 P160 and 210e1 7_6_5 D24 P160 (emb 0, s=+1)",
+  "rule": "M(p^N), cycle class",
+  "kind": "check",
+  "checks": [
+   {
+    "func": "darmonpoints.tests.golden.checks:dp_recompute",
+    "params": {
+     "reference": "regress_main",
+     "curve": "30a1",
+     "group": [
+      5,
+      6,
+      1
+     ],
+     "discs": [
+      53
+     ],
+     "signs": [
+      1
+     ],
+     "prec": 160,
+     "embeddings": [
+      0
+     ],
+     "ref_files": "regress_30a1_5_6_1_D53_e0_s%s_P160.json"
+    }
+   },
+   {
+    "func": "darmonpoints.tests.golden.checks:dp_recompute",
+    "params": {
+     "reference": "regress_main",
+     "curve": "210e1",
+     "group": [
+      7,
+      6,
+      5
+     ],
+     "discs": [
+      24
+     ],
+     "signs": [
+      1
+     ],
+     "prec": 160,
+     "embeddings": [
+      0
+     ],
+     "ref_files": "regress_210e1_7_6_5_D24_e0_s%s_P160.json"
+    }
+   }
+  ],
+  "timeout_s": 7200,
+  "cell": "A",
+  "reference": [
+   {
+    "path": "refs/dp/regress_main/regress_30a1_5_6_1_D53_e0_s+1_P160.json",
+    "sha256": "1dcbf0ae642cd26a0aa605aca115bdc92a6f6e7a67d856d6c4b92e3fb22d8bd0",
+    "origin": "fused_765 regress JSON of the darmonpoints dp-fused-765 branch (2026-12-17, Magma-era group, P160, single point), copied unchanged"
+   },
+   {
+    "path": "refs/dp/regress_main/regress_210e1_7_6_5_D24_e0_s+1_P160.json",
+    "sha256": "bcbe18fb0549aaa9d5f1121afa767bd15088055643d8a96574e7f11bf3b89a41",
+    "origin": "fused_765 regress JSON of the darmonpoints dp-fused-765 branch (2026-12-17, Magma-era group, P160, single point), copied unchanged"
+   },
+   {
+    "path": "refs/dp/expected_classes.json",
+    "sha256": "b0db4bc0349606e441953547ef6fa391650bd1f49c03b414033081d6211ad314",
+    "origin": "baseline recompute 5557b08 (Magma forbidden, a13, 2026-12-22, WP 0a review fix): per point class / k / zeta order / compared precision N / digits"
+   }
+  ],
+  "tier": "T1",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": {
+   "allowed": [
+    0,
+    24,
+    -24
+   ],
+   "recorded": null,
+   "note": "no PARI-built group in this item (stored Magma-built group on both sides): no eps_cy factor expected. Director decision 2026-12-22: rule 4 stays active with an empty observed set until a PARI-built 7_6_5 reference is frozen (after WP 0c makes PARI groups storable); T0-22 checks every recorded value."
+  }
+ },
+ {
+  "id": "T1-18",
+  "title": "doctest D2: darmon_point(13, 78a1, 5, 20) = +-P0 + torsion",
+  "rule": "T",
+  "kind": "check",
+  "func": "darmonpoints.tests.golden.checks:darmon_point_78a1",
+  "params": {},
+  "timeout_s": 3600,
+  "cell": "A/I",
+  "reference": [],
+  "tier": "T1",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": {
+   "allowed": [
+    0,
+    24,
+    -24
+   ],
+   "recorded": null,
+   "note": "no PARI-built group in this item (stored Magma-built group on both sides): no eps_cy factor expected. Director decision 2026-12-22: rule 4 stays active with an empty observed set until a PARI-built 7_6_5 reference is frozen (after WP 0c makes PARI groups storable); T0-22 checks every recorded value."
+  }
+ },
+ {
+  "id": "SYN-E-01",
+  "title": "cell E (periods) at 5_6_1: Per_E^s(c) = q_E^(-phi_E^s(c)) to 60 digits, 30a1, P60",
+  "rule": "R (up to root of unity)",
+  "kind": "check",
+  "func": "darmonpoints.tests.golden.checks:periods_cell_E_check",
+  "params": {
+   "prec": 60
+  },
+  "timeout_s": 1800,
+  "cell": "E",
+  "reference": [
+   {
+    "path": "refs/cell_E_5_6_1_30a1.json",
+    "sha256": "69c25cd6b0b6c39a0619ab58effdc9a5a7c042424483ae043ad8e7590c7cc6e5",
+    "origin": "route3 step1 5_6_1 P60 (frozen_from_run 2026-12-01 a04, Magma used then), exponents reproduced Magma-free on the baseline 2026-12-22"
+   }
+  ],
+  "source": "investigations/l_analytic_part/results/route3/step1_5_6_1_P60.json (Greenberg-Stevens, idea (l) Route 3 step 1)",
+  "tier": "T1",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": {
+   "allowed": [
+    0,
+    24,
+    -24
+   ],
+   "recorded": null,
+   "note": "no PARI-built group in this item (stored Magma-built group on both sides): no eps_cy factor expected. Director decision 2026-12-22: rule 4 stays active with an empty observed set until a PARI-built 7_6_5 reference is frozen (after WP 0c makes PARI groups storable); T0-22 checks every recorded value."
+  }
+ }
+]

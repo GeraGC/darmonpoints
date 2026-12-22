@@ -1,0 +1,223 @@
+[
+ {
+  "id": "T2-01",
+  "title": "5_6_1 (53,12) P700: Jn stored values and recognition 1_n_700",
+  "rule": "M(p^N), R",
+  "kind": "unittest",
+  "lc_tests": [
+   "tests.test_parity_n.StoredJnTests"
+  ],
+  "forbid_skips": true,
+  "timeout_s": 3600,
+  "cost": "runs now (~1 min)",
+  "reference": [],
+  "tier": "T2",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": null
+ },
+ {
+  "id": "T2-02",
+  "title": "5_6_1 (53,12) P700: J0 (in_field_T) and certificates 1_q_700, 1_m_700",
+  "rule": "R, U",
+  "kind": "listed",
+  "cost": "~5 min (read-only checks on datasets/in_field_T and certificates; needs a small loader, not written)",
+  "tier": "T2",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": null
+ },
+ {
+  "id": "T2-03",
+  "title": "5_6_1 Hecke cell (77,53): equivariant Hecke-translated J",
+  "rule": "M(p^N); inversion allowed (rule 5)",
+  "kind": "listed",
+  "cost": "read: minutes; recompute: hours and Magma (HeckeComputation); needs WP 0b",
+  "tier": "T2",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": null
+ },
+ {
+  "id": "T2-04",
+  "title": "7_6_5 P500 full point set: counts and recognized values",
+  "rule": "E counts, R",
+  "kind": "check",
+  "func": "darmonpoints.tests.golden.checks:check_export_counts",
+  "params": {
+   "levels": [
+    "7_6_5"
+   ]
+  },
+  "timeout_s": 3600,
+  "cost": "~10 s (same as T1-01; recognized values: listed)",
+  "reference": [
+   {
+    "path": "refs/check_export_7_6_5.json",
+    "sha256": "74e150deb617f2f7bb209b78f2e7bcbfd23565b50a882695d7c55827b535d79c",
+    "origin": "counts copied from dvk-database tests/check_export.py on build/data (datasets f4fe87ed), precision = catalog precision of the level; frozen 2026-12-22 (WP 0a)"
+   }
+  ],
+  "tier": "T2",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": null
+ },
+ {
+  "id": "T2-05",
+  "title": "3_10_1 P700 DP points, 3 arms, s = +-1",
+  "rule": "M(p^N), S",
+  "kind": "listed",
+  "cost": "~2-3 h on 8 cores (dp_points at P700; stored P700 files 1-2 digits short, rule 6)",
+  "tier": "T2",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": null
+ },
+ {
+  "id": "T2-06",
+  "title": "3_10_1 (53,77) 30a1: J with s = +1/-1 at P100",
+  "rule": "S",
+  "kind": "listed",
+  "cost": "= T1-11 (already a T1 item)",
+  "tier": "T2",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": null
+ },
+ {
+  "id": "T2-07",
+  "title": "5_6_7 (77,93) P700 vs P500 chain (pilot), lift-free pair",
+  "rule": "U (rule 3)",
+  "kind": "unittest",
+  "lc_tests": [
+   "tests.test_lift_free.TestStoredSpotChecks"
+  ],
+  "forbid_skips": true,
+  "timeout_s": 3600,
+  "cost": "runs now (~10 s)",
+  "reference": [],
+  "tier": "T2",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": null
+ },
+ {
+  "id": "T2-08",
+  "title": "5_14_3 (13,12) P200 vs P500 lift-free pair",
+  "rule": "U (rule 3)",
+  "kind": "listed",
+  "cost": "covered by T2-07 / T1-09 (same TestStoredSpotChecks, 4 pairs)",
+  "tier": "T2",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": null
+ },
+ {
+  "id": "T2-09",
+  "title": "Route-1 pilot: T_l - a_l(30a1) kills kappa at P700 (3_10_1)",
+  "rule": "M(p^N)",
+  "kind": "listed",
+  "cost": "~5 min read of investigations/l_analytic_part/results/route1_m1_3_10_1 (loader not written)",
+  "tier": "T2",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": null
+ },
+ {
+  "id": "T2-10",
+  "title": "Atkin-Lehner killer pilots (5_6_7 T, 7_6_5 1+W2): recognized values are units",
+  "rule": "U",
+  "kind": "listed",
+  "cost": "source path not found in G1 (unverified); needs the author",
+  "tier": "T2",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": null
+ },
+ {
+  "id": "T2-D",
+  "title": "scenario cell D: no reference exists",
+  "rule": "-",
+  "kind": "listed",
+  "cost": "missing; Stage 6 is test-first (director decision 2026-12-22): the reference is written there, not frozen from the baseline",
+  "tier": "T2",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": null
+ },
+ {
+  "id": "T2-G",
+  "title": "scenario cell G: no reference exists",
+  "rule": "-",
+  "kind": "listed",
+  "cost": "missing; Stage 6 is test-first (director decision 2026-12-22): the reference is written there, not frozen from the baseline",
+  "tier": "T2",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": null
+ },
+ {
+  "id": "T2-H",
+  "title": "scenario cell H: no reference exists",
+  "rule": "-",
+  "kind": "listed",
+  "cost": "missing; Stage 6 is test-first (director decision 2026-12-22): the reference is written there, not frozen from the baseline",
+  "tier": "T2",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": null
+ }
+]

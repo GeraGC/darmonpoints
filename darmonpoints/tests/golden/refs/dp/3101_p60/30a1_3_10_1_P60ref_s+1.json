@@ -1,0 +1,404 @@
+{
+ "metadata": {
+  "script": "/home/ggonzalo/DarmonVonk/investigations/l_analytic_part/scripts/darmon_points.py",
+  "arguments": {
+   "curve": "30a1",
+   "group": [
+    3,
+    10,
+    1
+   ],
+   "discs": [
+    53,
+    77
+   ],
+   "prec": 60,
+   "signs": [
+    1,
+    -1
+   ],
+   "embeddings": null,
+   "recognize": false,
+   "check_darmon_point": false,
+   "forbid_magma": false,
+   "magma_server": "a09",
+   "gm14": false,
+   "batch": false,
+   "fresh_group": false,
+   "tag": "ref",
+   "pre_embed": false
+  },
+  "timestamp": "2026-11-25T16:01:09",
+  "read_path": "/home/ggonzalo/DarmonVonk/datasets/",
+  "datasets_versions": "Last sync: 2026-11-18T16:20:42\nSage: SageMath version 10.1, Release Date: 2023-08-20\ndarmonpoints-dev: 0e2e1629fe7889f40b9c1311d866933244705a57\nlevel-computations-dev: 3ee61b87ae60f60de05f9ec3916f98e2d13e39d1\n",
+  "level_computations_commit": "3ee61b87ae60f60de05f9ec3916f98e2d13e39d1",
+  "level_computations_dirty": false,
+  "util_sha256": "8af25f36cba4c9b18bf42ce12b60512790010fb8ad85874aa906d0bb8eff95d3",
+  "darmonpoints_commit": "0e2e1629fe7889f40b9c1311d866933244705a57",
+  "host": "a13"
+ },
+ "curve": "30a1",
+ "p": 3,
+ "group": [
+  3,
+  10,
+  1
+ ],
+ "group_store": "/home/ggonzalo/DarmonVonk/datasets/arith_groups/sarith/3_10_1/PSL2.json.gz",
+ "prec": 60,
+ "sign_at_infinity": 1,
+ "timings": {
+  "phi_s": 13.5,
+  "maxrss_gb_after_phi": 0.29,
+  "phi_s_runs": [
+   [
+    "[53, 77]",
+    null,
+    13.5
+   ]
+  ]
+ },
+ "points": {
+  "53": {
+   "0": {
+    "embedding_vector": "[1/2, 1, 1/2, 0]",
+    "K_gen_embedding": "2*i + j",
+    "n_embeddings": 4,
+    "nn": "1",
+    "ell": 7,
+    "eisenstein_constant": -12,
+    "known_multiple": -4,
+    "working_prec": 130,
+    "cycle_s": 2.0,
+    "integration_s": 4.3,
+    "J": {
+     "coords": [
+      {
+       "lift": "105916632400063943659193651956",
+       "prec": "61"
+      },
+      {
+       "lift": "119945824980885799509728585412",
+       "prec": "61"
+      }
+     ],
+     "valuation": "0",
+     "precision_absolute": "61",
+     "modulus": "x^2 - x - 13",
+     "p": 3
+    }
+   },
+   "1": {
+    "embedding_vector": "[1/2, -1, -1/2, 0]",
+    "K_gen_embedding": "-2*i - j",
+    "n_embeddings": 4,
+    "nn": "1",
+    "ell": 7,
+    "eisenstein_constant": -12,
+    "known_multiple": -4,
+    "working_prec": 130,
+    "cycle_s": 0.4,
+    "integration_s": 0.4,
+    "J": {
+     "coords": [
+      {
+       "lift": "105916632400063943659193651956",
+       "prec": "61"
+      },
+      {
+       "lift": "119945824980885799509728585412",
+       "prec": "61"
+      }
+     ],
+     "valuation": "0",
+     "precision_absolute": "61",
+     "modulus": "x^2 - x - 13",
+     "p": 3
+    }
+   },
+   "2": {
+    "embedding_vector": "[1/2, 1, 23/26, 3/13]",
+    "K_gen_embedding": "2*i + 23/13*j + 6/13*k",
+    "n_embeddings": 4,
+    "nn": "1",
+    "ell": 7,
+    "eisenstein_constant": -12,
+    "known_multiple": -4,
+    "working_prec": 130,
+    "cycle_s": 0.4,
+    "integration_s": 0.3,
+    "J": {
+     "coords": [
+      {
+       "lift": "28484492270347477916844361838",
+       "prec": "61"
+      },
+      {
+       "lift": "119945824980885799509728585412",
+       "prec": "61"
+      }
+     ],
+     "valuation": "0",
+     "precision_absolute": "61",
+     "modulus": "x^2 - x - 13",
+     "p": 3
+    }
+   },
+   "3": {
+    "embedding_vector": "[1/2, -1, -23/26, -3/13]",
+    "K_gen_embedding": "-2*i - 23/13*j - 6/13*k",
+    "n_embeddings": 4,
+    "nn": "1",
+    "ell": 7,
+    "eisenstein_constant": -12,
+    "known_multiple": -4,
+    "working_prec": 130,
+    "cycle_s": 0.3,
+    "integration_s": 0.3,
+    "J": {
+     "coords": [
+      {
+       "lift": "28484492270347477916844361838",
+       "prec": "61"
+      },
+      {
+       "lift": "119945824980885799509728585412",
+       "prec": "61"
+      }
+     ],
+     "valuation": "0",
+     "precision_absolute": "61",
+     "modulus": "x^2 - x - 13",
+     "p": 3
+    }
+   }
+  },
+  "77": {
+   "0": {
+    "embedding_vector": "[1/2, 1/2, 31/26, 3/26]",
+    "K_gen_embedding": "i + 31/13*j + 3/13*k",
+    "n_embeddings": 8,
+    "nn": "1",
+    "ell": 7,
+    "eisenstein_constant": -12,
+    "known_multiple": -4,
+    "working_prec": 130,
+    "cycle_s": 0.3,
+    "integration_s": 0.3,
+    "J": {
+     "coords": [
+      {
+       "lift": "8300992015232926508081349379",
+       "prec": "61"
+      },
+      {
+       "lift": "24897779448232918192945024275",
+       "prec": "61"
+      }
+     ],
+     "valuation": "0",
+     "precision_absolute": "61",
+     "modulus": "x^2 - x - 19",
+     "p": 3
+    }
+   },
+   "1": {
+    "embedding_vector": "[1/2, -1/2, -31/26, -3/26]",
+    "K_gen_embedding": "-i - 31/13*j - 3/13*k",
+    "n_embeddings": 8,
+    "nn": "1",
+    "ell": 7,
+    "eisenstein_constant": -12,
+    "known_multiple": -4,
+    "working_prec": 130,
+    "cycle_s": 0.3,
+    "integration_s": 0.3,
+    "J": {
+     "coords": [
+      {
+       "lift": "118872482810415684034801950224",
+       "prec": "61"
+      },
+      {
+       "lift": "102275695377415692349938275328",
+       "prec": "61"
+      }
+     ],
+     "valuation": "0",
+     "precision_absolute": "61",
+     "modulus": "x^2 - x - 19",
+     "p": 3
+    }
+   },
+   "2": {
+    "embedding_vector": "[1/2, -1/2, 31/26, 3/26]",
+    "K_gen_embedding": "-i + 31/13*j + 3/13*k",
+    "n_embeddings": 8,
+    "nn": "1",
+    "ell": 7,
+    "eisenstein_constant": -12,
+    "known_multiple": -4,
+    "working_prec": 130,
+    "cycle_s": 0.2,
+    "integration_s": 0.3,
+    "J": {
+     "coords": [
+      {
+       "lift": "118872482810415684034801950224",
+       "prec": "61"
+      },
+      {
+       "lift": "102275695377415692349938275328",
+       "prec": "61"
+      }
+     ],
+     "valuation": "0",
+     "precision_absolute": "61",
+     "modulus": "x^2 - x - 19",
+     "p": 3
+    }
+   },
+   "3": {
+    "embedding_vector": "[1/2, 1/2, -31/26, -3/26]",
+    "K_gen_embedding": "i - 31/13*j - 3/13*k",
+    "n_embeddings": 8,
+    "nn": "1",
+    "ell": 7,
+    "eisenstein_constant": -12,
+    "known_multiple": -4,
+    "working_prec": 130,
+    "cycle_s": 0.2,
+    "integration_s": 0.3,
+    "J": {
+     "coords": [
+      {
+       "lift": "118872482810415684034801950224",
+       "prec": "61"
+      },
+      {
+       "lift": "102275695377415692349938275328",
+       "prec": "61"
+      }
+     ],
+     "valuation": "0",
+     "precision_absolute": "61",
+     "modulus": "x^2 - x - 19",
+     "p": 3
+    }
+   },
+   "4": {
+    "embedding_vector": "[1/2, 1/2, 41/26, 9/26]",
+    "K_gen_embedding": "i + 41/13*j + 9/13*k",
+    "n_embeddings": 8,
+    "nn": "1",
+    "ell": 7,
+    "eisenstein_constant": -12,
+    "known_multiple": -4,
+    "working_prec": 130,
+    "cycle_s": 0.3,
+    "integration_s": 0.3,
+    "J": {
+     "coords": [
+      {
+       "lift": "33198771463465844701026373654",
+       "prec": "61"
+      },
+      {
+       "lift": "102275695377415692349938275328",
+       "prec": "61"
+      }
+     ],
+     "valuation": "0",
+     "precision_absolute": "61",
+     "modulus": "x^2 - x - 19",
+     "p": 3
+    }
+   },
+   "5": {
+    "embedding_vector": "[1/2, -1/2, -41/26, -9/26]",
+    "K_gen_embedding": "-i - 41/13*j - 9/13*k",
+    "n_embeddings": 8,
+    "nn": "1",
+    "ell": 7,
+    "eisenstein_constant": -12,
+    "known_multiple": -4,
+    "working_prec": 130,
+    "cycle_s": 0.3,
+    "integration_s": 0.3,
+    "J": {
+     "coords": [
+      {
+       "lift": "33198771463465844701026373654",
+       "prec": "61"
+      },
+      {
+       "lift": "102275695377415692349938275328",
+       "prec": "61"
+      }
+     ],
+     "valuation": "0",
+     "precision_absolute": "61",
+     "modulus": "x^2 - x - 19",
+     "p": 3
+    }
+   },
+   "6": {
+    "embedding_vector": "[1/2, -1/2, 41/26, 9/26]",
+    "K_gen_embedding": "-i + 41/13*j + 9/13*k",
+    "n_embeddings": 8,
+    "nn": "1",
+    "ell": 7,
+    "eisenstein_constant": -12,
+    "known_multiple": -4,
+    "working_prec": 130,
+    "cycle_s": 0.3,
+    "integration_s": 0.3,
+    "J": {
+     "coords": [
+      {
+       "lift": "33198771463465844701026373654",
+       "prec": "61"
+      },
+      {
+       "lift": "102275695377415692349938275328",
+       "prec": "61"
+      }
+     ],
+     "valuation": "0",
+     "precision_absolute": "61",
+     "modulus": "x^2 - x - 19",
+     "p": 3
+    }
+   },
+   "7": {
+    "embedding_vector": "[1/2, 1/2, -41/26, -9/26]",
+    "K_gen_embedding": "i - 41/13*j - 9/13*k",
+    "n_embeddings": 8,
+    "nn": "1",
+    "ell": 7,
+    "eisenstein_constant": -12,
+    "known_multiple": -4,
+    "working_prec": 130,
+    "cycle_s": 0.2,
+    "integration_s": 0.3,
+    "J": {
+     "coords": [
+      {
+       "lift": "33198771463465844701026373654",
+       "prec": "61"
+      },
+      {
+       "lift": "102275695377415692349938275328",
+       "prec": "61"
+      }
+     ],
+     "valuation": "0",
+     "precision_absolute": "61",
+     "modulus": "x^2 - x - 19",
+     "p": 3
+    }
+   }
+  }
+ },
+ "a_p": 1
+}

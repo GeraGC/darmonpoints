@@ -1,0 +1,159 @@
+{
+ "metadata": {
+  "script": "/home/ggonzalo/DarmonVonk/investigations/l_analytic_part/scripts/darmon_points.py",
+  "arguments": {
+   "curve": "210e1",
+   "group": [
+    7,
+    6,
+    5
+   ],
+   "discs": [
+    5,
+    24,
+    69
+   ],
+   "prec": 60,
+   "signs": [
+    1,
+    -1
+   ],
+   "embeddings": [
+    0
+   ],
+   "recognize": false,
+   "check_darmon_point": false,
+   "forbid_magma": false,
+   "magma_server": "a09",
+   "gm14": false,
+   "batch": false,
+   "fresh_group": false,
+   "tag": "ref",
+   "pre_embed": false
+  },
+  "timestamp": "2026-11-25T16:25:11",
+  "read_path": "/home/ggonzalo/DarmonVonk/datasets/",
+  "datasets_versions": "Last sync: 2026-11-18T16:20:42\nSage: SageMath version 10.1, Release Date: 2023-08-20\ndarmonpoints-dev: 0e2e1629fe7889f40b9c1311d866933244705a57\nlevel-computations-dev: 3ee61b87ae60f60de05f9ec3916f98e2d13e39d1\n",
+  "level_computations_commit": "3ee61b87ae60f60de05f9ec3916f98e2d13e39d1",
+  "level_computations_dirty": false,
+  "util_sha256": "8af25f36cba4c9b18bf42ce12b60512790010fb8ad85874aa906d0bb8eff95d3",
+  "darmonpoints_commit": "0e2e1629fe7889f40b9c1311d866933244705a57",
+  "host": "a13"
+ },
+ "curve": "210e1",
+ "p": 7,
+ "group": [
+  7,
+  6,
+  5
+ ],
+ "group_store": "/home/ggonzalo/DarmonVonk/datasets/arith_groups/sarith/7_6_5/PSL2.json.gz",
+ "prec": 60,
+ "sign_at_infinity": -1,
+ "timings": {
+  "phi_s": 254.2,
+  "maxrss_gb_after_phi": 3.58,
+  "phi_s_runs": [
+   [
+    "[5, 24, 69]",
+    [
+     0
+    ],
+    254.2
+   ]
+  ]
+ },
+ "points": {
+  "5": {
+   "0": {
+    "embedding_vector": "[1/2, 1/2, 7/10, 3/10]",
+    "K_gen_embedding": "i + 7/5*j + 3/5*k",
+    "n_embeddings": 4,
+    "nn": "32",
+    "ell": 11,
+    "eisenstein_constant": -16,
+    "known_multiple": -512,
+    "working_prec": 130,
+    "cycle_s": 261.8,
+    "integration_s": 102.2,
+    "J": {
+     "coords": [
+      {
+       "lift": "1",
+       "prec": "61"
+      },
+      {
+       "lift": "0",
+       "prec": "+Infinity"
+      }
+     ],
+     "valuation": "0",
+     "precision_absolute": "61",
+     "modulus": "x^2 - x - 1",
+     "p": 7
+    }
+   }
+  },
+  "24": {
+   "0": {
+    "embedding_vector": "[0, -1/2, 6/5, 3/10]",
+    "K_gen_embedding": "-i + 12/5*j + 3/5*k",
+    "n_embeddings": 4,
+    "nn": "32",
+    "ell": 11,
+    "eisenstein_constant": -16,
+    "known_multiple": -512,
+    "working_prec": 130,
+    "cycle_s": 250.2,
+    "integration_s": 121.4,
+    "J": {
+     "coords": [
+      {
+       "lift": "1",
+       "prec": "61"
+      },
+      {
+       "lift": "0",
+       "prec": "+Infinity"
+      }
+     ],
+     "valuation": "0",
+     "precision_absolute": "61",
+     "modulus": "x^2 - 6",
+     "p": 7
+    }
+   }
+  },
+  "69": {
+   "0": {
+    "embedding_vector": "[1/2, 0, 21/10, 2/5]",
+    "K_gen_embedding": "21/5*j + 4/5*k",
+    "n_embeddings": 8,
+    "nn": "32",
+    "ell": 11,
+    "eisenstein_constant": -16,
+    "known_multiple": -512,
+    "working_prec": 130,
+    "cycle_s": 298.6,
+    "integration_s": 153.6,
+    "J": {
+     "coords": [
+      {
+       "lift": "1941966396638766250140581196969869870632828305472527",
+       "prec": "61"
+      },
+      {
+       "lift": "0",
+       "prec": "+Infinity"
+      }
+     ],
+     "valuation": "0",
+     "precision_absolute": "61",
+     "modulus": "x^2 - x - 17",
+     "p": 7
+    }
+   }
+  }
+ },
+ "a_p": -1
+}

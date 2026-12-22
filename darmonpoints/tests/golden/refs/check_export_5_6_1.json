@@ -1,0 +1,28 @@
+{
+ "level": "5_6_1",
+ "precision": 700,
+ "n_points": 2736,
+ "stats": {
+  "parity_checked": 1824,
+  "lift_free_checked": 456,
+  "lift_free_Jn_checked": 456,
+  "snippet_checked": 2736,
+  "lindeps_checked": 1436,
+  "in_field_checked": 1872,
+  "lindeps_support_uncertified_root_None": 12,
+  "lindeps_support_checked": 444,
+  "lindeps_uncertified_root_None": 4
+ },
+ "precision_minus_cancelled_digits": {
+  "lindeps:0": 1436,
+  "lindeps_support:0": 444
+ },
+ "certificate_status": {
+  "agree": 1868,
+  "single": 356,
+  "none": 384
+ },
+ "failures": {},
+ "n_failures": {},
+ "seconds": 10.3
+}
