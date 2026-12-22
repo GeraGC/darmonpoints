@@ -112,6 +112,35 @@ class TestStoreFiles(unittest.TestCase):
 
 
 class TestCodecs(unittest.TestCase):
+    def test_tagged_random(self):
+        from sage.all import PolynomialRing, Qp, Qq
+
+        rng = random.Random(8)
+        R = PolynomialRing(QQ, "x")
+        x = R.gen()
+        fields = [Qp(5, 30), Qq(49, 30, names="g"), Qp(3, 30).extension(x ** 2 - 3, names="pi")]
+        old = _import_data_json()
+        n = 0
+        for _ in range(100):
+            K = rng.choice(fields)
+            z = sum((K(rng.randrange(-10 ** 8, 10 ** 8)) * K.gen() ** i for i in range(K.degree())), K(0))
+            z = (z * K(K.prime()) ** rng.randrange(-3, 4)).add_bigoh(rng.randrange(1, 20))
+            obj = {(1, 2): [z, K(0).add_bigoh(5), QQ(rng.randrange(100)) / 7, ZZ(-3), 2 ** 60, 1.5, None],
+                   "p": R([1, rng.randrange(9)]), "i": float("inf")}
+            e = records.Encoder()
+            text = records.dumps(e.enc(obj))
+            back = records.Decoder(e.field_defs).dec(json.loads(text))
+            f = records.Encoder()
+            self.assertEqual(records.dumps(f.enc(back)), text)
+            if old is not None:
+                g = old.Encoder()
+                self.assertEqual(old.dumps(g.enc(obj)), text)
+                self.assertEqual(g.field_defs, e.field_defs)
+                if K.degree() > 1:  # data_json cannot read back values of Qp itself
+                    self.assertTrue(old.strict_equal(old.Decoder(g.field_defs).dec(json.loads(text)), back))
+            n += 1
+        print("\ntagged values: %d random objects" % n)
+
     def test_random_values(self):
         rng = random.Random(7)
         B = QuaternionAlgebra(QQ, 14, -1)

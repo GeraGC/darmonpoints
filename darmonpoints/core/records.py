@@ -156,9 +156,11 @@ class Decoder:
     def _field(self, fid):
         if fid not in self.K:
             d = self.fdefs[fid]
-            R = PolynomialRing(QQ, "x")
-            f = R([QQ(c) for c in d["modulus"]])
-            self.K[fid] = Qp(d["p"], d["cap"]).extension(f, names=d["var"])
+            self.K[fid] = Qp(d["p"], d["cap"])
+            if len(d["modulus"]) > 2:  # else the field is Qp itself
+                R = PolynomialRing(QQ, "x")
+                f = R([QQ(c) for c in d["modulus"]])
+                self.K[fid] = self.K[fid].extension(f, names=d["var"])
         return self.K[fid]
 
     def dec(self, o):
@@ -342,7 +344,7 @@ def read_json(path):
 
         sage: from darmonpoints.core.records import read_json, write_json_once
         sage: path = tmp_dir() + "/a/b.json.gz"
-        sage: write_json_once(path, {"a": 1}), write_json_once(path, {"a": 2}), read_json(path)
+        sage: write_json_once(path, {"a": int(1)}), write_json_once(path, {"a": int(2)}), read_json(path)
         (True, False, {'a': 1})
     """
     return json.loads(read_json_text(path))
@@ -356,7 +358,7 @@ def sha256_of_file_text(path):
 
         sage: from darmonpoints.core.records import sha256_of_file_text, write_json_once
         sage: path = tmp_dir() + "/b.json.gz"
-        sage: _ = write_json_once(path, [1])
+        sage: _ = write_json_once(path, [int(1)])
         sage: sha256_of_file_text(path)[:16]
         '080a9ed428559ef6'
     """

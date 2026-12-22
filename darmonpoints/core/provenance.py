@@ -75,7 +75,7 @@ def checkout(path=None):
 
         sage: from darmonpoints.core.provenance import checkout
         sage: checkout("/")
-        {'commit': None, 'branch': None, 'dirty': None}
+        {'branch': None, 'commit': None, 'dirty': None}
     """
     start = _PACKAGE_DIR if path is None else Path(path).resolve()
     commit = branch = dirty = None
