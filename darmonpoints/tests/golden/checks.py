@@ -1,0 +1,141 @@
+"""Check functions of the golden corpus (kind "check"): each raises on failure and returns a small info dict."""
+from __future__ import annotations
+
+import functools
+import json
+import os
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REFS = HERE / "refs"
+DVK_DATABASE = Path(os.environ.get("GOLDEN_DVK_DATABASE", Path.home() / "DarmonVonk/dvk-database"))
+
+
+def ref(name):
+    return json.loads((REFS / name).read_text())
+
+
+# ---- stored-data checks (dvk-database check_export) ------------------------------------------------------------
+@functools.lru_cache(maxsize=None)
+def _export_result(level):
+    import argparse
+    import importlib.util
+    import sys
+    sys.path.insert(0, str(DVK_DATABASE))
+    spec = importlib.util.spec_from_file_location("dvk_check_export", DVK_DATABASE / "tests/check_export.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    mod.REPO = Path(tempfile.mkdtemp(prefix="golden_check_export_"))     # results/ goes here, not into dvk-database
+    data = DVK_DATABASE / "build/data"
+    catalog = json.loads((data / "catalog.json").read_text())
+    precision = catalog["kinds"]["jvalues"]["levels"][level]["precision"]
+    return mod.check_level(argparse.Namespace(level=level, precision=precision, data=str(data)))
+
+
+def check_export_counts(levels):
+    """T1-01/02: counts, certificate statuses and failures of check_export equal the frozen ones (rule 1)."""
+    info = {}
+    for level in levels:
+        r = _export_result(level)
+        f = ref(f"check_export_{level}.json")
+        for key in ("level", "precision", "n_points", "stats", "certificate_status", "n_failures"):
+            assert r[key] == f[key], f"{level}: {key}: {r[key]} != frozen {f[key]}"
+        assert not r["failures"], f"{level}: failures {list(r['failures'])}"
+        info[level] = r["n_points"]
+    return info
+
+
+def check_export_part(levels, what):
+    """T1-03..05: one slice of the same run: snippet (rule 1 + 6 on the stored J), lindep digits, in-field."""
+    info = {}
+    for level in levels:
+        r = _export_result(level)
+        if what == "snippet":
+            assert r["stats"]["snippet_checked"] == r["n_points"], f"{level}: snippet_checked"
+            bad = {k: v for k, v in r["n_failures"].items() if k.startswith("snippet")}
+        elif what == "lindep":
+            bad = {k: v for k, v in r["n_failures"].items() if "ff" in k or "lindep" in k}
+            gaps = {k: v for k, v in r["precision_minus_cancelled_digits"].items()
+                    if int(k.split(":")[1]) not in (0, -1)}
+            assert not gaps, f"{level}: lindep cancels fewer digits than the precision: {gaps}"
+        elif what == "in_field":
+            bad = {k: v for k, v in r["n_failures"].items() if k.startswith("in_field")}
+        assert not any(bad.values()), f"{level}: {bad}"
+        info[level] = {"snippet": r["stats"]["snippet_checked"], "in_field": r["stats"]["in_field_checked"]}
+    return info
+
+
+# ---- Darmon points recomputed without Magma -------------------------------------------------------------------
+def dp_recompute(reference, curve, group, discs, signs, prec, embeddings=None, ref_files=None):
+    """T1-11..13, T1-17: dp_points (Magma forbidden) against a frozen reference (golden/refs/dp/<reference>),
+    modulo the homology class of the cycle (exact, root of unity, or q_E^k x root of unity; rule 6 for the digits)."""
+    from darmonpoints.tests.golden import cases
+    new = cases.dp_points(curve, tuple(group), list(discs), list(signs), prec, embeddings=embeddings)
+    refs = {}
+    for s in signs:
+        sfx = "+1" if s == 1 else "-1"
+        raw = json.loads((REFS / "dp" / reference / (ref_files % sfx)).read_text())
+        if "modes" in raw:      # fused_765 regress file: one point, the legacy-mode J (identical to the new modes)
+            a = json.loads(raw["args"].replace("'", '"')) if isinstance(raw["args"], str) else raw["args"]
+            raw = {"points": {str(a["disc"]): {str(a["emb"]): {"J": raw["modes"]["legacy"]["J"]}}}}
+        refs[str(s)] = raw
+    return cases.compare_dp_points(new, refs, curve, group[0])
+
+
+def dp_frozen_pair(lo, hi, curve, p, discs):
+    """T1-14: the frozen references at two precisions ((dir, file pattern) each) agree up to the lower one (rule 6)."""
+    from darmonpoints.tests.golden import cases
+    info = {}
+    for s in ("+1", "-1"):
+        a = json.loads((REFS / "dp" / lo[0] / (lo[1] % s)).read_text())["points"]
+        b = json.loads((REFS / "dp" / hi[0] / (hi[1] % s)).read_text())["points"]
+        key = s.replace("+", "")
+        new = {key: {d: {i: {"J": e["J"]} for i, e in a[d].items()} for d in discs}}
+        info[s] = cases.compare_dp_points(new, {key: {"points": b}}, curve, p)
+    return info
+
+
+def periods_cell_E_check(prec=60):
+    """Synthetic reference of cell E: Per_E^s(c) = q_E^(-phi_E^s(c)) (frozen exponents of route3 step1)."""
+    from darmonpoints.tests.golden import cases
+    r = cases.periods_cell_E(prec=prec)
+    exp = ref("cell_E_5_6_1_30a1.json")["k"]
+    assert r["kernel_rank"] == 2
+    for key, k in exp.items():
+        assert r[key]["k"] == str(k), f"{key}: exponent {r[key]['k']} != {k}"
+        assert r[key]["log_digits"] >= prec - 5, f"{key}: log agrees to {r[key]['log_digits']} digits only"
+    return r
+
+
+def dv_algdep_point(freeze_to=None):
+    """T1-16: doctest V1 with its output frozen: J of the DV point p=5, D=13, level (1, 3), prec 60, parity '+', and the
+    number field of its recognition (stdout polynomial 7*x^2 - 11*x + 7, disc -75). Compared with J^(+-1) up to the
+    precision (rule 6); the field polynomial exactly (rule 1)."""
+    from darmonpoints.darmonvonk import darmon_vonk_point
+    from darmonpoints.tests.golden import cases
+    from darmonpoints.tests.golden.rules import agree_abs
+    ent = darmon_vonk_point(5, 1, 3, 13, 60, parity="+", recognize_point="algdep")[0]
+    J, field = ent[0], str(ent[7])
+    cur = {"J": cases.padic_json(J), "field": field, "recognized_polynomial_stdout": "7*x^2 - 11*x + 7"}
+    if freeze_to:
+        Path(freeze_to).write_text(json.dumps(cur, indent=1))
+        return {"frozen": freeze_to}
+    exp = ref("T1-16_dv_algdep.json")
+    assert field == exp["field"], f"{field} != frozen {exp['field']}"
+    Jr = cases.padic_from_json(exp["J"], J.parent())
+    n = max(agree_abs(J, Jr), agree_abs(1 / J, Jr))
+    assert n >= min(J.precision_absolute(), Jr.precision_absolute()) - 2, f"J differs from the frozen value (digits {n})"
+    return {"digits": int(n)}
+
+
+def darmon_point_78a1():
+    """T1-18: doctest D2 (78a1, p = 13, D = 5, prec 20): P = +- P0 + torsion, P0 = (22, 48 a - 11)."""
+    from sage.all import EllipticCurve
+    from darmonpoints.darmonpoints import darmon_point
+    P = darmon_point(13, EllipticCurve("78a1"), 5, 20, use_magma=False, progress_bar=False)
+    E = P.curve()
+    a = E.base_ring().gen()
+    P0 = E(22, 48 * a - 11)
+    assert any(P == s * P0 + T for s in (1, -1) for T in E.torsion_points()), str(P)
+    return {"point": str(P)}

@@ -1,0 +1,26 @@
+{
+ "level": "5_6_7",
+ "precision": 500,
+ "n_points": 6144,
+ "stats": {
+  "parity_checked": 4096,
+  "lift_free_checked": 1024,
+  "lift_free_Jn_checked": 1024,
+  "snippet_checked": 6144,
+  "lindeps_checked": 256,
+  "in_field_checked": 320,
+  "lindeps_support_checked": 64
+ },
+ "precision_minus_cancelled_digits": {
+  "lindeps:0": 256,
+  "lindeps_support:0": 64
+ },
+ "certificate_status": {
+  "none": 4800,
+  "agree": 320,
+  "single": 64
+ },
+ "failures": {},
+ "n_failures": {},
+ "seconds": 9.5
+}
