@@ -18,3 +18,8 @@
 /darmonpoints/*.so
 /darmonpoints/__pycache__
 .gitignore
+# Build artefacts and Sage object files
+*.so
+*.sobj
+/darmonpoints/*.c
+/darmonpoints/fdom/*.o

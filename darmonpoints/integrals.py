@@ -584,30 +584,6 @@ def _collect_pairing_points(G, cocycle, g, h, xs, c0, data):
             acc["c0"] *= c0**asum
 
 
-def _power_sums(points, weights, n, N, d, t0, t1):
-    r"""
-    The coordinates (``d`` lists of length ``n``) of the power sums
-    `\sum_k w_k y_k^m` for `0 \leq m < n`, modulo ``N``, for points `y_k` of
-    `\ZZ[g]/(g^2 - t_1 g - t_0)` (``d = 2``) or `\ZZ` (``d = 1``).
-
-    The repeated points are merged, and the points are grouped by weight (there
-    are few different weights), so that
-    :func:`darmonpoints.moments.power_sums_by_class` only needs one product
-    tree for each weight, with one product of series per node.
-
-    EXAMPLES::
-
-        sage: from darmonpoints.integrals import _power_sums
-        sage: _power_sums([[2], [3], [2]], [1, 5, -3], 4, 1000, 1, 0, 0)
-        [[3, 11, 37, 119]]
-        sage: [-2 * 2^m + 5 * 3^m for m in range(4)]
-        [3, 11, 37, 119]
-    """
-    from .moments import power_sums_by_class
-
-    return power_sums_by_class(_weight_classes(points, weights), n, N, t0, t1, d)
-
-
 def _weight_classes(points, weights):
     r"""
     The list of pairs ``(w, points)``: the points of weight ``w``, after

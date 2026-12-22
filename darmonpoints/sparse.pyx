@@ -1,3 +1,4 @@
+# kept: sparse linear-algebra helper in use, see rewrite PLAN 0e
 from darmonpoints.util import update_progress
 
 cimport cython

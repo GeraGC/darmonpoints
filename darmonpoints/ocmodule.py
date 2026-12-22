@@ -38,7 +38,6 @@ from sage.structure.unique_representation import (
 )
 
 from .homology import Divisors
-from .rationalfunctions import RationalFunctions
 from .representations import MatrixAction, Scaling
 
 try:
@@ -632,20 +631,6 @@ class AddMeromorphicFunctionsElement(ModuleElement):
                             for o in (phi(K(Q)).log().derivative()).list()
                         ]
                     )
-            elif isinstance(data.parent(), RationalFunctions):
-                rf = data.rational_function()
-                t = rf.parent().gen()
-                a, b, c, d = parent.twisting_matrix().list()
-                rf = Ps(rf((a * t + b) / (c * t + d)))
-                rf /= rf(K(0))
-                ans = parent._V(0)
-                rflogp = rf.log().derivative()
-                for a, i in zip(rflogp.coefficients(), rflogp.exponents()):
-                    try:
-                        ans.set_row(i, a._polynomial_list(pad=True))
-                    except ValueError:
-                        pass
-                self._value = ans
             elif data.parent() == parent._V:
                 self._value = parent._V(data)
             elif hasattr(data, "nrows"):  # A matrix
