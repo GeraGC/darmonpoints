@@ -10,6 +10,7 @@ from sage.all import QQ, ZZ, NumberField, PolynomialRing, QuadraticField, pari
 import darmonpoints.darmonvonk as dvk
 import darmonpoints.util as util
 from darmonpoints.fields import class_fields as cf
+from darmonpoints.fields import qforms
 
 from .common import lc_module, outcome
 
@@ -188,6 +189,20 @@ class ArtinTests(unittest.TestCase):
                 self.assertEqual(str(new.artin(form).im_gens()), str(old.artin(form).im_gens()), (D, form))
             with self.assertRaises(ValueError):
                 new.artin(forms[0], max_prime=3)
+
+    def test_artin_elements_of_order_above_two(self):
+        """For narrow class groups killed by 2 the Artin symbol equals its inverse, so the choice of the prime above
+        ``ell`` cannot be seen: D with classes of order 3 (229) and 4 (145) are needed."""
+        lc = lc_module("level_computations.class_fields")
+        for D, h in ((229, 3), (145, 4)):
+            new, old = cf.NarrowHCF(D), lc.NarrowHCF(D)
+            self.assertEqual(new.h, h)
+            forms = [list(f) for f in qforms.reduced_forms(D)]
+            forms += [[-a, b, -c] for a, b, c in forms]
+            images = [str(new.artin(form).im_gens()) for form in forms]
+            self.assertEqual(images, [str(old.artin(form).im_gens()) for form in forms], D)
+            z = new.H.gen()
+            self.assertTrue(any(s(s(z)) != z for s in (new.artin(form) for form in forms)), D)
 
     def test_compositum_equals_lc(self):
         lc = lc_module("level_computations.class_fields")
