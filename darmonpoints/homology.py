@@ -474,7 +474,7 @@ class OneChainsElement(TensorElement):
                     assert oldv == newv
         return self.parent()(newdict)
 
-    def act_by_hecke(self, l, prec, g0=None):
+    def act_by_hecke(self, l, prec, g0=None, use_magma=None):
         r"""
         The image of this 1-chain under the Hecke operator at ``l``, computed with the
         representatives ``get_hecke_reps(l, g0=g0)`` of the group.
@@ -499,7 +499,7 @@ class OneChainsElement(TensorElement):
         """
         newdict = dict()
         G = self.parent().group()
-        hecke_reps = G.get_hecke_reps(l, g0=g0)
+        hecke_reps = G.get_hecke_reps(l, use_magma=use_magma, g0=g0)
         for gk1 in hecke_reps:
             gk1inv = gk1**-1
             set_immutable(gk1inv)
@@ -529,7 +529,7 @@ class OneChainsElement(TensorElement):
             ans = False
         return ans if return_residue is False else (ans, res)
 
-    def hecke_smoothen(self, r, prec=None):
+    def hecke_smoothen(self, r, prec=None, use_magma=None):
         if prec is None:
             prec = self.parent().coefficient_module().base_ring().precision_cap()
         rnorm = r
@@ -537,9 +537,9 @@ class OneChainsElement(TensorElement):
             rnorm = r.norm()
         except AttributeError:
             pass
-        return self.act_by_hecke(r, prec=prec) - self.mult_by(ZZ(rnorm + 1))
+        return self.act_by_hecke(r, prec=prec, use_magma=use_magma) - self.mult_by(ZZ(rnorm + 1))
 
-    def act_by_poly_hecke(self, r, f, prec=None):
+    def act_by_poly_hecke(self, r, f, prec=None, use_magma=None):
         r"""
         Act on this 1-chain by ``f(T_r)``.
 
@@ -581,18 +581,18 @@ class OneChainsElement(TensorElement):
             V = [ZZ(o) for o in f.coefficients(sparse=False)]
             ans = self.mult_by(V[-1])
             for c in reversed(V[:-1]):
-                ans = ans.act_by_hecke(r, prec=prec)
+                ans = ans.act_by_hecke(r, prec=prec, use_magma=use_magma)
                 ans += self.mult_by(c)
             return ans
         else:
             u = facts.unit()
             f0 = facts[0][0]
-            ans = self.act_by_poly_hecke(r, f0, prec=prec)
+            ans = self.act_by_poly_hecke(r, f0, prec=prec, use_magma=use_magma)
             for i in range(facts[0][1] - 1):
-                ans = ans.act_by_poly_hecke(r, f0, prec=prec)
+                ans = ans.act_by_poly_hecke(r, f0, prec=prec, use_magma=use_magma)
             for f0, e in facts[1:]:
                 for i in range(e):
-                    ans = ans.act_by_poly_hecke(r, f0, prec=prec)
+                    ans = ans.act_by_poly_hecke(r, f0, prec=prec, use_magma=use_magma)
             return ans.mult_by(u)
 
 
@@ -609,7 +609,7 @@ class OneChains(TensorProduct):
         )
 
 
-def get_homology_kernel(self, hecke_data=None):
+def get_homology_kernel(self, hecke_data=None, use_magma=None):
     verbose("Entering get_homology_kernel...")
     verb = get_verbose()
     set_verbose(0)
@@ -661,7 +661,10 @@ def get_homology_kernel(self, hecke_data=None):
     R = QQ["x"]
     for ell, f_ell_0 in hecke_data:
         f_ell = R(f_ell_0)
-        Aq = B.hecke_matrix(ell, with_torsion=True)
+        if use_magma is None:
+            Aq = B.hecke_matrix(ell, with_torsion=True)
+        else:
+            Aq = B.hecke_matrix(ell, use_magma=use_magma, with_torsion=True)
         tmap = Bsp.hom(
             [
                 sum([ZZ(a) * o for a, o in zip(col, Bsp.gens())])
