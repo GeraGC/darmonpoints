@@ -8,7 +8,8 @@ Two encodings, both frozen:
   Everything that is not plain JSON is an object with a ``"$"`` key; p-adic numbers are
   ``{"$": "padic", "f": field id, "p", "v", "prec" (relative), "u": [decimal strings]}`` with a table
   ``fields: {id: {p, cap, modulus, var, type}}``; a zero is ``{"$": "padic", "f", "p", "zero": true,
-  "prec": absolute}``;
+  "prec": absolute}``. In a ramified field only zeros and units can be written (``Unsupported`` otherwise:
+  ``data_json`` writes such values wrongly);
 - the untagged values of the group store (schema of :mod:`darmonpoints.groups.store`): ``encode_rational``,
   ``encode_real``, ``encode_complex``, ``encode_quaternion``, ``encode_word``, ``encode_real_matrix`` and their
   decoders.
@@ -129,6 +130,9 @@ class Encoder:
         if x.is_zero():
             return {"$": "padic", "f": fid, "p": p, "zero": True, "prec": int(x.precision_absolute())}
         v = int(x.valuation())
+        if v != 0 and K.absolute_e() != 1:
+            # the format writes p^v times a unit, with v counted in uniformizers: it cannot hold these
+            raise Unsupported("p-adic value of nonzero valuation in a ramified field")
         r = int(x.precision_relative())
         unit = x / K(p) ** v
         coeffs = [QQ(c) for c in unit.polynomial().list()]

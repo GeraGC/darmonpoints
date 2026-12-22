@@ -124,7 +124,11 @@ class TestCodecs(unittest.TestCase):
         for _ in range(100):
             K = rng.choice(fields)
             z = sum((K(rng.randrange(-10 ** 8, 10 ** 8)) * K.gen() ** i for i in range(K.degree())), K(0))
-            z = (z * K(K.prime()) ** rng.randrange(-3, 4)).add_bigoh(rng.randrange(1, 20))
+            if K.absolute_e() == 1:
+                z = (z * K(K.prime()) ** rng.randrange(-3, 4)).add_bigoh(rng.randrange(1, 20))
+            else:  # only units (and zeros) of ramified fields fit the format
+                z = (1 + K.uniformizer() * z).add_bigoh(rng.randrange(1, 20))
+                self.assertRaises(records.Unsupported, records.Encoder().enc, K.uniformizer() * z)
             obj = {(1, 2): [z, K(0).add_bigoh(5), QQ(rng.randrange(100)) / 7, ZZ(-3), 2 ** 60, 1.5, None],
                    "p": R([1, rng.randrange(9)]), "i": float("inf")}
             e = records.Encoder()
