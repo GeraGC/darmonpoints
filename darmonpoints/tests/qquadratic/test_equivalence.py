@@ -71,9 +71,11 @@ class TestLabels(Base):
         for s in (self.oracle, self.bundle):
             s.eval("\\r " + (os.path.join(os.environ["GOLDEN_LC_TREE"], "level_computations", "embedding_labels.gp")
                               if s is self.oracle else S.qquadratic.paths().embedding_labels))
-        # the (B, N) of lc test_embedding_labels (elsewhere el_table may find no w_q); level 1: D <= 1000 there
+        # the (B, N) of lc test_embedding_labels (elsewhere el_table may find no w_q); level 1: D <= 1000 unless QQ_FULL=1
         keys = [k for k in S.stored_keys() if k[:2] in LABEL_LEVELS and (MAX_D is None or k[2] <= MAX_D)
-                and (k[1] != 1 or k[2] <= 1000)]
+                and (S.FULL or k[1] != 1 or k[2] <= 1000)]
+        if S.FULL:
+            self.assertEqual(len(keys), sum(k[:2] in LABEL_LEVELS for k in S.stored_keys()))
         for B, N, D in keys:
             Q, O = self.orders[B, N]
             al = [[int(q), int(q**e)] for q, e in ZZ(B * N).factor()]
@@ -171,6 +173,17 @@ class TestRandomInputs(Base):
             O = "qa_eichlerorder(%s, %d)" % (Q, level)
             self.same(O)
             for D in self.rng.sample(discriminants(5, 600), 6) + [20, 45]:  # also non-fundamental, and none at all
+                self.same("qa_numemb(%s, %s, %d)" % (Q, O, D))
+                self.same("qa_embed(%s, %s, %d)" % (Q, O, D))
+
+    def test_mixed_sign_algebras(self):
+        # a*b < 0 takes its own branch of qa_embed (order and signs of the embeddings); the stored algebras and those of
+        # qa_init_primes have a, b > 0
+        for a, b in [(3, -1), (-1, 3), (2, -5), (-5, 2), (-1, 7), (5, -2)]:
+            Q = "qa_init_ab(%d, %d)" % (a, b)
+            O = "qa_maximalorder(%s)" % Q
+            self.same(O)
+            for D in [5, 8, 12, 13, 17, 20, 21, 24, 28, 29, 33, 40, 44, 45, 56, 60]:
                 self.same("qa_numemb(%s, %s, %d)" % (Q, O, D))
                 self.same("qa_embed(%s, %s, %d)" % (Q, O, D))
 
