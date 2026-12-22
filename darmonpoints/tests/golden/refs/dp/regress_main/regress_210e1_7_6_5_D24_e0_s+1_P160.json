@@ -1,0 +1,77 @@
+{
+ "host": "a13",
+ "tree": "/home/ggonzalo/DarmonVonk/darmonpoints-dev",
+ "commit": "9f35af7",
+ "dirty": false,
+ "diff_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+ "args": {
+  "curve": "210e1",
+  "group": [
+   7,
+   6,
+   5
+  ],
+  "disc": 24,
+  "emb": 0,
+  "sign": 1,
+  "prec": 160,
+  "modes": [
+   "legacy",
+   "new"
+  ],
+  "repeat": 1,
+  "outdir": "/home/ggonzalo/DarmonVonk/investigations/dp_optimization/fused_765/results/regress_main",
+  "any_tree": true
+ },
+ "started": "2026-12-17 18:53:04",
+ "modes": {
+  "legacy": {
+   "times": [
+    104.94
+   ],
+   "J_precision_absolute": "161",
+   "J": {
+    "coords": [
+     {
+      "lift": "3620769854822314317865944872370506513027271581675514511960838858835791497603785995501723492466062723653743423203697138977144350234237225",
+      "prec": "161"
+     },
+     {
+      "lift": "0",
+      "prec": "+Infinity"
+     }
+    ],
+    "valuation": "0",
+    "precision_absolute": "161",
+    "modulus": "x^2 - 6",
+    "p": 7
+   }
+  },
+  "new": {
+   "times": [
+    38.84
+   ],
+   "J_precision_absolute": "161",
+   "J": {
+    "coords": [
+     {
+      "lift": "3620769854822314317865944872370506513027271581675514511960838858835791497603785995501723492466062723653743423203697138977144350234237225",
+      "prec": "161"
+     },
+     {
+      "lift": "0",
+      "prec": "+Infinity"
+     }
+    ],
+    "valuation": "0",
+    "precision_absolute": "161",
+    "modulus": "x^2 - 6",
+    "p": 7
+   },
+   "identical_to_legacy": true
+  }
+ },
+ "t_phi": 21.0,
+ "t_cycle": 21.3,
+ "finished": "2026-12-17 18:56:11"
+}

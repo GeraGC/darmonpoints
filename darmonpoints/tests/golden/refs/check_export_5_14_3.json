@@ -1,0 +1,18 @@
+{
+ "level": "5_14_3",
+ "precision": 500,
+ "n_points": 960,
+ "stats": {
+  "parity_checked": 640,
+  "lift_free_checked": 160,
+  "lift_free_Jn_checked": 160,
+  "snippet_checked": 960
+ },
+ "precision_minus_cancelled_digits": {},
+ "certificate_status": {
+  "none": 800
+ },
+ "failures": {},
+ "n_failures": {},
+ "seconds": 1.4
+}

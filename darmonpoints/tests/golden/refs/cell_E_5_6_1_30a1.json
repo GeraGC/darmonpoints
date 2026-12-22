@@ -1,0 +1,15 @@
+{
+ "description": "Cell E reference: Per_E^s(c_k) = q_E^k (up to a root of unity) at 5_6_1, 30a1, P60; kernel filtered by T_7 - a_7",
+ "k": {
+  "s+1_c0": 0,
+  "s+1_c1": -3,
+  "s-1_c0": -1,
+  "s-1_c1": 0
+ },
+ "provenance": {
+  "source": "investigations/l_analytic_part/results/route3/step1_5_6_1_P60.json",
+  "script": "route3_periods.py step1",
+  "frozen_from_run": "2026-12-01 a04 (that run used Magma for the group objects: magma_started true)",
+  "note": "exponents k such that log Per = k log q_E to 60 digits"
+ }
+}

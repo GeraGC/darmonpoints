@@ -1,0 +1,446 @@
+[
+ {
+  "id": "T0-01",
+  "title": "stored group (5,6,1): round trip, rebuild without Magma",
+  "rule": "E",
+  "kind": "unittest",
+  "lc_modules": [
+   "tests.test_arith_group_store"
+  ],
+  "reference": [],
+  "source": "level-computations tests/data/arith_groups (fixture)",
+  "tier": "T0",
+  "magma_free": true,
+  "eps_cy": null,
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  }
+ },
+ {
+  "id": "T0-02",
+  "title": "H^1 of 5_6_1: 2 in spec(T13), -4 in spec(T7)",
+  "rule": "E",
+  "kind": "doctest",
+  "module": "darmonpoints.cohomology_abstract",
+  "line": 55,
+  "source": "doctest H1",
+  "tier": "T0",
+  "magma_free": true,
+  "eps_cy": null,
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "reference": []
+ },
+ {
+  "id": "T0-03",
+  "title": "Hecke T_l Shapiro vs non-Shapiro (5,1,11), l in 2,3,7; M2 M3 = M3 M2",
+  "rule": "E",
+  "kind": "doctest",
+  "module": "darmonpoints.cohomology_arithmetic",
+  "line": 683,
+  "source": "doctest H3",
+  "tier": "T0",
+  "magma_free": true,
+  "eps_cy": null,
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "reference": []
+ },
+ {
+  "id": "T0-04",
+  "title": "quadratic fields embed in B (local embedding booleans)",
+  "rule": "E",
+  "kind": "doctest",
+  "module": "darmonpoints.quatorder",
+  "line": 863,
+  "source": "doctest A5",
+  "tier": "T0",
+  "magma_free": true,
+  "eps_cy": null,
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "reference": []
+ },
+ {
+  "id": "T0-05",
+  "title": "quadratic_field_embeds_in_quaternion_algebra",
+  "rule": "E",
+  "kind": "doctest",
+  "module": "darmonpoints.util",
+  "line": 2901,
+  "source": "doctest A5",
+  "tier": "T0",
+  "magma_free": true,
+  "eps_cy": null,
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "reference": []
+ },
+ {
+  "id": "T0-06",
+  "title": "Schottky period (u_function / improve path) vs period_naive agree to 20 digits",
+  "rule": "M(p^prec)",
+  "kind": "check",
+  "func": "darmonpoints.tests.golden.checks:schottky_period_vs_naive",
+  "params": {
+   "prec": 20
+  },
+  "timeout_s": 300,
+  "source": "doctest P1 (SchottkyGroup.period) at prec 20",
+  "tier": "T0",
+  "magma_free": true,
+  "eps_cy": null,
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "reference": []
+ },
+ {
+  "id": "T0-07",
+  "title": "parity identities Jp = Jeven J0/Jodd, Jm, Jn on synthetic values",
+  "rule": "E",
+  "kind": "unittest",
+  "lc_tests": [
+   "tests.test_parity_n.SyntheticTests"
+  ],
+  "source": "test_parity_n (synthetic part)",
+  "tier": "T0",
+  "magma_free": true,
+  "eps_cy": null,
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "reference": []
+ },
+ {
+  "id": "T0-08",
+  "title": "lift-free field isomorphism and generic_data record (the Jp/Jq formulas are pinned by T0-07 and T1-10, not here)",
+  "rule": "E",
+  "kind": "unittest",
+  "lc_tests": [
+   "tests.test_lift_free.TestFieldIsomorphism",
+   "tests.test_lift_free.TestGenericDataRecord"
+  ],
+  "source": "test_lift_free (identities)",
+  "tier": "T0",
+  "magma_free": true,
+  "eps_cy": null,
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "reference": []
+ },
+ {
+  "id": "T0-09",
+  "title": "Hecke killers on commuting matrices (minpoly, killers, heights)",
+  "rule": "E",
+  "kind": "unittest",
+  "lc_modules": [
+   "tests.test_hecke_killers"
+  ],
+  "source": "test_hecke_killers",
+  "tier": "T0",
+  "magma_free": true,
+  "eps_cy": null,
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "reference": []
+ },
+ {
+  "id": "T0-10",
+  "title": "Q_25 synthetic algebraic numbers: roots of unity, power polys, Newton valuations",
+  "rule": "E",
+  "kind": "unittest",
+  "lc_modules": [
+   "tests.test_util",
+   "tests.test_intersections"
+  ],
+  "source": "test_util, test_intersections",
+  "tier": "T0",
+  "magma_free": true,
+  "eps_cy": null,
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "reference": []
+ },
+ {
+  "id": "T0-11",
+  "title": "B1 field convention (p = 3,5,7,13)",
+  "rule": "E",
+  "kind": "unittest",
+  "lc_modules": [
+   "tests.test_field_convention"
+  ],
+  "source": "test_field_convention",
+  "tier": "T0",
+  "magma_free": true,
+  "eps_cy": null,
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "reference": []
+ },
+ {
+  "id": "T0-12",
+  "title": "conjectural field of Dcy 140, 92/588",
+  "rule": "R",
+  "kind": "unittest",
+  "lc_modules": [
+   "tests.test_conjectural_field"
+  ],
+  "source": "test_conjectural_field",
+  "tier": "T0",
+  "magma_free": true,
+  "eps_cy": null,
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "reference": []
+ },
+ {
+  "id": "T0-13",
+  "title": "non-fundamental discriminants (synthetic)",
+  "rule": "E",
+  "kind": "unittest",
+  "lc_modules": [
+   "tests.test_non_fundamental"
+  ],
+  "source": "test_non_fundamental",
+  "tier": "T0",
+  "magma_free": true,
+  "eps_cy": null,
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "reference": []
+ },
+ {
+  "id": "T0-14",
+  "title": "per-discriminant cycle scaling",
+  "rule": "E",
+  "kind": "unittest",
+  "lc_modules": [
+   "tests.test_jcomputation_scaling"
+  ],
+  "source": "test_jcomputation_scaling",
+  "tier": "T0",
+  "magma_free": true,
+  "eps_cy": null,
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "reference": []
+ },
+ {
+  "id": "T0-15",
+  "title": "lindep unit coefficient rules",
+  "rule": "E",
+  "kind": "unittest",
+  "lc_modules": [
+   "tests.test_lindep_units"
+  ],
+  "source": "test_lindep_units",
+  "tier": "T0",
+  "magma_free": true,
+  "eps_cy": null,
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "reference": []
+ },
+ {
+  "id": "T0-16",
+  "title": "certificate status labels, support and stage, error records",
+  "rule": "E",
+  "kind": "unittest",
+  "lc_modules": [
+   "tests.test_certificate_reports"
+  ],
+  "source": "test_certificate_reports (no-data part)",
+  "tier": "T0",
+  "magma_free": true,
+  "eps_cy": null,
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "reference": []
+ },
+ {
+  "id": "T0-17",
+  "title": "Hecke provenance writes, partial store (tmp)",
+  "rule": "E",
+  "kind": "unittest",
+  "lc_modules": [
+   "tests.test_hecke_provenance"
+  ],
+  "source": "test_hecke_provenance",
+  "tier": "T0",
+  "magma_free": true,
+  "eps_cy": null,
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "reference": []
+ },
+ {
+  "id": "T0-18",
+  "title": "Hecke polynomial action on cocycles: identity and linearity",
+  "rule": "E",
+  "kind": "doctest",
+  "module": "darmonpoints.cohomology_arithmetic",
+  "line": 870,
+  "source": "doctest H4",
+  "tier": "T0",
+  "magma_free": true,
+  "eps_cy": null,
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "reference": []
+ },
+ {
+  "id": "T0-19",
+  "title": "Hecke action on 1-chains keeps cycles closed; polynomial action linear",
+  "rule": "E",
+  "kind": "doctest",
+  "targets": [
+   {
+    "module": "darmonpoints.homology",
+    "line": 487
+   },
+   {
+    "module": "darmonpoints.homology",
+    "line": 562
+   }
+  ],
+  "source": "doctests V3, V4",
+  "tier": "T0",
+  "magma_free": true,
+  "eps_cy": null,
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "reference": []
+ },
+ {
+  "id": "T0-20",
+  "title": "embedding labels (gp only)",
+  "rule": "E",
+  "kind": "unittest",
+  "lc_modules": [
+   "tests.test_embedding_labels"
+  ],
+  "source": "test_embedding_labels",
+  "tier": "T0",
+  "magma_free": true,
+  "eps_cy": null,
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "reference": []
+ },
+ {
+  "id": "T0-21",
+  "title": "the 7 comparison rules (unit tests of rules.py)",
+  "rule": "all",
+  "kind": "unittest",
+  "lc_modules": [],
+  "dp_modules": [
+   "darmonpoints.tests.golden.test_rules"
+  ],
+  "source": "new (this WP)",
+  "tier": "T0",
+  "magma_free": true,
+  "eps_cy": null,
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "reference": []
+ },
+ {
+  "id": "T0-23",
+  "title": "mutation tests of the harness: DP sign flip / last digits / lowered precision, failing unittest, hung item with grandchild",
+  "rule": "all",
+  "kind": "unittest",
+  "lc_modules": [],
+  "dp_modules": [
+   "darmonpoints.tests.golden.test_mutations"
+  ],
+  "source": "new (review fix)",
+  "tier": "T0",
+  "magma_free": true,
+  "eps_cy": null,
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "reference": []
+ },
+ {
+  "id": "T0-22",
+  "title": "corpus self-consistency: reference sha256, provenance, eps_cy recorded values in the allowed set (rule 4), rule 7 provenance",
+  "rule": "4, 7",
+  "kind": "check",
+  "func": "darmonpoints.tests.golden.checks:corpus_consistency",
+  "params": {},
+  "source": "new (review fix)",
+  "tier": "T0",
+  "magma_free": true,
+  "eps_cy": null,
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "reference": []
+ }
+]

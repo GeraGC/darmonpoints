@@ -1,0 +1,20 @@
+{
+ "J": {
+  "coords": [
+   {
+    "lift": "185863229568943617258420480149132864815849",
+    "prec": "60"
+   },
+   {
+    "lift": "534609917690247404735460597237051435646940",
+    "prec": "60"
+   }
+  ],
+  "valuation": "0",
+  "precision_absolute": "60",
+  "modulus": "x^2 - 3",
+  "p": 5
+ },
+ "field": "Number Field in z with defining polynomial x^4 - 2*x^3 - 11*x^2 + 12*x - 3",
+ "recognized_polynomial_stdout": "7*x^2 - 11*x + 7"
+}

@@ -1,0 +1,1031 @@
+{
+ "3101_p100|30a1|s-1|d53|e0": {
+  "N": 101,
+  "class": "exact",
+  "digits": 101,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "3101_p100|30a1|s-1|d53|e1": {
+  "N": 101,
+  "class": "exact",
+  "digits": 101,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "3101_p100|30a1|s-1|d53|e2": {
+  "N": 101,
+  "class": "zeta",
+  "digits": 98,
+  "k": 0,
+  "zeta_order": 2
+ },
+ "3101_p100|30a1|s-1|d53|e3": {
+  "N": 101,
+  "class": "zeta",
+  "digits": 98,
+  "k": 0,
+  "zeta_order": 2
+ },
+ "3101_p100|30a1|s-1|d77|e0": {
+  "N": 101,
+  "class": "exact",
+  "digits": 101,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "3101_p100|30a1|s-1|d77|e1": {
+  "N": 101,
+  "class": "zeta",
+  "digits": 98,
+  "k": 0,
+  "zeta_order": 2
+ },
+ "3101_p100|30a1|s-1|d77|e2": {
+  "N": 101,
+  "class": "exact",
+  "digits": 101,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "3101_p100|30a1|s-1|d77|e3": {
+  "N": 101,
+  "class": "exact",
+  "digits": 101,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "3101_p100|30a1|s-1|d77|e4": {
+  "N": 101,
+  "class": "zeta",
+  "digits": 98,
+  "k": 0,
+  "zeta_order": 2
+ },
+ "3101_p100|30a1|s-1|d77|e5": {
+  "N": 101,
+  "class": "exact",
+  "digits": 101,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "3101_p100|30a1|s-1|d77|e6": {
+  "N": 101,
+  "class": "zeta",
+  "digits": 98,
+  "k": 0,
+  "zeta_order": 2
+ },
+ "3101_p100|30a1|s-1|d77|e7": {
+  "N": 101,
+  "class": "zeta",
+  "digits": 98,
+  "k": 0,
+  "zeta_order": 2
+ },
+ "3101_p100|30a1|s1|d53|e0": {
+  "N": 101,
+  "class": "exact",
+  "digits": 101,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "3101_p100|30a1|s1|d53|e1": {
+  "N": 101,
+  "class": "exact",
+  "digits": 101,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "3101_p100|30a1|s1|d53|e2": {
+  "N": 101,
+  "class": "zeta",
+  "digits": 98,
+  "k": 0,
+  "zeta_order": 2
+ },
+ "3101_p100|30a1|s1|d53|e3": {
+  "N": 101,
+  "class": "zeta",
+  "digits": 98,
+  "k": 0,
+  "zeta_order": 2
+ },
+ "3101_p100|30a1|s1|d77|e0": {
+  "N": 101,
+  "class": "exact",
+  "digits": 101,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "3101_p100|30a1|s1|d77|e1": {
+  "N": 101,
+  "class": "zeta",
+  "digits": 98,
+  "k": 0,
+  "zeta_order": 2
+ },
+ "3101_p100|30a1|s1|d77|e2": {
+  "N": 101,
+  "class": "exact",
+  "digits": 101,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "3101_p100|30a1|s1|d77|e3": {
+  "N": 101,
+  "class": "exact",
+  "digits": 101,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "3101_p100|30a1|s1|d77|e4": {
+  "N": 101,
+  "class": "zeta",
+  "digits": 98,
+  "k": 0,
+  "zeta_order": 2
+ },
+ "3101_p100|30a1|s1|d77|e5": {
+  "N": 101,
+  "class": "exact",
+  "digits": 101,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "3101_p100|30a1|s1|d77|e6": {
+  "N": 101,
+  "class": "zeta",
+  "digits": 98,
+  "k": 0,
+  "zeta_order": 2
+ },
+ "3101_p100|30a1|s1|d77|e7": {
+  "N": 101,
+  "class": "zeta",
+  "digits": 98,
+  "k": 0,
+  "zeta_order": 2
+ },
+ "561_p20|30a1|s-1|d53|e0": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s-1|d53|e1": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s-1|d53|e2": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s-1|d53|e3": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s-1|d77|e0": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s-1|d77|e1": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s-1|d77|e2": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s-1|d77|e3": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s-1|d77|e4": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s-1|d77|e5": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s-1|d77|e6": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s-1|d77|e7": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s-1|d93|e0": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s-1|d93|e1": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s-1|d93|e2": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s-1|d93|e3": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s1|d53|e0": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s1|d53|e1": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s1|d53|e2": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s1|d53|e3": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s1|d77|e0": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s1|d77|e1": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s1|d77|e2": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s1|d77|e3": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s1|d77|e4": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s1|d77|e5": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s1|d77|e6": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s1|d77|e7": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s1|d93|e0": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s1|d93|e1": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s1|d93|e2": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p20|30a1|s1|d93|e3": {
+  "N": 21,
+  "class": "zeta",
+  "digits": 18,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s-1|d53|e0": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s-1|d53|e1": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s-1|d53|e2": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s-1|d53|e3": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s-1|d77|e0": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s-1|d77|e1": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s-1|d77|e2": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s-1|d77|e3": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s-1|d77|e4": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s-1|d77|e5": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s-1|d77|e6": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s-1|d77|e7": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s-1|d93|e0": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s-1|d93|e1": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s-1|d93|e2": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s-1|d93|e3": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s1|d53|e0": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s1|d53|e1": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s1|d53|e2": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s1|d53|e3": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s1|d77|e0": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s1|d77|e1": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s1|d77|e2": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s1|d77|e3": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s1|d77|e4": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s1|d77|e5": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s1|d77|e6": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s1|d77|e7": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s1|d93|e0": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s1|d93|e1": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s1|d93|e2": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "561_p60|30a1|s1|d93|e3": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "765_p60|210e1|s1|d24|e0": {
+  "N": 61,
+  "class": "exact",
+  "digits": 61,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:3101_p60:3101_p100|30a1|s-1|d53|e0": {
+  "N": 61,
+  "class": "exact",
+  "digits": 61,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:3101_p60:3101_p100|30a1|s-1|d53|e1": {
+  "N": 61,
+  "class": "exact",
+  "digits": 61,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:3101_p60:3101_p100|30a1|s-1|d53|e2": {
+  "N": 61,
+  "class": "exact",
+  "digits": 61,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:3101_p60:3101_p100|30a1|s-1|d53|e3": {
+  "N": 61,
+  "class": "exact",
+  "digits": 61,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:3101_p60:3101_p100|30a1|s-1|d77|e0": {
+  "N": 61,
+  "class": "exact",
+  "digits": 61,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:3101_p60:3101_p100|30a1|s-1|d77|e1": {
+  "N": 61,
+  "class": "exact",
+  "digits": 61,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:3101_p60:3101_p100|30a1|s-1|d77|e2": {
+  "N": 61,
+  "class": "exact",
+  "digits": 61,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:3101_p60:3101_p100|30a1|s-1|d77|e3": {
+  "N": 61,
+  "class": "exact",
+  "digits": 61,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:3101_p60:3101_p100|30a1|s-1|d77|e4": {
+  "N": 61,
+  "class": "exact",
+  "digits": 61,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:3101_p60:3101_p100|30a1|s-1|d77|e5": {
+  "N": 61,
+  "class": "exact",
+  "digits": 61,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:3101_p60:3101_p100|30a1|s-1|d77|e6": {
+  "N": 61,
+  "class": "exact",
+  "digits": 61,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:3101_p60:3101_p100|30a1|s-1|d77|e7": {
+  "N": 61,
+  "class": "exact",
+  "digits": 61,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:3101_p60:3101_p100|30a1|s1|d53|e0": {
+  "N": 61,
+  "class": "exact",
+  "digits": 61,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:3101_p60:3101_p100|30a1|s1|d53|e1": {
+  "N": 61,
+  "class": "exact",
+  "digits": 61,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:3101_p60:3101_p100|30a1|s1|d53|e2": {
+  "N": 61,
+  "class": "exact",
+  "digits": 61,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:3101_p60:3101_p100|30a1|s1|d53|e3": {
+  "N": 61,
+  "class": "exact",
+  "digits": 61,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:3101_p60:3101_p100|30a1|s1|d77|e0": {
+  "N": 61,
+  "class": "exact",
+  "digits": 61,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:3101_p60:3101_p100|30a1|s1|d77|e1": {
+  "N": 61,
+  "class": "exact",
+  "digits": 61,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:3101_p60:3101_p100|30a1|s1|d77|e2": {
+  "N": 61,
+  "class": "exact",
+  "digits": 61,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:3101_p60:3101_p100|30a1|s1|d77|e3": {
+  "N": 61,
+  "class": "exact",
+  "digits": 61,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:3101_p60:3101_p100|30a1|s1|d77|e4": {
+  "N": 61,
+  "class": "exact",
+  "digits": 61,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:3101_p60:3101_p100|30a1|s1|d77|e5": {
+  "N": 61,
+  "class": "exact",
+  "digits": 61,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:3101_p60:3101_p100|30a1|s1|d77|e6": {
+  "N": 61,
+  "class": "exact",
+  "digits": 61,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:3101_p60:3101_p100|30a1|s1|d77|e7": {
+  "N": 61,
+  "class": "exact",
+  "digits": 61,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s-1|d53|e0": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s-1|d53|e1": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s-1|d53|e2": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s-1|d53|e3": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s-1|d77|e0": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s-1|d77|e1": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s-1|d77|e2": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s-1|d77|e3": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s-1|d77|e4": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s-1|d77|e5": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s-1|d77|e6": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s-1|d77|e7": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s-1|d93|e0": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s-1|d93|e1": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s-1|d93|e2": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s-1|d93|e3": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s1|d53|e0": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s1|d53|e1": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s1|d53|e2": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s1|d53|e3": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s1|d77|e0": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s1|d77|e1": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s1|d77|e2": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s1|d77|e3": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s1|d77|e4": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s1|d77|e5": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s1|d77|e6": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s1|d77|e7": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s1|d93|e0": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s1|d93|e1": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s1|d93|e2": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "pair:561_p60:561_p100|30a1|s1|d93|e3": {
+  "N": 61,
+  "class": "zeta",
+  "digits": 58,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "regress_main|210e1|s1|d24|e0": {
+  "N": 161,
+  "class": "exact",
+  "digits": 161,
+  "k": 0,
+  "zeta_order": 1
+ },
+ "regress_main|30a1|s1|d53|e0": {
+  "N": 161,
+  "class": "exact",
+  "digits": 161,
+  "k": 0,
+  "zeta_order": 1
+ }
+}
