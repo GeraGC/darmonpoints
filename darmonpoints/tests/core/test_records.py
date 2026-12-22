@@ -118,7 +118,7 @@ class TestCodecs(unittest.TestCase):
         rng = random.Random(8)
         R = PolynomialRing(QQ, "x")
         x = R.gen()
-        fields = [Qp(5, 30), Qq(49, 30, names="g"), Qp(3, 30).extension(x ** 2 - 3, names="pi")]
+        fields = [Qp(5, 30), Qq(ZZ(49), 30, names="g"), Qp(3, 30).extension(x ** 2 - 3, names="pi")]
         old = _import_data_json()
         n = 0
         for _ in range(100):

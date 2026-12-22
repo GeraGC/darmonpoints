@@ -17,7 +17,7 @@ def fields():
         R = PolynomialRing(QQ, "x")
         x = R.gen()
         yield K.extension(x ** 2 - p, names="pi")
-        yield Qq(p ** 2, cap, names="g")
+        yield Qq(ZZ(p) ** 2, cap, names="g")
     yield Qp(3, cap).extension(PolynomialRing(QQ, "x").gen() ** 4 - 3, names="pi")
 
 
