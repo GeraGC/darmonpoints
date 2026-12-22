@@ -101,6 +101,8 @@ T0 = [
          lc_modules=["tests.test_embedding_labels"], source="test_embedding_labels"),
     dict(id="T0-21", title="the 7 comparison rules (unit tests of rules.py)", rule="all", kind="unittest",
          lc_modules=[], dp_modules=["darmonpoints.tests.golden.test_rules"], source="new (this WP)"),
+    dict(id="T0-23", title="mutation tests of the harness: DP sign flip / last digits / lowered precision, failing unittest, hung item with grandchild",
+         rule="all", kind="unittest", lc_modules=[], dp_modules=["darmonpoints.tests.golden.test_mutations"], source="new (review fix)"),
     dict(id="T0-22", title="corpus self-consistency: reference sha256, provenance, eps_cy recorded values in the allowed set (rule 4), rule 7 provenance",
          rule="4, 7", kind="check", func="darmonpoints.tests.golden.checks:corpus_consistency", params={}, source="new (review fix)"),
 ]

@@ -403,6 +403,26 @@
   "reference": []
  },
  {
+  "id": "T0-23",
+  "title": "mutation tests of the harness: DP sign flip / last digits / lowered precision, failing unittest, hung item with grandchild",
+  "rule": "all",
+  "kind": "unittest",
+  "lc_modules": [],
+  "dp_modules": [
+   "darmonpoints.tests.golden.test_mutations"
+  ],
+  "source": "new (review fix)",
+  "tier": "T0",
+  "magma_free": true,
+  "eps_cy": null,
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "reference": []
+ },
+ {
   "id": "T0-22",
   "title": "corpus self-consistency: reference sha256, provenance, eps_cy recorded values in the allowed set (rule 4), rule 7 provenance",
   "rule": "4, 7",

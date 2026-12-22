@@ -151,7 +151,8 @@ def _expected_classes():
     return json.loads((Path(__file__).resolve().parent / "refs/dp/expected_classes.json").read_text())
 
 
-def compare_dp_points(new, ref_by_sign, curve, p, allowed=("exact", "zeta", "qE_zeta"), tag=None, min_digits=None):
+def compare_dp_points(new, ref_by_sign, curve, p, allowed=("exact", "zeta", "qE_zeta"), tag=None, min_digits=None,
+                      expected=None):
     """``new``: output of dp_points; ``ref_by_sign``: {"1": ref json (reference file layout), "-1": ...}. Every point
     present in ``new`` must exist in the reference and be classified in ``allowed``. Returns counts + max q_E power.
 
@@ -164,7 +165,7 @@ def compare_dp_points(new, ref_by_sign, curve, p, allowed=("exact", "zeta", "qE_
     from sage.all import EllipticCurve
     E = EllipticCurve(curve)
     freeze = os.environ.get("GOLDEN_FREEZE_CLASSES")
-    exp = None if (freeze or tag is None) else _expected_classes()
+    exp = expected if expected is not None else (None if (freeze or tag is None) else _expected_classes())
     counts, worst, n, details = {}, 0, 0, {}
     for s, bydisc in new.items():
         ref = ref_by_sign[s]["points"]
