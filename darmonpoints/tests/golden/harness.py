@@ -3,6 +3,7 @@
 Item kinds (field ``kind`` of an entry of corpus_t*.json):
   unittest  {"lc_modules": ["tests.test_util"], "lc_tests": [optional node ids]}   level-computations unit tests
   doctest   {"module": "darmonpoints.util", "line": 2901, "long": false}            the docstring containing that line
+            (or "name": the full docstring name, for cached/decorated methods whose finder lineno is None)
   check     {"func": "darmonpoints.tests.golden.checks:name", "params": {...}}     a python function that raises on failure
 Status: pass | fail | needs_magma | data_missing | timeout | error. Everything but pass fails the gate (run_golden).
 """
@@ -68,11 +69,17 @@ def _run_doctest1(item):
         item = dict(item, long=False)
     finder = doctest.DocTestFinder(parser=SageDocTestParser(set(["sage"]), bool(item.get("long"))))
     tests = [t for t in finder.find(mod, mod.__name__, globs={}) if t.examples]
-    line = item["line"]
-    cand = [t for t in tests if t.lineno is not None and t.lineno + 1 <= line]
-    if not cand:
-        return "error", {"detail": "no docstring found at line %s" % line}
-    t = max(cand, key=lambda t: t.lineno)
+    line = item.get("line")
+    if item.get("name"):         # explicit docstring name (decorated / cached methods have no line number in the finder)
+        cand = [t for t in tests if t.name == item["name"]]
+        if not cand:
+            return "error", {"detail": "no docstring named %s" % item["name"]}
+        t = cand[0]
+    else:
+        cand = [t for t in tests if t.lineno is not None and t.lineno + 1 <= line]
+        if not cand:
+            return "error", {"detail": "no docstring found at line %s" % line}
+        t = max(cand, key=lambda t: t.lineno)
     t.globs = dict(sage.all.__dict__)
     buf = []
     runner = doctest.DocTestRunner(checker=SageOutputChecker(), optionflags=doctest.NORMALIZE_WHITESPACE | doctest.ELLIPSIS,

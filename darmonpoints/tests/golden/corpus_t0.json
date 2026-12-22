@@ -97,6 +97,7 @@
   "kind": "doctest",
   "module": "darmonpoints.schottky",
   "line": 929,
+  "name": "darmonpoints.schottky.SchottkyGroup.period",
   "source": "doctest P1",
   "tier": "T0",
   "magma_free": true,
