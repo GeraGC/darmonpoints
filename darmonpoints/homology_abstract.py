@@ -328,9 +328,9 @@ class ArithHomology(HomologyGroup):
 
         sage: from darmonpoints.sarithgroup import BigArithGroup
         sage: from darmonpoints.homology_abstract import ArithHomology
-        sage: G = BigArithGroup(5, 6, 1, use_shapiro=False, outfile='/dev/null')  # long time
-        sage: H = ArithHomology(G, ZZ^1)  # long time
-        sage: H.group() is G.small_group() and H.S_arithgroup() is G  # long time
+        sage: G = BigArithGroup(5, 6, 1, use_shapiro=False, outfile='/dev/null')
+        sage: H = ArithHomology(G, ZZ^1)
+        sage: H.group() is G.small_group() and H.S_arithgroup() is G
         True
     """
 
