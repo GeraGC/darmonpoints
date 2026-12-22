@@ -3,7 +3,9 @@ lift_free.embed_sqrt, util.padic_field_maps / field_automorphisms, class_fields.
 
 Inputs: every (p, field modulus, precision cap, D) of the stored J-value files (datasets/json/J_values, the fields
 table of each file and D = Dco, Dcy from its name, parsed with the 0d file-name parser), and seeded random (p, D).
-Needs lc on PYTHONPATH and the datasets (skipped without them, failure with COMPAT_REQUIRE_LC=1).
+Needs lc on PYTHONPATH and the datasets (DARMON_DATASETS or DATASETS, default ~/DarmonVonk/datasets): skipped
+without them, failure with COMPAT_REQUIRE_LC=1 when the default location is missing (an explicit location without
+datasets skips).
 """
 import glob
 import gzip
@@ -20,7 +22,10 @@ from darmonpoints.padic import field_model as fm
 from darmonpoints.tests.padic._helpers import PRIMES, count, dump_counts, fingerprint, random_integral, run, seeded
 
 REQUIRE = os.environ.get("COMPAT_REQUIRE_LC") == "1"
-DATASETS = os.environ.get("DATASETS", os.path.expanduser("~/DarmonVonk/datasets"))
+# DARMON_DATASETS (the name the core tests use) or DATASETS overrides the location; a location given explicitly that
+# holds no datasets skips the stored-data tests, the default location missing fails under COMPAT_REQUIRE_LC=1
+DATASETS_ENV = os.environ.get("DARMON_DATASETS") or os.environ.get("DATASETS")
+DATASETS = DATASETS_ENV or os.path.expanduser("~/DarmonVonk/datasets")
 
 try:
     from level_computations import class_fields as lc_cf
@@ -70,9 +75,9 @@ class TestStoredData(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not os.path.isdir(os.path.join(DATASETS, "json", "J_values")):
-            if REQUIRE:
+            if REQUIRE and not DATASETS_ENV:
                 raise RuntimeError("datasets not found")
-            raise unittest.SkipTest("datasets not found")
+            raise unittest.SkipTest("datasets not found at %s" % DATASETS)
         cls.cases, cls.nfiles = stored_cases()
 
     def test_stored_fields(self):
