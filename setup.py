@@ -2,7 +2,7 @@ import os
 import sys
 
 from Cython.Build import cythonize
-from setuptools import setup
+from setuptools import Extension, setup
 
 # The helpers of the build backend (see pyproject.toml)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "_build"))
@@ -92,6 +92,21 @@ def _check_cython_version():
 _check_cython_version()
 extensions = cythonize(
     os.path.join("darmonpoints", "**", "*.pyx"), include_path=_cython_include_path()
+)
+# The vendored Q-Quadratic library (darmonpoints/qquadratic/VENDORED.md): not a
+# Python module, loaded by GP with install()
+_QQ_DIR = os.path.join("darmonpoints", "qquadratic", "vendor")
+extensions.append(
+    Extension(
+        "darmonpoints.qquadratic._libqquadratic",
+        sources=[
+            os.path.join(_QQ_DIR, "qq_%s.c" % name)
+            for name in ["base", "bqf", "bqf_int", "geometry", "quat", "quat_int", "visual"]
+        ],
+        depends=[os.path.join(_QQ_DIR, "qquadraticdecl.h")],
+        libraries=["pari"],
+        extra_compile_args=["-O3", "-fno-strict-aliasing"],
+    )
 )
 for ext in extensions:
     ext.include_dirs = list(ext.include_dirs) + _include_dirs()
