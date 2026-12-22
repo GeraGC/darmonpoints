@@ -92,11 +92,11 @@
  },
  {
   "id": "T0-06",
-  "title": "Schottky period vs period_naive agree to prec",
+  "title": "Schottky period (u_function / improve path) vs period_naive agree to prec",
   "rule": "M(p^prec)",
   "kind": "doctest",
   "module": "darmonpoints.schottky",
-  "line": 873,
+  "line": 929,
   "source": "doctest P1",
   "tier": "T0",
   "magma_free": true,
@@ -129,7 +129,7 @@
  },
  {
   "id": "T0-08",
-  "title": "lift-free identities Jq = Jeven Jodd^-p, field isomorphism, generic_data record",
+  "title": "lift-free field isomorphism and generic_data record (the Jp/Jq formulas are pinned by T0-07 and T1-10, not here)",
   "rule": "E",
   "kind": "unittest",
   "lc_tests": [
@@ -392,6 +392,24 @@
    "darmonpoints.tests.golden.test_rules"
   ],
   "source": "new (this WP)",
+  "tier": "T0",
+  "magma_free": true,
+  "eps_cy": null,
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "reference": []
+ },
+ {
+  "id": "T0-22",
+  "title": "corpus self-consistency: reference sha256, provenance, eps_cy recorded values in the allowed set (rule 4), rule 7 provenance",
+  "rule": "4, 7",
+  "kind": "check",
+  "func": "darmonpoints.tests.golden.checks:corpus_consistency",
+  "params": {},
+  "source": "new (review fix)",
   "tier": "T0",
   "magma_free": true,
   "eps_cy": null,

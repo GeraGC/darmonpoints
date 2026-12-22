@@ -115,52 +115,84 @@ def dp_points(curve, group, discs, signs, prec, embeddings=None, use_magma_hecke
 # ---------------------------------------------------------------------------------------------------------------
 # comparison of Darmon points modulo the homology class of the cycle
 # ---------------------------------------------------------------------------------------------------------------
-def classify_dp_point(a, b, E, tol=3):
+def classify_dp_point(a, b, E, tol=3, min_digits=None):
     """Compare two values J of the same Darmon point computed from (possibly different) homologous cycles.
     Different smoothing elements change J by q_E^k times a root of unity (idea (l), dp_optimization/dp_jcompare.py).
-    Returns {class: exact | zeta | qE_zeta | different, k, zeta_order, digits}, compared up to min(precision) (rule 6)."""
+    Returns {class: exact | zeta | qE_zeta | different, k, zeta_order, digits, N}, compared up to min(precision) (rule 6);
+    N is that precision. A pair compared to fewer than ``min_digits`` (default rules.MIN_DIGITS) digits is a violation."""
     from sage.all import ZZ, divisors
-    from darmonpoints.tests.golden.rules import agree_abs
+    from darmonpoints.tests.golden.rules import MIN_DIGITS, RuleViolation, agree_abs
     n = agree_abs(a, b)
     N = min(a.precision_absolute(), b.precision_absolute())
+    floor = MIN_DIGITS if min_digits is None else min_digits
+    if N < floor:
+        raise RuleViolation(f"compared precision {N} < floor {floor} digits")
     if n >= N:
-        return {"class": "exact", "k": 0, "zeta_order": 1, "digits": int(N)}
+        return {"class": "exact", "k": 0, "zeta_order": 1, "digits": int(N), "N": int(N)}
     p = ZZ(a.parent().prime())
     q = E.tate_curve(p).parameter(prec=N + 30)
     r = a / b
     vq = q.valuation()
     k, rem = divmod(r.valuation(), vq) if vq else (0, 1)
     if rem != 0:
-        return {"class": "different", "digits": int(n)}
+        return {"class": "different", "digits": int(n), "N": int(N)}
     u = r / a.parent()(q) ** k if k else r
     f = a.parent().degree()
     for m in divisors(p ** f - 1):
         if agree_abs(u ** m, a.parent()(1)) >= N - tol:
-            return {"class": "qE_zeta" if k else "zeta", "k": int(k), "zeta_order": int(m), "digits": int(N - tol)}
-    return {"class": "different", "digits": int(n)}
+            return {"class": "qE_zeta" if k else "zeta", "k": int(k), "zeta_order": int(m), "digits": int(N - tol),
+                    "N": int(N)}
+    return {"class": "different", "digits": int(n), "N": int(N)}
 
 
-def compare_dp_points(new, ref_by_sign, curve, p, allowed=("exact", "zeta", "qE_zeta")):
+def _expected_classes():
+    import json
+    from pathlib import Path
+    return json.loads((Path(__file__).resolve().parent / "refs/dp/expected_classes.json").read_text())
+
+
+def compare_dp_points(new, ref_by_sign, curve, p, allowed=("exact", "zeta", "qE_zeta"), tag=None, min_digits=None):
     """``new``: output of dp_points; ``ref_by_sign``: {"1": ref json (reference file layout), "-1": ...}. Every point
-    present in ``new`` must exist in the reference and be classified in ``allowed``. Returns counts + max q_E power."""
+    present in ``new`` must exist in the reference and be classified in ``allowed``. Returns counts + max q_E power.
+
+    ``tag`` names the comparison in refs/dp/expected_classes.json, which freezes for every point the baseline class,
+    q_E exponent, root-of-unity order, compared precision N and agreeing digits: a point that was exact must stay
+    exact (a sign flip or last-digit change is a different class), N and the digits may not drop. With the environment
+    variable GOLDEN_FREEZE_CLASSES=<file> the classes are written to that file instead of checked (freezing run)."""
+    import json
+    import os
     from sage.all import EllipticCurve
     E = EllipticCurve(curve)
-    counts, worst, n = {}, 0, 0
+    freeze = os.environ.get("GOLDEN_FREEZE_CLASSES")
+    exp = None if (freeze or tag is None) else _expected_classes()
+    counts, worst, n, details = {}, 0, 0, {}
     for s, bydisc in new.items():
         ref = ref_by_sign[s]["points"]
         for d, byemb in bydisc.items():
             for i, ent in byemb.items():
                 a = padic_from_json(ent["J"])
                 b = padic_from_json(ref[d][i]["J"], a.parent())
-                c = classify_dp_point(a, b, E)
+                c = classify_dp_point(a, b, E, min_digits=min_digits)
+                key = f"{tag}|{curve}|s{s}|d{d}|e{i}"
+                details[key] = c
                 counts[c["class"]] = counts.get(c["class"], 0) + 1
                 worst = max(worst, abs(c.get("k", 0)))
                 n += 1
                 if c["class"] not in allowed:
                     raise AssertionError(f"sign {s} disc {d} emb {i}: {c}")
-                for key in ("nn", "ell", "known_multiple"):
-                    if key in ref[d][i] and str(ref[d][i][key]) != str(ent.get(key, ref[d][i][key])):
-                        raise AssertionError(f"sign {s} disc {d} emb {i}: {key} differs {ent.get(key)} vs {ref[d][i][key]}")
+                if exp is not None:
+                    e = exp.get(key)
+                    if e is None:
+                        raise AssertionError(f"{key}: no frozen class (refs/dp/expected_classes.json)")
+                    if any(c.get(f) != e[f] for f in ("class", "k", "zeta_order")) or c["N"] < e["N"] or c["digits"] < e["digits"]:
+                        raise AssertionError(f"{key}: {c} differs from the frozen {e}")
+                for kk in ("nn", "ell", "known_multiple"):
+                    if kk in ref[d][i] and str(ref[d][i][kk]) != str(ent.get(kk, ref[d][i][kk])):
+                        raise AssertionError(f"sign {s} disc {d} emb {i}: {kk} differs {ent.get(kk)} vs {ref[d][i][kk]}")
+    if freeze:
+        old = json.loads(open(freeze).read()) if os.path.exists(freeze) else {}
+        old.update(details)
+        open(freeze, "w").write(json.dumps(old, indent=1, sort_keys=True))
     return {"points": n, "classes": counts, "max_abs_k": worst}
 
 

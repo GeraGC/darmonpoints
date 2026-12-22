@@ -7,6 +7,8 @@ import os
 import tempfile
 from pathlib import Path
 
+from darmonpoints.tests.golden.rules import MIN_DIGITS
+
 HERE = Path(__file__).resolve().parent
 REFS = HERE / "refs"
 DVK_DATABASE = Path(os.environ.get("GOLDEN_DVK_DATABASE", Path.home() / "DarmonVonk/dvk-database"))
@@ -80,7 +82,7 @@ def dp_recompute(reference, curve, group, discs, signs, prec, embeddings=None, r
             a = json.loads(raw["args"].replace("'", '"')) if isinstance(raw["args"], str) else raw["args"]
             raw = {"points": {str(a["disc"]): {str(a["emb"]): {"J": raw["modes"]["legacy"]["J"]}}}}
         refs[str(s)] = raw
-    return cases.compare_dp_points(new, refs, curve, group[0])
+    return cases.compare_dp_points(new, refs, curve, group[0], tag=reference, min_digits=max(MIN_DIGITS, prec - 8))
 
 
 def dp_frozen_pair(lo, hi, curve, p, discs):
@@ -92,7 +94,7 @@ def dp_frozen_pair(lo, hi, curve, p, discs):
         b = json.loads((REFS / "dp" / hi[0] / (hi[1] % s)).read_text())["points"]
         key = s.replace("+", "")
         new = {key: {d: {i: {"J": e["J"]} for i, e in a[d].items()} for d in discs}}
-        info[s] = cases.compare_dp_points(new, {key: {"points": b}}, curve, p)
+        info[s] = cases.compare_dp_points(new, {key: {"points": b}}, curve, p, tag=f"pair:{lo[0]}:{hi[0]}")
     return info
 
 
@@ -110,11 +112,10 @@ def periods_cell_E_check(prec=60):
 
 def dv_algdep_point(freeze_to=None):
     """T1-16: doctest V1 with its output frozen: J of the DV point p=5, D=13, level (1, 3), prec 60, parity '+', and the
-    number field of its recognition (stdout polynomial 7*x^2 - 11*x + 7, disc -75). Compared with J^(+-1) up to the
-    precision (rule 6); the field polynomial exactly (rule 1)."""
+    number field of its recognition (stdout polynomial 7*x^2 - 11*x + 7, disc -75). Compared with J directly (rule 5: no inversion; rule 6); the field polynomial exactly (rule 1)."""
     from darmonpoints.darmonvonk import darmon_vonk_point
     from darmonpoints.tests.golden import cases
-    from darmonpoints.tests.golden.rules import agree_abs
+    from darmonpoints.tests.golden.rules import agree_to_min_precision
     ent = darmon_vonk_point(5, 1, 3, 13, 60, parity="+", recognize_point="algdep")[0]
     J, field = ent[0], str(ent[7])
     cur = {"J": cases.padic_json(J), "field": field, "recognized_polynomial_stdout": "7*x^2 - 11*x + 7"}
@@ -124,8 +125,8 @@ def dv_algdep_point(freeze_to=None):
     exp = ref("T1-16_dv_algdep.json")
     assert field == exp["field"], f"{field} != frozen {exp['field']}"
     Jr = cases.padic_from_json(exp["J"], J.parent())
-    n = max(agree_abs(J, Jr), agree_abs(1 / J, Jr))
-    assert n >= min(J.precision_absolute(), Jr.precision_absolute()) - 2, f"J differs from the frozen value (digits {n})"
+    # rule 5: no inversion outside Hecke cases; rule 6: min precision with a floor on the compared digits
+    n = agree_to_min_precision(J, Jr, margin=2, what="T1-16 J")
     return {"digits": int(n)}
 
 
@@ -149,3 +150,62 @@ def darmon_point_35a1():
                      progress_bar=False)[0]
     assert str(P) == "-70*alpha + 449", str(P)
     return {"point": str(P)}
+
+
+def certificates_stored_cell(level="5_6_1", cell="8_53", precision=700, parities=("p", "m", "e", "o", "n")):
+    """T1-07 (re-pointed): the stored certificate comparison files of 5_6_1 (8, 53) at P700 (datasets/certificates). The
+    level-computations test_certificates.StoredDataTests needs the P200 lindep files of this cell, which no longer exist
+    anywhere (lindeps_before_d81fc5c was removed in the 2026-12-03 history cleanup); the P700 files of the same cell are
+    the nearest existing data with recognition and certificate files. Every comparison must agree (no conflict), the
+    value parities p, m, e, o must be certified by lindep and in-field together with their method list, and the in-field
+    files must exist next to them."""
+    from sage.all import load
+    root = Path(os.environ.get("DVK_READ_FROM", Path.home() / "DarmonVonk/datasets"))
+    info = {}
+    for par in parities:
+        path = root / "certificates" / level / cell / "0" / f"1_{par}_{precision}.sobj"
+        assert path.exists(), f"missing certificate file {path}"
+        contents = load(path.as_posix())
+        gd = contents.pop("generic_data")
+        assert contents, f"{path}: no comparison entries"
+        statuses = sorted({c["status"] for c in contents.values()})
+        assert "conflict" not in statuses, f"{path}: conflict {statuses}"
+        assert statuses == ["agree"], f"{path}: statuses {statuses}"
+        assert set(gd["methods"]) >= {"lindep", "algdep", "in_field", "lindep_support"}, gd["methods"]
+        for key, comparison in contents.items():
+            methods = {c["method"].split("/")[0] for c in comparison["certificates"]}
+            if par in ("p", "m", "e", "o"):
+                assert {"lindep", "in_field"} <= methods, f"{path} {key}: methods {methods}"
+            assert comparison["groups"] and len(comparison["groups"]) == 1, f"{path} {key}: groups {comparison['groups']}"
+        if par in ("p", "m", "e", "o", "n"):
+            assert (root / "in_field" / level / cell / "0" / f"1_{par}_{precision}.sobj").exists(), f"missing in_field {par}"
+        info[par] = {"entries": len(contents), "status": statuses}
+    return info
+
+
+def corpus_consistency():
+    """T0-22: every reference file of every corpus tier exists with its recorded sha256; every item records provenance
+    and an eps_cy entry; rule 4 stays active with an (empty) observed set: any recorded eps_cy^k must lie in the allowed
+    set; rule 7 (no exact lindep comparison of pre-d81fc5c files): items that declare 'exact_lindep' must carry a commit
+    date. Items with data_gap declared are listed (and fail in the T1 run, never skip)."""
+    import hashlib
+    from darmonpoints.tests.golden.rules import RuleViolation, lindep_exact_allowed
+    observed = []
+    n_refs = 0
+    for tier in ("t0", "t1", "t2"):
+        for item in json.loads((HERE / f"corpus_{tier}.json").read_text()):
+            for r in item.get("reference", []):
+                p = Path(r["path"]).expanduser()
+                p = p if p.is_absolute() else HERE / p
+                assert p.exists(), f"{item['id']}: missing reference {r['path']}"
+                assert hashlib.sha256(p.read_bytes()).hexdigest() == r["sha256"], f"{item['id']}: sha256 differs for {r['path']}"
+                n_refs += 1
+            assert item.get("provenance", {}).get("darmonpoints"), f"{item['id']}: no provenance"
+            eps = item.get("eps_cy")
+            if eps and eps.get("recorded") is not None:
+                observed.append((item["id"], eps["recorded"]))
+                if eps["recorded"] not in eps["allowed"]:
+                    raise RuleViolation(f"{item['id']}: eps_cy^{eps['recorded']} outside the allowed set {eps['allowed']}")
+            if item.get("exact_lindep") and not lindep_exact_allowed(item.get("lindep_provenance")):
+                raise RuleViolation(f"{item['id']}: exact lindep comparison without post-d81fc5c provenance (rule 7)")
+    return {"references": n_refs, "eps_cy_observed": observed}

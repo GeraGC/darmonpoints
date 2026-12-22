@@ -10,11 +10,31 @@ INV = Path.home() / "DarmonVonk/investigations"
 DATASETS = Path.home() / "DarmonVonk/datasets"
 BASE = {"darmonpoints": "5557b08 (tag pre-rewrite)", "level_computations": "3dadff3", "datasets": "f4fe87ed"}
 EPS_NA = {"allowed": [0, 24, -24], "recorded": None,
-          "note": "no PARI-built group in this item (stored Magma-built group on both sides): no eps_cy factor expected"}
+          "note": "no PARI-built group in this item (stored Magma-built group on both sides): no eps_cy factor expected. "
+                  "Director decision 2026-12-22: rule 4 stays active with an empty observed set until a PARI-built 7_6_5 "
+                  "reference is frozen (after WP 0c makes PARI groups storable); T0-22 checks every recorded value."}
 
 
 def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def origin(rel):
+    """Host / date / precision of a frozen reference (review fix: per-reference provenance)."""
+    if rel.startswith("refs/check_export_"):
+        return "counts copied from dvk-database tests/check_export.py on build/data (datasets f4fe87ed), precision = catalog precision of the level; frozen 2026-12-22 (WP 0a)"
+    if rel.startswith("refs/dp/regress_main"):
+        return "fused_765 regress JSON of the darmonpoints dp-fused-765 branch (2026-12-17, Magma-era group, P160, single point), copied unchanged"
+    if rel.startswith("refs/dp/expected_classes"):
+        return "baseline recompute 5557b08 (Magma forbidden, a13, 2026-12-22, WP 0a review fix): per point class / k / zeta order / compared precision N / digits"
+    if rel.startswith("refs/dp/"):
+        prec = rel.split("_p")[-1].split("/")[0] if "_p" in rel else "?"
+        return f"dp_optimization reference/{rel.split('/')[2]} (Magma-era darmon_points.py runs, P{prec}), copied unchanged"
+    if rel.startswith("refs/T1-16"):
+        return "frozen on the baseline 5557b08 (a13, 2026-12-22, logs/freeze16b.log), precision 60, darmon_vonk_point(5,1,3,13,60,'+')"
+    if rel.startswith("refs/cell_E"):
+        return "route3 step1 5_6_1 P60 (frozen_from_run 2026-12-01 a04, Magma used then), exponents reproduced Magma-free on the baseline 2026-12-22"
+    return None
 
 
 def refs(*paths):
@@ -27,7 +47,7 @@ def refs(*paths):
             rel = str(p.relative_to(HERE))
         except ValueError:
             rel = str(p).replace(str(Path.home()), "~")
-        out.append({"path": rel, "sha256": sha(p)})
+        out.append({"path": rel, "sha256": sha(p), "origin": origin(rel)})
     return out
 
 
@@ -47,11 +67,11 @@ T0 = [
          module="darmonpoints.quatorder", line=863, source="doctest A5"),
     dict(id="T0-05", title="quadratic_field_embeds_in_quaternion_algebra", rule="E", kind="doctest",
          module="darmonpoints.util", line=2901, source="doctest A5"),
-    dict(id="T0-06", title="Schottky period vs period_naive agree to prec", rule="M(p^prec)", kind="doctest",
-         module="darmonpoints.schottky", line=873, source="doctest P1"),
+    dict(id="T0-06", title="Schottky period (u_function / improve path) vs period_naive agree to prec", rule="M(p^prec)", kind="doctest",
+         module="darmonpoints.schottky", line=929, source="doctest P1"),
     dict(id="T0-07", title="parity identities Jp = Jeven J0/Jodd, Jm, Jn on synthetic values", rule="E", kind="unittest",
          lc_tests=["tests.test_parity_n.SyntheticTests"], source="test_parity_n (synthetic part)"),
-    dict(id="T0-08", title="lift-free identities Jq = Jeven Jodd^-p, field isomorphism, generic_data record", rule="E", kind="unittest",
+    dict(id="T0-08", title="lift-free field isomorphism and generic_data record (the Jp/Jq formulas are pinned by T0-07 and T1-10, not here)", rule="E", kind="unittest",
          lc_tests=["tests.test_lift_free.TestFieldIsomorphism", "tests.test_lift_free.TestGenericDataRecord"],
          source="test_lift_free (identities)"),
     dict(id="T0-09", title="Hecke killers on commuting matrices (minpoly, killers, heights)", rule="E", kind="unittest",
@@ -81,6 +101,8 @@ T0 = [
          lc_modules=["tests.test_embedding_labels"], source="test_embedding_labels"),
     dict(id="T0-21", title="the 7 comparison rules (unit tests of rules.py)", rule="all", kind="unittest",
          lc_modules=[], dp_modules=["darmonpoints.tests.golden.test_rules"], source="new (this WP)"),
+    dict(id="T0-22", title="corpus self-consistency: reference sha256, provenance, eps_cy recorded values in the allowed set (rule 4), rule 7 provenance",
+         rule="4, 7", kind="check", func="darmonpoints.tests.golden.checks:corpus_consistency", params={}, source="new (review fix)"),
 ]
 for it in T0:
     it.update(tier="T0", magma_free=True, eps_cy=None, provenance=BASE, reference=it.get("reference", []))
@@ -103,9 +125,15 @@ T1 = [
          func=K + "check_export_part", params={"levels": LEVELS, "what": "in_field"}, timeout_s=1800, reference=[]),
     dict(id="T1-06", title="recognition (5_6_1, Dco 8, Dcy 92)", rule="E records, R", kind="unittest",
          lc_modules=["tests.test_recognition"], forbid_skips=True, timeout_s=1200, reference=[]),
-    dict(id="T1-07", title="certificates (5_6_1 (8,53) P200)", rule="E, R", kind="unittest",
-         lc_modules=["tests.test_certificates"], forbid_skips=True, timeout_s=1200, reference=[],
-         data_gap="the P200 J values and recognition files of 5_6_1 (8, 53) are not in datasets (7 tests skip): reported as data_missing, not a pass"),
+    dict(id="T1-07", title="certificates: stored comparison files of 5_6_1 (8,53) P700 (re-pointed from P200)", rule="E, R", kind="check",
+         func=K + "certificates_stored_cell", params={}, timeout_s=600, reference=[],
+         source="level-computations tests/test_certificates.py StoredDataTests, re-pointed",
+         repoint_note="Review fix 2026-12-22: the lc test reads the WORK roots (PhD_tests/Level_computations), needs the P200 J values "
+                      "(present), P200 algdeps (present) and the P200 lindep files of 5_6_1 (8,53), which exist nowhere (lindeps/ holds "
+                      "only P700; lindeps_before_d81fc5c was removed in the 2026-12-03 history cleanup). The 18 other tests of the "
+                      "module are not in the corpus any more except through T0-16; the item now checks the stored P700 certificate files "
+                      "of the same cell (all comparisons agree, lindep + in-field present, in-field files exist). Stored data is never "
+                      "regenerated."),
     dict(id="T1-08", title="parity n (5_6_1 (53,12) P700): Jn database values", rule="E, U", kind="unittest",
          lc_modules=["tests.test_parity_n"], forbid_skips=True, timeout_s=1200, reference=[]),
     dict(id="T1-09", title="lift-free stored spot checks (4 pairs)", rule="U (rule 3: Jp, Jq)", kind="unittest",
@@ -152,6 +180,10 @@ T1 = [
          reference=refs("refs/cell_E_5_6_1_30a1.json"),
          source="investigations/l_analytic_part/results/route3/step1_5_6_1_P60.json (Greenberg-Stevens, idea (l) Route 3 step 1)"),
 ]
+EXPECTED = "refs/dp/expected_classes.json"
+for it in T1:
+    if it["id"] in ("T1-11", "T1-12", "T1-13", "T1-14", "T1-17"):
+        it["reference"] = it["reference"] + refs(EXPECTED)
 for it in T1:
     it.update(tier="T1", provenance=BASE, magma_free=True)
     it.setdefault("eps_cy", EPS_NA)
@@ -181,6 +213,9 @@ T2 = [
     dict(id="T2-10", title="Atkin-Lehner killer pilots (5_6_7 T, 7_6_5 1+W2): recognized values are units", rule="U", kind="listed",
          cost="source path not found in G1 (unverified); needs the author"),
 ]
+T2 += [dict(id=f"T2-{c}", title=f"scenario cell {c}: no reference exists", rule="-", kind="listed",
+            cost="missing; Stage 6 is test-first (director decision 2026-12-22): the reference is written there, not frozen from the baseline")
+       for c in ("D", "G", "H")]
 for it in T2:
     it.update(tier="T2", provenance=BASE, magma_free=True, eps_cy=None)
 

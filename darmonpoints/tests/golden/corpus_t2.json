@@ -66,7 +66,8 @@
   "reference": [
    {
     "path": "refs/check_export_7_6_5.json",
-    "sha256": "74e150deb617f2f7bb209b78f2e7bcbfd23565b50a882695d7c55827b535d79c"
+    "sha256": "74e150deb617f2f7bb209b78f2e7bcbfd23565b50a882695d7c55827b535d79c",
+    "origin": "counts copied from dvk-database tests/check_export.py on build/data (datasets f4fe87ed), precision = catalog precision of the level; frozen 2026-12-22 (WP 0a)"
    }
   ],
   "tier": "T2",
@@ -165,6 +166,51 @@
   "rule": "U",
   "kind": "listed",
   "cost": "source path not found in G1 (unverified); needs the author",
+  "tier": "T2",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": null
+ },
+ {
+  "id": "T2-D",
+  "title": "scenario cell D: no reference exists",
+  "rule": "-",
+  "kind": "listed",
+  "cost": "missing; Stage 6 is test-first (director decision 2026-12-22): the reference is written there, not frozen from the baseline",
+  "tier": "T2",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": null
+ },
+ {
+  "id": "T2-G",
+  "title": "scenario cell G: no reference exists",
+  "rule": "-",
+  "kind": "listed",
+  "cost": "missing; Stage 6 is test-first (director decision 2026-12-22): the reference is written there, not frozen from the baseline",
+  "tier": "T2",
+  "provenance": {
+   "darmonpoints": "5557b08 (tag pre-rewrite)",
+   "level_computations": "3dadff3",
+   "datasets": "f4fe87ed"
+  },
+  "magma_free": true,
+  "eps_cy": null
+ },
+ {
+  "id": "T2-H",
+  "title": "scenario cell H: no reference exists",
+  "rule": "-",
+  "kind": "listed",
+  "cost": "missing; Stage 6 is test-first (director decision 2026-12-22): the reference is written there, not frozen from the baseline",
   "tier": "T2",
   "provenance": {
    "darmonpoints": "5557b08 (tag pre-rewrite)",
