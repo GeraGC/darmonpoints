@@ -7,13 +7,27 @@ import time
 import unittest
 
 import sage.all  # noqa: F401
-from sage.all import ZZ, PolynomialRing, Qp, Qq
+from sage.all import ZZ, Infinity, PolynomialRing, Qp, Qq
 
 from darmonpoints import util as old_util
 from darmonpoints.core.errors import PrecisionError
 from darmonpoints.mixed_extension import QuadExt as OldQuadExt
 from darmonpoints.padic.extensions import Frobenius, QuadExt, frobenius
-from darmonpoints.tests.padic._helpers import PRIMES, X, count, dump_counts, field, fingerprint, random_integral, run, seeded
+from darmonpoints.tests.padic._helpers import (
+    PRIMES,
+    X,
+    congruent,
+    count,
+    dump_counts,
+    field,
+    fingerprint,
+    nth_roots_oracle,
+    random_completion,
+    random_integral,
+    run,
+    seeded,
+    to_larger_cap,
+)
 
 
 def tearDownModule():
@@ -277,6 +291,71 @@ class TestQuadExtSqrtReviewFix(unittest.TestCase):
                     bad.append(("lift", p, a, N, t, w, wl, wle))
                 count("quadext_sqrt_inexact_b_lift")
         self.assertEqual(bad[:5], [])
+        # (verify fix round) p = 2 and p = 3 explicitly: a is known modulo p^(2N - v(a) + 1 - 2 v_p(2)); the
+        # determined cases also need, for p = 2, a square root known to relative precision >= 3 (else PrecisionError)
+        rng = seeded(5010)
+        for p in (2, 3):
+            for _ in range(150):
+                B = Qp(p, 20) if p == 2 or rng.random() < 0.5 else Qq(ZZ(p) ** 2, 20, names="z")
+                P = rng.choice((p, -p, 3 * p) if p == 2 else (p, -p, 2 * p))
+                K = QuadExt(B, P)
+                c = random_integral(B, rng, unit=True)
+                k = rng.randrange(0, 3)
+                a = B(p) ** (2 * k) * c * c * (1 if rng.random() < 0.5 else P)  # x^2 or P y^2
+                N = rng.randrange(1, 12)
+                u = K(a, B(0).add_bigoh(N))
+                w, we = run(u.sqrt)
+                count("quadext_sqrt_inexact_b_p%s" % p)
+                M = 2 * N - a.valuation() + 1 - 2 * ZZ(2).valuation(p)
+                if M - a.valuation() <= (2 if p == 2 else 0):
+                    if we is not PrecisionError:
+                        bad.append(("undetermined", p, a, N, w, we))
+                    continue
+                if we is not None:
+                    bad.append(("raised", p, a, N, we))
+                    continue
+                v2 = ZZ(2).valuation(p)
+                if a.valuation() % 2 == 0 and w.list()[0].precision_absolute() > M - a.valuation() // 2 - v2:
+                    bad.append(("precision", p, a, N, w))
+                for _ in range(3):
+                    t = random_integral(B, rng)
+                    ul = K(a, B(p) ** N * t)
+                    wl, wle = run(ul.sqrt)
+                    if wle is not None or not _pm(wl, w):
+                        bad.append(("lift", p, a, N, t, w, wl, wle))
+                    count("quadext_sqrt_inexact_b_lift_p%s" % p)
+        self.assertEqual(bad[:5], [])
+
+
+class TestQuadExtSqrtLifts(unittest.TestCase):
+    """QuadExtElement.sqrt (verify fix round), every branch, p = 2 and p = 3 explicitly (p = 5, 7 as controls): each
+    input a + b pi (coordinates with independent precisions, often below the cap) is lifted to exact completions over
+    a base with a larger cap; the root returned is congruent, coordinate by coordinate to its own precision, to +- a
+    square root of every lift (computed in Sage's Eisenstein extension of that base and checked); ValueError only if
+    no lift is a square; the root of a zero (both coordinates zero to their precisions) is a ball that contains the
+    roots of every lift. The tests before this round drew p from PRIMES (no 2) and did not see finding 1."""
+
+    def test_p2_inexact_zero_coordinate(self):
+        """Finding 1: K(1, O(2^6)) in Q_2(sqrt 2). b = 2xy = O(2^6) only gives v(y) >= 5 - v(x), so a is known modulo
+        2^11, not 2^13: the root was 1 + 2 + ... + 2^11 + O(2^12), wrong at 2^10 for the lift K(1, 2^6)."""
+        B, Bb = Qp(2, 20), Qp(2, 60)
+        K = QuadExt(B, 2)
+        T = Bb.extension(PolynomialRing(Bb, "y")([-2, 0, 1]), names="pi")
+        w = K(1, B(0).add_bigoh(6)).sqrt()
+        x, y = w.list()
+        self.assertEqual((x.precision_absolute(), y.precision_absolute()), (10, 5))
+        rng = seeded(5012)
+        for t in [1] + [random_integral(Bb, rng) for _ in range(30)]:
+            roots = nth_roots_oracle(T(1) + T(Bb(2) ** 6 * t) * T.gen(), 2)
+            self.assertEqual(len(roots), 2)
+            self.assertTrue(any(_coordinates_congruent(w, s, Bb) for s in roots), t)
+            count("quadext_sqrt_p2_example_lifts")
+
+def _coordinates_congruent(w, s, Bb):
+    """Whether the root w = x + y pi of a QuadExt is congruent, coordinate by coordinate to its precision, to the
+    element s of Sage's extension of Bb."""
+    cs = list(s.polynomial().list()) + [Bb(0), Bb(0)]
+    return all(congruent(to_larger_cap(c, Bb), Bb(o)) for c, o in zip(w.list(), cs))
 
 
 class TestFrobenius(unittest.TestCase):

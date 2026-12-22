@@ -10,7 +10,7 @@ import random
 import sys
 
 import sage.all  # noqa: F401
-from sage.all import GF, QQ, ZZ, PolynomialRing, Qp, Qq, Zp, set_random_seed
+from sage.all import GF, QQ, ZZ, Infinity, PolynomialRing, Qp, Qq, Zp, set_random_seed
 
 PRIMES = (3, 5, 7, 11, 13)
 _Qx = PolynomialRing(QQ, "x")
@@ -110,3 +110,97 @@ def run(f, *args, **kwds):
         return f(*args, **kwds), None
     except Exception as e:  # noqa: BLE001  (the tests compare exception types)
         return None, type(e)
+
+
+# Random lift tests (verify fix round): an inexact input is lifted to exact completions in the same field with a
+# larger precision cap, whose roots are computed independently; a root returned must be congruent to a root of every
+# lift to its own precision. p = 2 and p = 3 are explicit in these tests (PRIMES has no 2).
+
+
+def to_larger_cap(z, Kb):
+    """``z`` (an element of a p-adic field) as an element of ``Kb``, the same field with a larger precision cap, with
+    the same absolute precision. Eisenstein extensions go through the pi-adic digits: Sage's conversion between two caps
+    of an Eisenstein extension garbles the last digits of elements known to the smaller cap."""
+    N = z.precision_absolute()
+    if z == 0:
+        return Kb(0) if N == Infinity else Kb(0).add_bigoh(N)
+    if z.parent().absolute_e() == 1:
+        w = Kb(z)
+    else:
+        pi = Kb.uniformizer()
+        v = z.valuation()
+        w = sum((Kb(ZZ(d)) * pi ** (v + i) for i, d in enumerate(z.expansion()) if d != 0), Kb(0)).add_bigoh(N)
+    if w.precision_absolute() != N:
+        raise AssertionError((z, w))
+    return w
+
+
+def random_completion(z, Kb, rng):
+    """A random exact completion of ``z`` in ``Kb`` (larger cap): ``z + pi^N t``, N the absolute precision of ``z`` and
+    t a random integer of ``Kb`` (``z`` padded with zeros one time in five)."""
+    w = to_larger_cap(z, Kb)
+    N = z.precision_absolute()
+    if N == Infinity:
+        return w
+    w = w.lift_to_precision()
+    if rng.random() < 0.2:
+        return w
+    return w + Kb.uniformizer() ** N * random_integral(Kb, rng)
+
+
+def congruent(r, s):
+    """Whether ``r`` is congruent to ``s`` to the precision of ``r`` (``s`` known at least that far; for an exact zero
+    ``r``: ``s`` is zero to its precision)."""
+    N = r.precision_absolute()
+    if r == 0 and N == Infinity:
+        return s == 0
+    return s.precision_absolute() >= N and (r - s).valuation() >= N
+
+
+_UNITY = {}
+
+
+def _verified_roots(x, n, cands):
+    need = x.valuation() + x.parent().precision_cap() // 2
+    out = []
+    for y in cands:
+        if (y ** n - x).valuation() < need:
+            continue
+        if not any((y - z).valuation() >= need - x.valuation() // n - 6 for z in out):
+            out.append(y)
+    return out
+
+
+def _root_candidates(x, n):
+    """Candidate n-th roots of x from Sage's nth_root, Sage's polynomial roots and darmonpoints.padic.roots.our_nroot
+    (each may raise: Sage's nth_root raises TypeError for p | n in Eisenstein extensions)."""
+    from darmonpoints.padic.roots import our_nroot
+
+    out = []
+    for f in (
+        lambda: x.nth_root(n, all=True),
+        lambda: [r for r, _ in PolynomialRing(x.parent(), "t")([-x] + [0] * (n - 1) + [1]).roots()],
+        lambda: our_nroot(x, n, return_all=True),
+    ):
+        try:
+            out += list(f())
+        except Exception:  # noqa: BLE001  (a method that fails is skipped; the others decide)
+            pass
+    return out
+
+
+def nth_roots_oracle(x, n):
+    """All ``n``-th roots of ``x`` (an element known to a large precision): one root checked to high precision
+    (``v(y^n - x) >= v(x) + cap/2``) from any of three methods, times the ``n``-th roots of unity of the field (found
+    and checked the same way); ``[]`` if none of the methods finds a checked root."""
+    if x == 0:
+        return [x]
+    if n < 0:
+        x, n = ~x, -n
+    V = _verified_roots(x, n, _root_candidates(x, n))
+    if not V:
+        return []
+    K = x.parent()
+    if (K, n) not in _UNITY:
+        _UNITY[(K, n)] = _verified_roots(K(1), n, _root_candidates(K(1), n))
+    return [V[0] * z for z in _UNITY[(K, n)]]
