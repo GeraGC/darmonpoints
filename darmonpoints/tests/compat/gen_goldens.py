@@ -44,6 +44,11 @@ MEMBERS = {
     "darmonpoints.sarithgroup.BigArithGroup_class": ["__init__", "large_group", "prime", "base_ring_local_embedding", "small_group", "embed", "get_embedding", "embedding_precision"],
     "darmonpoints.arithgroup.ArithGroup_rationalquaternion": ["__init__", "_is_in_order", "_get_O_basis", "element_of_norm", "enumerate_elements", "get_hecke_reps", "get_hecke_data", "embed_order"],
     "darmonpoints.arithgroup_generic.ArithGroup_generic": ["_is_in_order", "_get_O_basis", "enumerate_elements", "get_hecke_reps", "get_hecke_data"],
+    # instance-method surface lc calls on cocycle objects (0g review fix)
+    "darmonpoints.darmonvonk.OverconvergentDVCocycle": ["improve", "_evaluate_at_cycle"],
+    "darmonpoints.cohomology_abstract.CohomologyElement": ["pair_with_cycle"],
+    "darmonpoints.cohomology_abstract.CohomologyGroup": ["group"],
+    "darmonpoints.cohomology_arithmetic.CohArbitrary": ["apply_hecke_operator"],
 }
 
 def members():

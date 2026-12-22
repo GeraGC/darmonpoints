@@ -228,7 +228,7 @@
   "darmonpoints.darmonvonk.prime_list_candidates": {
    "kind": "callable",
    "research_private": false,
-   "signature": "(D1, D2, extra_conductor_1=1, extra_conductor_2=1)"
+   "signature": "(D1, D2, extra_conductor_1=1, extra_conductor_2=1, S=1)"
   },
   "darmonpoints.darmonvonk.trace_cycle": {
    "kind": "callable",
@@ -515,6 +515,26 @@
   "darmonpoints.arithgroup_generic.ArithGroup_generic.get_hecke_data": {
    "signature": "(self, ell, hecke_reps=None, use_magma=True, g0=None)",
    "cached_method": true
+  },
+  "darmonpoints.darmonvonk.OverconvergentDVCocycle.improve": {
+   "signature": "(self, prec)",
+   "cached_method": false
+  },
+  "darmonpoints.darmonvonk.OverconvergentDVCocycle._evaluate_at_cycle": {
+   "signature": "(self, theta)",
+   "cached_method": false
+  },
+  "darmonpoints.cohomology_abstract.CohomologyElement.pair_with_cycle": {
+   "signature": "(self, xi, multiplicative=False)",
+   "cached_method": false
+  },
+  "darmonpoints.cohomology_abstract.CohomologyGroup.group": {
+   "signature": "(self)",
+   "cached_method": false
+  },
+  "darmonpoints.cohomology_arithmetic.CohArbitrary.apply_hecke_operator": {
+   "signature": "(self, c, l, hecke_reps=None, scale=1, use_magma=True, g0=None, as_Up=False, hecke_data=None)",
+   "cached_method": false
   }
  }
 }

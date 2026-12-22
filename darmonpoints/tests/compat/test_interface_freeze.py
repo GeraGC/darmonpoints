@@ -8,7 +8,7 @@ darmonpoints (census of 2026-12-22), check the signatures against ``frozen_inter
     C12  Je/Jo code naming (J-value layout)        C13      lift-free formulas Jp, Jq, Jn
     C14  integer precision in file names (needs lc)
 
-Run (Sage environment; lc worktree/clone on PYTHONPATH for the lc parts, which are skipped without it):
+Run (Sage environment; lc worktree/clone on PYTHONPATH for the lc parts, which are skipped without it, or fail with COMPAT_REQUIRE_LC=1):
 
     sage -python -m unittest darmonpoints.tests.compat.test_interface_freeze
 
@@ -47,6 +47,13 @@ def _compatible(actual, frozen):
         return False
     parts = [x.strip() for x in extra.lstrip(", ").split(",") if x.strip()]
     return extra.startswith(",") and all("=" in x or x.startswith("*") for x in parts)
+
+
+def _skip_or_fail(case, msg):
+    """Skip when lc / the datasets are missing, unless COMPAT_REQUIRE_LC=1 (Stage 1 CI), where a missing prerequisite fails."""
+    if os.environ.get("COMPAT_REQUIRE_LC") == "1":
+        case.fail("COMPAT_REQUIRE_LC=1 but a prerequisite is missing: " + msg)
+    case.skipTest(msg)
 
 
 def _try_import(name):
@@ -165,7 +172,7 @@ class TestC12C13JValueFormulas(unittest.TestCase):
     def setUp(self):
         self.dvkw = _try_import("dvk_wrappers")
         if self.dvkw is None:
-            self.skipTest("level-computations not on PYTHONPATH")
+            _skip_or_fail(self, "level-computations not on PYTHONPATH")
 
     def test_parity_naming_layout(self):
         Jeven, Jodd, J0 = QQ(2), QQ(3), QQ(5)
@@ -197,11 +204,11 @@ class TestC10C11C14Labels(unittest.TestCase):
     def setUp(self):
         self.el = _try_import("level_computations.embedding_labels")
         if self.el is None or GOLD.get("lc") is None:
-            self.skipTest("level-computations or the lc goldens are not available")
+            _skip_or_fail(self, "level-computations or the lc goldens are not available")
         try:
             self.data = self.el.precomputed_data()
         except Exception as e:  # datasets not mounted
-            self.skipTest(f"datasets not available: {e!r}")
+            _skip_or_fail(self, f"datasets not available: {e!r}")
 
     def test_precomputed_files_unchanged(self):
         self.assertEqual(self.data["sha256"], GOLD["lc"]["precomputed_sha256"])
