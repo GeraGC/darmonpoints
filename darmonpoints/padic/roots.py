@@ -546,6 +546,13 @@ def polynomial_roots(f, K):
     r"""
     The roots of the polynomial ``f`` in the p-adic field ``K`` (without multiplicities, in Sage's order).
 
+    The roots and their precisions are Sage's (``f.change_ring(K).roots()``, as in the old function); they are not
+    certified. The callers pass polynomials with exact coefficients (defining polynomials, minimal polynomials). Even
+    then Sage can claim a last digit that is wrong when `v(f'(r)) > 0`: in ``Qp(2, 12)`` the roots of
+    `x^2 - 9` are ``1 + 2 + 2^11 + O(2^12)`` (the root is 3) and ``1 + 2^2 + ... + 2^10 + O(2^12)``; for
+    coefficients known only to their precision the roots can be wrong, missing or extra (verify fix round of WP 1b1,
+    REVIEW_FIX.md; kept bit for bit with the old function, a fix needs a decision).
+
     EXAMPLES::
 
         sage: from darmonpoints.padic.roots import polynomial_roots

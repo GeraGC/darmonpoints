@@ -25,13 +25,17 @@ from darmonpoints.tests.padic._helpers import (
     E1_KINDS,
     PRIMES,
     RAMIFIED_KINDS,
+    congruent,
     count,
     dump_counts,
     field,
     fingerprint,
+    nth_roots_oracle,
+    random_completion,
     random_integral,
     run,
     seeded,
+    to_larger_cap,
 )
 
 N_C1 = int(os.environ.get("PADIC_C1_RANDOM", 10000))
@@ -625,6 +629,130 @@ class TestNewtonExceptionsTyped(unittest.TestCase):
             o, oe = run(old.our_nroot, x, 8, return_all=ra)
             self.assertTrue(oe is not None and not issubclass(oe, PrecisionError))  # (Sage's PrecisionError)
         count("newton_exceptions_typed", 2)
+
+
+def _lift_fields(p):
+    """(name, field with cap 12, the same field with cap 40) for the lift tests: Q_p, Q_{p^2}, Eisenstein extensions
+    of degree 2 and 3."""
+    polys = {2: ("x^2 - 2", "x^2 + 2", "x^2 - 10", "x^3 - 2"), 3: ("x^2 - 3", "x^2 + 3", "x^2 - 6", "x^3 - 3")}
+    out = [("Qp", Qp(p, 12), Qp(p, 40)), ("Qq", Qq(ZZ(p) ** 2, 12, names="a"), Qq(ZZ(p) ** 2, 40, names="a"))]
+    for s in polys.get(p, ("x^2 - %s" % p,)):
+        out.append((s, _eisenstein(p, s, 12), _eisenstein(p, s, 40)))
+    return out
+
+
+class TestRootsLifts(unittest.TestCase):
+    """Random lift test (verify fix round), p = 2 and p = 3 explicitly (p = 5, 7 as controls; PRIMES has no 2): an
+    input known to its precision (often below the cap, or at the cap) is lifted to exact completions in the same field
+    with a larger cap. A root returned is congruent, to its own precision, to an n-th root of every lift (found and
+    checked independently: Sage's nth_root or polynomial roots, or our_nroot at the larger cap, checked to high
+    precision); return_all lists one root per root of every lift; ValueError or [] only if no lift has a root; the
+    root of an inexact zero is a ball that contains the roots of every lift. PrecisionError and NotImplementedError
+    (domain) are allowed and counted."""
+
+    def test_roots(self):
+        rng = seeded(1013)
+        bad = []
+        plan = {2: 28, 3: 28, 5: 10, 7: 10}  # inputs per field
+        for p, ncases in plan.items():
+            for name, K, Kb in _lift_fields(p):
+                pi = K.uniformizer()
+                for _ in range(ncases):
+                    fn = rng.choice(("sqrt", "sqrt", "cuberoot", "nroot", "nroot", "nroot"))
+                    n = {"sqrt": 2, "cuberoot": 3}.get(fn) or rng.choice((2, 3, 4, 6, 8, 9, -2, -3, -4, 5, 12))
+                    ra = rng.random() < 0.5
+                    y = random_integral(K, rng, unit=True)
+                    m = abs(n)
+                    k = rng.choice((0, 0, 1))
+                    kind = rng.random()
+                    if kind < 0.6:
+                        x = pi ** (m * k) * y ** m
+                    elif kind < 0.75:
+                        x = pi ** (m * k) * y ** m * (1 + pi ** rng.randrange(1, 8) * random_integral(K, rng))
+                    elif kind < 0.95:
+                        x = pi ** rng.randrange(0, 4) * y
+                    else:
+                        x = K(0)
+                    if x != 0 and rng.random() < 0.7:
+                        x = x.add_bigoh(x.valuation() + rng.randrange(1, K.precision_cap() + 1))
+                    elif x == 0 and rng.random() < 0.8:
+                        x = x.add_bigoh(rng.randrange(1, 20))
+                    f = {"sqrt": new.our_sqrt, "cuberoot": new.our_cuberoot}.get(fn)
+                    args = (x,) if f else (x, n)
+                    res = self._check(f or new.our_nroot, args, x, n, ra, Kb, rng)
+                    count("lift_roots_p%s_%s" % (p, res))
+                    if res.startswith("BAD"):
+                        bad.append((res, p, name, fn, n, ra, x))
+        self.assertEqual(bad[:5], [])
+
+    @staticmethod
+    def _check(f, args, x, n, ra, Kb, rng, nlifts=4):
+        w, we = run(f, *args, return_all=ra)
+        if we in (PrecisionError, NotImplementedError):
+            return "raised"
+        if we is ZeroDivisionError:
+            return "zero_division" if x == 0 and n < 0 else "BAD ZeroDivisionError"
+        lifts = [random_completion(x, Kb, rng) for _ in range(nlifts)]
+        roots = [nth_roots_oracle(xl, n) for xl in lifts]
+        count("lift_roots_checks", nlifts)
+        if we is ValueError or (ra and we is None and w == []):
+            return "BAD no root claimed, a lift has one" if any(roots) else "no_root"
+        if we is not None:
+            return "BAD %s" % we.__name__
+        W = [to_larger_cap(r, Kb) for r in (w if ra else [w])]
+        if x == 0:
+            ok = all(any(s.valuation() >= r.precision_absolute() for r in W) for S in roots for s in S)
+            return "zero" if ok else "BAD zero ball misses a root of a lift"
+        for S in roots:
+            if not S:
+                return "BAD root of a lift that has none"
+            if not all(any(congruent(r, s) for s in S) for r in W):
+                return "BAD not congruent to a root of a lift"
+            if ra and (len(W) != len(S) or not all(any(congruent(r, s) for r in W) for s in S)):
+                return "BAD return_all incomplete"
+        return "root"
+
+    def test_solve_quadratic(self):
+        """solve_quadratic with p-adic coefficients known to their precision: every root is congruent to a root of
+        every lift (when the discriminant is a zero to its precision, the roots are the ball of the double root:
+        lifts without roots are allowed, as for our_sqrt of an inexact zero)."""
+        rng = seeded(1014)
+        bad = []
+        for p in (2, 3, 5, 7):
+            for name, K, Kb in _lift_fields(p)[:3]:
+                T = PolynomialRing(K, "t")
+                pi = K.uniformizer()
+                for _ in range(12 if p < 5 else 5):
+                    if rng.random() < 0.7:
+                        r1, r2 = (pi ** rng.randrange(-1, 4) * random_integral(K, rng, unit=True) for _ in range(2))
+                        lead = pi ** rng.randrange(0, 2) * random_integral(K, rng, unit=True)
+                        cs = list(lead * (T.gen() - r1) * (T.gen() - r2))
+                    else:
+                        cs = [pi ** rng.randrange(0, 3) * random_integral(K, rng, unit=True) for _ in range(3)]
+                    if rng.random() < 0.6:
+                        cap = K.precision_cap()
+                        cs = [c.add_bigoh(c.valuation() + rng.randrange(1, cap + 1)) if c != 0 else c for c in cs]
+                    ra = rng.random() < 0.5
+                    w, we = run(new.solve_quadratic, T(cs), K, return_all=ra)
+                    count("lift_solve_quadratic_p%s" % p)
+                    if we in (PrecisionError, NotImplementedError):
+                        continue
+                    zero = cs[1] * cs[1] - 4 * cs[2] * cs[0] == 0
+                    for _ in range(4):
+                        a0, a1, a2 = (random_completion(c, Kb, rng) for c in cs)
+                        S = [(-a1 + d) / (2 * a2) for d in nth_roots_oracle(a1 * a1 - 4 * a2 * a0, 2)]
+                        count("lift_solve_quadratic_checks")
+                        if we is ValueError:
+                            if S:
+                                bad.append(("ValueError, a lift has a root", p, name, cs))
+                            continue
+                        if not S:
+                            if not zero:
+                                bad.append(("roots claimed, a lift has none", p, name, cs, w))
+                            continue
+                        if not all(any(congruent(to_larger_cap(r, Kb), s) for s in S) for r in (w if ra else [w])):
+                            bad.append(("not congruent", p, name, cs, w))
+        self.assertEqual(bad[:5], [])
 
 
 if __name__ == "__main__":
