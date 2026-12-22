@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 import sage.all  # noqa: F401
-from sage.all import QQ, ZZ, ComplexField, QuaternionAlgebra, RealField
+from sage.all import QQ, ZZ, ComplexField, PolynomialRing, Qq, QuaternionAlgebra, RealField
 
 from darmonpoints.core import records
 from darmonpoints.groups import store
@@ -28,6 +28,16 @@ def _import_data_json():
 
 
 @unittest.skipUnless((DATASETS / "json").is_dir(), "no datasets")
+class TestUnsupportedFields(unittest.TestCase):
+    def test_two_step_extensions(self):
+        R = PolynomialRing(QQ, "y")
+        y = R.gen()
+        K0 = Qq(ZZ(25), 10, names="g")
+        for K in (K0.extension(y ** 2 - 5, names="pi"),):
+            for x in (K(0), K(0).add_bigoh(3), K(1), K.gen()):
+                self.assertRaises(records.Unsupported, records.Encoder().enc, x)
+
+
 class TestResultFiles(unittest.TestCase):
     def test_byte_identity(self):
         old = _import_data_json()

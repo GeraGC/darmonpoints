@@ -8,8 +8,8 @@ Two encodings, both frozen:
   Everything that is not plain JSON is an object with a ``"$"`` key; p-adic numbers are
   ``{"$": "padic", "f": field id, "p", "v", "prec" (relative), "u": [decimal strings]}`` with a table
   ``fields: {id: {p, cap, modulus, var, type}}``; a zero is ``{"$": "padic", "f", "p", "zero": true,
-  "prec": absolute}``. In a ramified field only zeros and units can be written (``Unsupported`` otherwise:
-  ``data_json`` writes such values wrongly);
+  "prec": absolute}``. In a ramified field only zeros and units can be written, and nothing in an extension of an
+  extension of `\QQ_p` (``Unsupported`` otherwise: ``data_json`` writes such values wrongly);
 - the untagged values of the group store (schema of :mod:`darmonpoints.groups.store`): ``encode_rational``,
   ``encode_real``, ``encode_complex``, ``encode_quaternion``, ``encode_word``, ``encode_real_matrix`` and their
   decoders.
@@ -74,6 +74,9 @@ class Encoder:
         self.field_defs = {}  # id -> definition
 
     def _field(self, K):
+        if K.relative_degree() != K.absolute_degree():
+            # only one defining polynomial is stored: the layer below would be lost
+            raise Unsupported("p-adic value in an extension of an extension of Qp")
         p = int(K.prime())
         cap = int(K.precision_cap())
         mod = [str(c) for c in K.defining_polynomial(exact=True).list()]
@@ -244,6 +247,13 @@ def encode_rational(x):
 
 
 def decode_rational(s):
+    r"""
+    EXAMPLES::
+
+        sage: from darmonpoints.core.records import decode_rational
+        sage: decode_rational("5/10")
+        1/2
+    """
     return QQ(s)
 
 
