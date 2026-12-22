@@ -449,5 +449,168 @@ class TestZerosAndEdges(unittest.TestCase):
         count("unsupported", 2)
 
 
+def _eisenstein(p, poly, prec):
+    """Q_p[pi]/(poly) (poly an Eisenstein polynomial given as a string)."""
+    Q = Qp(p, prec)
+    return Q.extension(PolynomialRing(QQ, "x")(poly).change_ring(Q), names="pi")
+
+
+def _digits(r, k):
+    """The first k digits (a_0, ..., a_{k-1}) of the unit r of an Eisenstein extension of Q_p, 0 <= a_i < p."""
+    d = [ZZ(c) for c in r.expansion()][:k]
+    return tuple(d + [ZZ(0)] * (k - len(d)))
+
+
+# (p, Eisenstein polynomial, n values with p | n, number of n-th roots of unity in the field for each n)
+_WILD = [
+    (3, "x^2 - 3", {3: 1, 6: 2, 9: 1}),
+    (3, "x^2 + 3", {3: 3, 6: 6, 9: 3}),  # contains zeta_3 = (-1 + pi)/2
+    (3, "x^2 - 6", {3: 3, 6: 6}),  # = Q_3(sqrt(-3)) (-3/6 = -1/2 is a square in Q_3)
+    (5, "x^2 - 5", {5: 1, 10: 2}),
+    (2, "x^2 - 2", {2: 2, 4: 2, 8: 2}),
+    (2, "x^2 + 2", {2: 2, 4: 2}),
+    (2, "x^2 - 10", {2: 2, 4: 2, 6: 2}),
+]
+
+
+class TestRamifiedPDividesN(unittest.TestCase):
+    """p | n in Eisenstein extensions (review fix): the old functions enumerate integer residues and miss the roots
+    that are not congruent to an integer; the new ones find every root by Hensel's lemma, list all of them in the
+    lexicographic order of their pi-adic digits, and give them the honest precision r - e v_p(n)."""
+
+    def test_roots_found(self):
+        """Every n-th power y^n has the root y among the roots found, and the first root is a root (the review's
+        18 cubes (c0 + c1 pi)^3 in Q_3(sqrt(3)), cap pi^24, and seeded random units)."""
+        F = _eisenstein(3, "x^2 - 3", 12)
+        pi = F.gen()
+        old_wrong = 0
+        for c0 in (1, 2):
+            for c1 in range(9):
+                y = F(c0) + c1 * pi
+                x = y ** 3
+                r = new.our_nroot(x, 3)
+                self.assertEqual(r ** 3, x)
+                self.assertEqual(r, y)  # (no cube roots of unity in Q_3(sqrt(3)): the root is unique)
+                self.assertEqual(new.our_cuberoot(x), y)
+                o, oe = run(old.our_nroot, x, 3)
+                if oe is not None or o != y:
+                    old_wrong += 1
+                count("wild_review_cubes")
+        self.assertGreater(old_wrong, 0)  # (the old function fails on some of them: the test can see it)
+        count("wild_review_cubes_old_wrong", old_wrong)
+        rng = seeded(1010)
+        for p, poly, ns in _WILD:
+            F = _eisenstein(p, poly, 10)
+            for _ in range(15):
+                y = random_integral(F, rng, unit=True)
+                for n in ns:
+                    for m in (n, -n):
+                        x = y ** n if m > 0 else y ** -n
+                        R = new.our_nroot(x, m, return_all=True)
+                        self.assertTrue(any(r == y for r in R), (poly, m, y))
+                        self.assertTrue(all(r ** m == x for r in R), (poly, m, y))
+                        self.assertEqual(new.our_nroot(x, m), R[0])
+                        count("wild_random")
+
+    def test_complete_and_ordered(self):
+        """return_all lists as many roots as there are n-th roots of unity in the field, the roots of 1 are
+        exactly the powers of zeta_3 (for Q_3(sqrt(-3))), and the order is lexicographic in the digits."""
+        rng = seeded(1011)
+        for p, poly, ns in _WILD:
+            F = _eisenstein(p, poly, 10)
+            e = 2
+            for n, m in ns.items():
+                w = e * ZZ(n).valuation(p)
+                for y in [F(1)] + [random_integral(F, rng, unit=True) for _ in range(4)]:
+                    R = new.our_nroot(y ** n, n, return_all=True)
+                    self.assertEqual(len(R), m, (poly, n, y))
+                    keys = [_digits(r, w + 1) for r in R]
+                    self.assertEqual(keys, sorted(keys), (poly, n, y))
+                    self.assertEqual(len(set(keys)), len(keys))
+                    count("wild_complete")
+        G = _eisenstein(3, "x^2 + 3", 12)
+        zeta = (-1 + G.gen()) / 2
+        self.assertEqual((zeta ** 3, zeta == 1), (1, False))
+        for n, powers in ((3, [zeta ** k for k in range(3)]), (6, [(-zeta) ** k for k in range(6)])):
+            R = new.our_nroot(G(1), n, return_all=True)
+            self.assertEqual(len(R), n)
+            for z in powers:
+                self.assertEqual(sum(1 for r in R if r == z), 1, (n, z))
+        C = new.our_cuberoot(G(1), return_all=True)
+        self.assertEqual(len(C), 3)
+        self.assertTrue(all(any(c == r for r in new.our_nroot(G(1), 3, return_all=True)) for c in C))
+        self.assertEqual(old.our_nroot(G(1), 3, return_all=True), [G(1)])  # old: 1 of the 3 roots
+        count("wild_zeta3", 3)
+
+    def test_precision(self):
+        """Inputs known to relative precision r: the roots have relative precision exactly r - e v_p(n), they are
+        sound (perturbations of the input inside its precision have a root congruent to each), and the roots are
+        not determined (PrecisionError) when r - e v_p(n) <= e/(p-1) or the cap is below 2 e v_p(n) + 1."""
+        rng = seeded(1012)
+        bad = []
+        for p, poly, ns in _WILD:
+            F = _eisenstein(p, poly, 10)
+            e = 2
+            for n in ns:
+                w = e * ZZ(n).valuation(p)
+                for _ in range(6):
+                    y = random_integral(F, rng, unit=True)
+                    k = rng.choice((0, 1))
+                    x = F.uniformizer() ** (n * k) * y ** n
+                    lo = w + e // (p - 1) + 1  # the least r with r - w > e/(p-1)
+                    for r in range(lo - 1, F.precision_cap() + 1, 2):
+                        xr = x.add_bigoh(x.valuation() + r)
+                        for m in (n, -n):
+                            W, we = run(new.our_nroot, xr, m, return_all=True)
+                            count("wild_precision")
+                            if r < lo:
+                                if we is not PrecisionError:
+                                    bad.append(("undetermined", poly, m, r, W, we))
+                                continue
+                            if we is not None or not W:
+                                bad.append(("raised", poly, m, r, we))
+                                continue
+                            if any(o.precision_relative() != r - w for o in W):
+                                bad.append(("precision", poly, m, r, [o.precision_relative() for o in W]))
+                            if not _sound(xr, W if m > 0 else [o ** -1 for o in W], n, rng, 3):
+                                bad.append(("unsound", poly, m, r, W))
+        self.assertEqual(bad[:5], [])
+        F = _eisenstein(3, "x^2 - 3", 12)
+        x = (1 + F.gen()) ** 3
+        with self.assertRaises(PrecisionError):
+            new.our_nroot(x.add_bigoh(3), 3)  # rho = 1 = e/(p-1)
+        self.assertEqual(new.our_nroot(x.add_bigoh(4), 3).precision_relative(), 2)
+        small = _eisenstein(3, "x^2 - 3", 2)  # cap pi^4 < 2 e v_p(3) + 1 = 5
+        with self.assertRaises(PrecisionError):
+            new.our_nroot(small(8), 3)
+        count("wild_precision_edges", 3)
+
+
+class TestIncompleteGuard(unittest.TestCase):
+    """e = 1, p | n: the old enumeration modulo p^2 is kept (C1); if its Newton iterations miss a root,
+    return_all raises PrecisionError instead of returning an incomplete list (simulated: every iteration made to
+    return the first root it found)."""
+
+    def test_guard(self):
+        K = Qp(3, 20)
+        x = K(2) ** 6
+        self.assertEqual(len(new.our_nroot(x, 6, return_all=True)), 2)
+        orig = new._nroot_newton
+        first = []
+
+        def stuck(y0, n, x, prec):
+            if not first:
+                first.append(orig(y0, n, x, prec))
+            return first[0]
+
+        new._nroot_newton = stuck
+        try:
+            with self.assertRaises(PrecisionError):
+                new.our_nroot(x, 6, return_all=True)
+        finally:
+            new._nroot_newton = orig
+        count("incomplete_guard", 1)
+
+
 if __name__ == "__main__":
     unittest.main()

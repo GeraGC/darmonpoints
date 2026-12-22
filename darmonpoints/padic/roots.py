@@ -10,6 +10,17 @@ one that is a square root of `u` modulo `\pi`; ``return_all=True`` gives ``[r, -
 in the order of their residues in that same enumeration (residues modulo `p^2`, or `2^3`, when `p` divides `n`).
 This first root fixes the sign of `\sqrt{D}` of the field model B1 (:mod:`darmonpoints.padic.field_model`).
 
+**Ramified fields with** `p | n` (no old counterpart: the old functions enumerate integer residues, which misses
+the roots that are not congruent to an integer, so they raise, return a wrong root, or return only some of the
+roots). Let `w = e\, v_p(n)` (the valuation of `n` in units of `\pi`). Newton's method converges from every unit
+`y_0` with `v(y_0^n - x) > 2w` (Hensel's lemma), and the truncations modulo `\pi^{2w+1}` of the roots are such
+`y_0`; they are found digit by digit, `y_0 = \sum_{i \le 2w} a_i \pi^i` with `0 \le a_i < p`. The roots are
+listed in the lexicographic order of their digits `(a_0, a_1, \dots)`, and the list is complete; this needs the
+precision cap of `K` to be at least `2w + 1` digits (``PrecisionError`` otherwise). For `e = 1` and `p | n` the
+old enumeration modulo `p^2` is kept (convention C1); if it finds some but not all of the roots (possible when
+`v_p(n) \ge 2` or `p = 2`, where residues modulo `p^2` are too few for Hensel's lemma), ``return_all`` raises
+``PrecisionError`` instead of returning an incomplete list.
+
 **Domain.** Sage p-adic fields and rings `K` with ramification index 1 (`\QQ_p`, `\ZZ_p`, unramified extensions)
 or residue degree 1 (Eisenstein extensions of `\QQ_p`); valuations and precisions are in units of the uniformizer
 of `K`. Other parents raise ``TypeError`` (not a Sage p-adic parent) or ``NotImplementedError`` (ramified and
@@ -120,6 +131,73 @@ def _root_precision(x, n, p, e):
             "the %s-th roots of a unit known to relative precision %s are not determined" % (n, r)
         )
     return rho
+
+
+def _nroot_newton(y0, n, x, prec):
+    r"""
+    Newton's iteration for `y^n = x` from ``y0`` (the loop of the old ``our_nroot``): the last iterate, once two
+    consecutive ones are equal; ``PrecisionError`` if that does not happen in ``2 prec`` steps.
+    """
+    y1 = y0
+    y = 0
+    num_iters = 0
+    while y != y1 and num_iters < 2 * prec:
+        num_iters += 1
+        y = y1
+        yn = y**n
+        y1 = ((n - 1) * yn + x) * y / (n * yn)
+    if y != y1:
+        raise PrecisionError("the Newton iteration did not converge")
+    return y
+
+
+def _wild_ramified_roots(x, n, K, p, e, return_all):
+    r"""
+    The ``n``-th roots of the unit ``x`` (``n > 0``, `p | n`) in the Eisenstein extension ``K`` of `\QQ_p`
+    (`e > 1`), in the lexicographic order of their digits `(a_0, a_1, \dots)`, `y = \sum a_i \pi^i`,
+    `0 \le a_i < p`; only the first one (or ``[]``) unless ``return_all``. They are the roots of the lift of ``x``
+    to the precision cap, as precise as Newton's method gives them; the caller sets the honest precision.
+
+    Let `w = v(n) = e\, v_p(n)`. Hensel's lemma: from a unit `y_0` with `v(y_0^n - x) > 2w` Newton's method
+    converges to the only root `y` with `v(y - y_0) > w`. The truncation modulo `\pi^k` of a root `y` satisfies
+    `v(y_0^n - x) \ge k`, so the truncations modulo `\pi^{2w+1}` are found digit by digit, keeping at each step
+    the candidates with that property. Two roots differ by `y(\zeta - 1)` with `v(\zeta - 1) \le e/(p-1) \le w`:
+    their balls `v(y - y_0) > w` are disjoint, so each root is refined once (from the first candidate of its ball),
+    and the order of the roots is that of their first `w + 1` digits.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.padic.roots import _wild_ramified_roots
+        sage: F.<pi> = Qp(3, 6).extension(x^2 + 3)
+        sage: R = _wild_ramified_roots(F(1), 3, F, 3, 2, True); len(R), all(r**3 == 1 for r in R)
+        (3, True)
+        sage: _wild_ramified_roots(F(2), 3, F, 3, 2, True)  # 2 = -(1 + pi^2); unit cubes are +-1 mod pi^3
+        []
+    """
+    n = ZZ(n)
+    w = e * n.valuation(p)
+    depth = 2 * w + 1
+    xt = x.lift_to_precision()
+    if xt.precision_absolute() < depth:
+        raise PrecisionError(
+            "the %s-th roots in %s need a precision cap of at least %s digits (Hensel's lemma)" % (n, K, depth)
+        )
+    pi = K.uniformizer()
+    cands = [K(0)]
+    for k in range(depth):
+        pik = pi**k
+        cands = [c + K(a) * pik for c in cands for a in range(p) if ((c + K(a) * pik) ** n - xt).valuation() > k]
+        if not cands:
+            return []
+    prec = K.precision_cap()
+    roots = []
+    for y0 in cands:
+        if any((y0 - r).valuation() > w for r in roots):
+            continue
+        roots.append(_nroot_newton(y0, n, xt, prec))
+        if not return_all:
+            break
+    return roots
 
 
 def _check_roots(roots, n, xx):
@@ -260,23 +338,30 @@ def our_cuberoot(xx, K=None, return_all=False):
     found = False
     ppow = p if p != 3 else 9
     minval = 1 if p != 3 else 2
-    if deg == 1:
-        for y0 in range(ppow):
-            if (K(y0) ** 3 - x).valuation() >= minval:
-                found = True
-                break
+    if p == 3 and e > 1:
+        # (the integers modulo 9 miss the cube roots that are not congruent to an integer: module documentation)
+        ys = _wild_ramified_roots(x, 3, K, p, e, False)
+        if not ys:
+            raise ValueError("Not a cube")
+        y = ys[0]
     else:
-        for avec in product(range(ppow), repeat=deg):
-            y0 = K(0)
-            for a in avec:
-                y0 *= z
-                y0 += K(a)
-            if (y0**3 - x).valuation() >= minval:
-                found = True
-                break
-    if found is False:
-        raise ValueError("Not a cube")
-    y = _newton(lambda t: (2 * t * t**2 + x) / (3 * t**2), y0, K)
+        if deg == 1:
+            for y0 in range(ppow):
+                if (K(y0) ** 3 - x).valuation() >= minval:
+                    found = True
+                    break
+        else:
+            for avec in product(range(ppow), repeat=deg):
+                y0 = K(0)
+                for a in avec:
+                    y0 *= z
+                    y0 += K(a)
+                if (y0**3 - x).valuation() >= minval:
+                    found = True
+                    break
+        if found is False:
+            raise ValueError("Not a cube")
+        y = _newton(lambda t: (2 * t * t**2 + x) / (3 * t**2), y0, K)
     ans = K.uniformizer() ** (valp // 3) * K(y).add_bigoh(rho)
     if return_all:
         cubicpol = PolynomialRing(K, "t")([1, 1, 1])
@@ -295,8 +380,10 @@ def our_nroot(xx, n, K=None, return_all=False):
 
     When `p \nmid n` the residues of the roots are computed in the residue field and sorted as the enumeration of
     the old function would find them; one root is refined by Newton's method and the others are its products with
-    Teichmueller lifts of roots of unity. When `p | n` the residues modulo `p^2` (`2^3` for `p = 2`) are enumerated
-    and each is refined. See the module documentation for the domain and the precision.
+    Teichmueller lifts of roots of unity. When `p | n` and `e = 1` the residues modulo `p^2` (`2^3` for `p = 2`) are
+    enumerated and each is refined; when `p | n` and `e > 1` the roots are found by Hensel's lemma from their
+    truncations modulo `\pi^{2 e v_p(n) + 1}`. See the module documentation for the domain, the order of the roots
+    in ramified fields and the precision.
 
     EXAMPLES::
 
@@ -314,6 +401,16 @@ def our_nroot(xx, n, K=None, return_all=False):
         Traceback (most recent call last):
         ...
         PrecisionError: the 3-th roots of a unit known to relative precision 1 are not determined
+
+    Ramified fields with `p | n` (the cube roots of 1 in `\QQ_3(\sqrt{-3})`; a cube root that is not congruent to
+    an integer)::
+
+        sage: F.<pi> = Qp(3, 12).extension(x^2 + 3)
+        sage: R = our_nroot(F(1), 3, return_all=True); len(R), all(r**3 == 1 for r in R), R[0]
+        (3, True, 1 + O(pi^22))
+        sage: E.<s> = Qp(3, 12).extension(x^2 - 3)
+        sage: our_nroot((1 + s)**3, 3) == 1 + s
+        True
     """
     K, xx = _parent_and_value(xx, K)
     n = ZZ(n)
@@ -343,7 +440,12 @@ def our_nroot(xx, n, K=None, return_all=False):
         minval = 1
     ppow = p**minval
     zetas = None
-    if minval == 1:
+    wild = None
+    if minval > 1 and e > 1:
+        # p | n in a ramified field: Hensel's lemma from the truncations modulo pi^(2w+1) (module documentation)
+        wild = _wild_ramified_roots(x, n, K, p, e, return_all)
+        y0list = wild
+    elif minval == 1:
         # n is prime to p: the residues of the roots are the n-th roots of the residue of x, found in the residue
         # field, and they lift uniquely. They are sorted as the enumeration below would find them.
         rbar = x.residue().nth_root(n, all=True)
@@ -395,25 +497,16 @@ def our_nroot(xx, n, K=None, return_all=False):
                     break
     if len(y0list) == 0 and not return_all:
         raise ValueError("Not an n-th power")
-    ys = []
-    for y0 in y0list:
-        y1 = y0
-        y = 0
-        num_iters = 0
-        while y != y1 and num_iters < 2 * prec:
-            num_iters += 1
-            y = y1
-            yn = y**n
-            y1 = ((n - 1) * yn + x) * y / (n * yn)
-        if y != y1:
-            raise PrecisionError("the Newton iteration did not converge")
-        ys.append(y)
+    if wild is not None:
+        ys = wild  # (already refined)
+    else:
+        ys = [_nroot_newton(y0, n, x, prec) for y0 in y0list]
     if zetas is not None and ys:
         ys = [ys[0] * zeta for zeta in zetas]
     ans_list = []
     roots = []
-    # (with zetas, the roots have distinct residues, so they are distinct)
-    distinct = zetas is not None
+    # (with zetas, the roots have distinct residues, so they are distinct; so are the roots of the Hensel enumeration)
+    distinct = zetas is not None or wild is not None
     for y in ys:
         ans = K.uniformizer() ** (valp // n) * K(y).add_bigoh(rho)
         roots.append(ans)
@@ -426,6 +519,16 @@ def our_nroot(xx, n, K=None, return_all=False):
                 ans_list.append(ansinv)
     _check_roots(roots, n, xx)
     if return_all:
+        if ans_list and wild is None and minval > 1:
+            # e = 1, p | n: the old enumeration modulo p^2 may miss roots; there are as many roots as n-th roots of
+            # unity in K (those of order prime to p, and -1 for p = 2; e = 1 has no others)
+            q = p**deg
+            expected = n.gcd(q - 1) * (n.gcd(2) if p == 2 else 1)
+            if len(ans_list) != expected:
+                raise PrecisionError(
+                    "the Newton iteration from the residues modulo %s found %s of the %s %s-th roots"
+                    % (ppow, len(ans_list), expected, n)
+                )
         return ans_list
     return ans_list[0]
 
