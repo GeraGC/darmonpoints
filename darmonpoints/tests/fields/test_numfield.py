@@ -2,6 +2,7 @@
 import random
 import time
 import unittest
+from itertools import product
 from unittest import mock
 
 import sage.all  # noqa: F401
@@ -62,6 +63,27 @@ class ModuleGeneratorTests(unittest.TestCase):
             old = outcome(util._module_generators_rnf, K)
             new = outcome(nf._module_generators_rnf, K)
             self.assertEqual(new, old, K)
+
+    def test_fallback_beyond_bound_one(self):
+        """An extension with no generator among the combinations with coefficients in {-1, 0, 1} of the integral
+        basis, with the PARI candidate switched off."""
+        x = polygen(QQ, "x")
+        F = NumberField(x**2 - 2, "r")
+        r = F.gen()
+        t = polygen(F, "t")
+        K = F.extension(t**2 + (-3 - r) * t + (-9 - r), "b")
+
+        def no_candidate(K):
+            raise ValueError("switched off")
+
+        with mock.patch.object(nf, "_module_generators_rnf", no_candidate), \
+                mock.patch.object(util, "_module_generators_rnf", no_candidate):
+            new = nf.module_generators(K)
+            self.assertEqual(new, util.module_generators(K))
+        self.assertTrue(nf.generates_relative_integers(K, new[1]))
+        basis = K.maximal_order().basis()
+        small = (sum((c * o for c, o in zip(cs, basis)), K(0)) for cs in product(range(-1, 2), repeat=len(basis)))
+        self.assertNotIn(new[1], list(small))
 
     def test_base_qq(self):
         for d in (2, 3, 5, -1, -23, 140):
@@ -182,6 +204,25 @@ class FieldIsomorphismTests(unittest.TestCase):
             self.assertEqual(got[0] == "ok", ok, (error, got))
             if not ok:
                 self.assertEqual(got[1], "ArithmeticError")
+
+    def test_agreement_is_relative(self):
+        """``sqrt D`` of positive valuation (p^2 divides D): the agreement is that of the ratio, so the common power
+        of p does not count."""
+        K = Qq(ZZ(25), 20, names="g")
+        s = 5 * K(2).sqrt()
+
+        def convention(error):
+            count = []
+
+            def embed_sqrt(F, D):
+                count.append(1)
+                return s * (1 + F(5) ** error) if len(count) == 1 else s
+
+            return embed_sqrt
+
+        for error, ok in ((9, False), (10, True)):
+            got = outcome(nf.field_isomorphism, K, K, 50, convention(error))
+            self.assertEqual(got[0] == "ok", ok, (error, got))
 
     def test_not_isomorphic(self):
         K = Qq(ZZ(25), 10, names="g")

@@ -173,6 +173,26 @@ class ConjecturalFieldTests(unittest.TestCase):
         self.assertEqual(M.defining_polynomial(), M0.defining_polynomial())
         self.assertEqual(_units_key(units), _units_key(units0))
 
+    def test_relative_extra_conductors(self):
+        x = _Qx.gen()
+        F = NumberField(x**2 + 1, "r")
+        D1, D2 = F(5), F.gen() - 2
+        degrees = {}
+        for c1, c2 in [(1, 1), (2, 1), (1, 2)]:
+            M = cf.conjectural_field(D1, D2, extra_conductor_1=c1, extra_conductor_2=c2)
+            old = dvk.construct_conjectural_field(D1, D2, None, c1, c2, return_units=False)
+            self.assertEqual(M.defining_polynomial(), old.defining_polynomial(), (c1, c2))
+            degrees[c1, c2] = M.degree()
+        self.assertEqual(degrees, {(1, 1): 8, (2, 1): 16, (1, 2): 16})
+
+    def test_overlapping_cyclic_pairs(self):
+        """Cyclic pairs whose ``polcompositum`` has several factors: the first one is the stored convention."""
+        dvkw = lc_module("dvk_wrappers")
+        for D1, D2 in [(5, 5), (12, 12), (12, 24), (24, 12), (229, 229)]:
+            self.assertTrue(cf.narrow_class_group_is_cyclic(D1) and cf.narrow_class_group_is_cyclic(D2))
+            self.assertGreater(len(pari.polcompositum(cf.narrow_hcf_poly(D1), cf.narrow_hcf_poly(D2))), 1)
+            self.assertEqual(cf.conjectural_field_poly(D1, D2), _Qx(dvkw.conjectural_field_poly(D1, D2)), (D1, D2))
+
     def test_big_field(self):
         for Dlist in ([5, 12], [5, 8], [8, 92], [5, 12, 13], [12], [140, 5]):
             for rcf in (True, False):
