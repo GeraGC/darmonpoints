@@ -78,7 +78,7 @@ from sage.structure.parent import Parent
 from sage.structure.sage_object import SageObject, load, save
 from sage.structure.unique_representation import UniqueRepresentation
 
-from .arithgroup_io import MagmaForbiddenError
+from .groups.store import MagmaForbiddenError
 from .cohomology_abstract import *
 from .ocbianchi import BianchiDistributions, left_ps_adjuster
 from .ocmodule import OCVn, our_adjuster, ps_adjuster

@@ -1090,7 +1090,7 @@ class ArithGroup_rationalquaternion(ArithGroup_fuchsian_generic):
         r"""
         Set the attributes of the group from the data of arithgroup_io.export_arithgroup.
         """
-        from .arithgroup_io import (
+        from .groups.store import (
             decode_complex,
             decode_quaternion,
             decode_rational,

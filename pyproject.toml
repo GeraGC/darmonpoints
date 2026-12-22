@@ -17,4 +17,5 @@ dependencies = []
 [tool.setuptools]
 packages = [
     "darmonpoints",
+    "darmonpoints.groups",
 ]
