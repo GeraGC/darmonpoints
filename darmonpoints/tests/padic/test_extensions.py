@@ -343,6 +343,37 @@ class TestQuadExtSqrtReviewFix(unittest.TestCase):
         self.assertEqual(bad[:5], [])
 
 
+def _quadext_input(K, B, P, kind, rng):
+    """Coordinates (a, b) of an input of QuadExtElement.sqrt of the given kind (every branch of sqrt)."""
+    p = ZZ(B.prime())
+
+    def rb():
+        return B(p) ** rng.randrange(-1, 5) * random_integral(B, rng, unit=True)
+
+    if kind == "square":  # the general branch, also with a small coordinate
+        r = K(rb(), rb())
+        if rng.random() < 0.4:
+            d = B(p) ** rng.randrange(3, 10)
+            r = K(rb(), d * rb()) if rng.random() < 0.5 else K(d * rb(), rb())
+        return (r * r).list()
+    if kind == "random":
+        return rb(), rb()
+    if kind == "b exact zero":
+        return rb() ** 2 * rng.choice((1, P, 1, random_integral(B, rng, unit=True))), B(0)
+    if kind == "b inexact zero":
+        a = rb() ** 2 * rng.choice((1, P, 1, random_integral(B, rng, unit=True)))
+        return a, B(0).add_bigoh(rng.randrange(0, 14))
+    if kind == "zero":
+        a = B(0).add_bigoh(rng.randrange(0, 14)) if rng.random() < 0.8 else B(0)
+        return a, rng.choice((B(0), B(0).add_bigoh(rng.randrange(0, 14)), rb()))
+    c = rb()  # products: Karatsuba makes the pi-coordinate an inexact zero
+    r = rng.choice((K(c), K(c) * K.gen(), K.gen(), K(c) * K(c), K(c) + K.gen() * B(p) ** 8))
+    return (r * r).list()
+
+
+_KINDS = ("square", "square", "random", "b exact zero", "b inexact zero", "b inexact zero", "zero", "product")
+
+
 class TestQuadExtSqrtLifts(unittest.TestCase):
     """QuadExtElement.sqrt (verify fix round), every branch, p = 2 and p = 3 explicitly (p = 5, 7 as controls): each
     input a + b pi (coordinates with independent precisions, often below the cap) is lifted to exact completions over
@@ -388,6 +419,56 @@ class TestQuadExtSqrtLifts(unittest.TestCase):
             count("quadext_sqrt_zero")
         z = K(0).sqrt()
         self.assertTrue(all(c == 0 and c.precision_absolute() == Infinity for c in z.list()))  # the exact zero
+
+    def test_lifts(self):
+        rng = seeded(5013)
+        bad = []
+        plan = {2: 45, 3: 18, 5: 8, 7: 8}  # inputs per (base, P)
+        for p, ncases in plan.items():
+            Ps = {2: (2, -2, 6, 10), 3: (3, -3, 6)}.get(p, (p, 3 * p))
+            bases = [(Qp(p, 12), Qp(p, 40))]
+            if p == 2:
+                with self.assertRaises(NotImplementedError):  # (our_sqrt: p = 2 outside Q_2)
+                    QuadExt(Qq(ZZ(4), 12, names="z"), 2)(5, 1).sqrt()
+            else:
+                bases.append((Qq(ZZ(p) ** 2, 12, names="z"), Qq(ZZ(p) ** 2, 40, names="z")))
+            for B, Bb in bases:
+                for P in Ps:
+                    K = QuadExt(B, P)
+                    T = Bb.extension(PolynomialRing(Bb, "y")([-P, 0, 1]), names="pi")
+                    for _ in range(ncases):
+                        kind = rng.choice(_KINDS)
+                        a, b = _quadext_input(K, B, P, kind, rng)
+                        if rng.random() < 0.5 and a != 0:
+                            a = a.add_bigoh(a.valuation() + rng.randrange(1, 14))
+                        if rng.random() < 0.5 and b != 0:
+                            b = b.add_bigoh(b.valuation() + rng.randrange(1, 14))
+                        res = self._check(K(a, b), a, b, T, Bb, rng)
+                        count("quadext_sqrt_lifts_p%s_%s" % (p, res))
+                        if res.startswith("BAD"):
+                            bad.append((res, p, P, kind, a, b))
+        self.assertEqual(bad[:5], [])
+
+    @staticmethod
+    def _check(u, a, b, T, Bb, rng, nlifts=4):
+        w, we = run(u.sqrt)
+        if we in (PrecisionError, NotImplementedError):
+            return "raised"
+        lifts = [(random_completion(a, Bb, rng), random_completion(b, Bb, rng)) for _ in range(nlifts)]
+        roots = [nth_roots_oracle(T(al) + T(bl) * T.gen(), 2) for al, bl in lifts]
+        if we is ValueError:
+            return "BAD ValueError, a lift is a square" if any(roots) else "not a square"
+        if we is not None:
+            return "BAD %s" % we.__name__
+        zero = a == 0 and b == 0
+        for S in roots:
+            if not S and not zero:
+                return "BAD root of a lift that is not a square"
+            if S and not any(_coordinates_congruent(w, s, Bb) for s in S):
+                return "BAD not congruent to a root of a lift"
+        count("quadext_sqrt_lift_checks", nlifts)
+        return "root"
+
 
 def _coordinates_congruent(w, s, Bb):
     """Whether the root w = x + y pi of a QuadExt is congruent, coordinate by coordinate to its precision, to the
