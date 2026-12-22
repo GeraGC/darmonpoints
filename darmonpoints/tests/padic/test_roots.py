@@ -249,6 +249,29 @@ class TestPDividesN(unittest.TestCase):
             count("p_divides_n_roots", len(w))
         self.assertEqual(bad[:5], [])
 
+    def test_p_squared(self):
+        """v_p(n) = 2: the old Newton iteration starts from residues modulo p^2, which is not enough for Hensel's
+        lemma; the new function returns only checked roots (or raises PrecisionError)."""
+        rng = seeded(1008)
+        old_wrong = 0
+        for _ in range(60):
+            p = rng.choice((3, 5))
+            K = Qp(p, 20)
+            n = p * p * rng.choice((1, 2))
+            y = random_integral(K, rng, unit=True)
+            x = y ** n
+            w, we = run(new.our_nroot, x, n, return_all=True)
+            self.assertIn(we, (None, PrecisionError))
+            if we is None:
+                self.assertTrue(w)
+                for r in w:
+                    self.assertEqual(r ** n, x)
+            o, oe = run(old.our_nroot, x, n, return_all=True)
+            if oe is None and any(r ** n != x for r in o):
+                old_wrong += 1
+            count("p_squared")
+        count("p_squared_old_returned_non_roots", old_wrong)
+
     def test_low_precision_raises(self):
         K = Qq(ZZ(9), 10, names="a")
         with self.assertRaises(PrecisionError):

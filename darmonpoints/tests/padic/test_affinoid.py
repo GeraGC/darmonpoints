@@ -13,8 +13,37 @@ from darmonpoints.padic import affinoid as new
 from darmonpoints.tests.padic._helpers import PRIMES, count, dump_counts, field, fingerprint, random_integral, run, seeded
 
 
+TAILS = ("zero", "rational", "rational", "random", "random", "random", "random", "random")
+
+
 def tearDownModule():
     dump_counts("test_affinoid")
+
+
+def _lift(t, rng, tail):
+    """t, known modulo p^A, completed beyond A (to the precision cap) by zeros, a random p-adic integer of Z_p
+    (``rational``: the point stays in Q_p as long as t does) or a random integer of the field."""
+    K = t.parent()
+    p = K.prime()
+    if tail == "zero":
+        u = K(0).add_bigoh(K.precision_cap())  # (an exact zero lift of 0 would make the old find_center loop)
+    elif tail == "rational":
+        u = K(ZZ(rng.randrange(p ** K.precision_cap())))
+    else:
+        u = random_integral(K, rng)
+    return t.lift_to_precision() + K(p) ** t.precision_absolute() * u
+
+
+def _lift_pairs(t1, t2, rng):
+    """Pairs of lifts of (t1, t2): all combinations of tails, and the pairs (c, c) of one common point c when t1
+    and t2 agree to the smaller precision."""
+    pairs = [(_lift(t1, rng, a), _lift(t2, rng, b)) for a in TAILS for b in TAILS[:5]]
+    lo, hi = (t1, t2) if t1.precision_absolute() <= t2.precision_absolute() else (t2, t1)
+    for tail in TAILS[:4]:
+        c = _lift(hi, rng, tail)
+        if (c - lo).valuation() >= lo.precision_absolute():
+            pairs.append((c, c))
+    return pairs
 
 
 def _upper_half_plane_point(K, rng, p):
@@ -76,9 +105,12 @@ class TestAffinoid(unittest.TestCase):
         count("affinoid_precision_artefacts", n)
 
     def test_find_center(self):
+        """Inputs known to the cap: equal to the old answers (never PrecisionError). Inputs known to fewer digits
+        (lift oracle): if the old answers on lifts of the inputs (completed beyond their precision by zeros, by
+        p-adic integers of Z_p, by random integers of the field, and by one common point when the inputs agree) all
+        agree, the new function must return that answer; if they differ, it must raise PrecisionError."""
         rng = seeded(4003)
         bad = []
-        raised = 0
         for _ in range(800):
             p = rng.choice(PRIMES)
             K = field(rng.choice(("Qq", "B1")), p, 15)
@@ -87,17 +119,49 @@ class TestAffinoid(unittest.TestCase):
                 t2 = t1 + K(p) ** rng.randrange(0, 8) * random_integral(K, rng, unit=True)
             else:
                 t2 = _upper_half_plane_point(K, rng, p)
-            if rng.random() < 0.3:
+            reduced = rng.random() < 0.4
+            if reduced:
                 t1, t2 = t1.add_bigoh(rng.randrange(2, 10)), t2.add_bigoh(rng.randrange(2, 10))
-            o, oe = run(old.find_center, p, 1, t1, t2)
             w, we = run(new.find_center, p, 1, t1, t2)
-            count("find_center")
-            if we is PrecisionError:
-                raised += 1
+            if not reduced:
+                o, oe = run(old.find_center, p, 1, t1, t2)
+                count("find_center")
+                if oe != we or o != w:
+                    bad.append((t1, t2, o, w, oe, we))
                 continue
-            if oe != we or o != w:
-                bad.append((t1, t2, o, w, oe, we))
-        count("find_center_precision_error", raised)
+            answers = {str(run(old.find_center, p, 1, a, b)) for a, b in _lift_pairs(t1, t2, rng)}
+            count("find_center_lift_oracle")
+            if len(answers) == 1:
+                count("find_center_lift_oracle_determined")
+                if we is not None or str((w, None)) not in answers:
+                    bad.append(("determined", t1, t2, answers, w, we))
+            else:
+                count("find_center_lift_oracle_undetermined")
+                if we is not PrecisionError:
+                    bad.append(("undetermined", t1, t2, answers, w, we))
+        self.assertEqual(bad[:5], [])
+
+    def test_containing_affinoid_lift_oracle(self):
+        """Inputs known to fewer digits: the lift oracle (see test_find_center) for find_containing_affinoid,
+        point_radius and is_in_principal_affinoid."""
+        rng = seeded(4006)
+        bad = []
+        for _ in range(500):
+            p = rng.choice(PRIMES)
+            K = field(rng.choice(("Qq", "B1")), p, 15)
+            z = _upper_half_plane_point(K, rng, p)
+            z = z.add_bigoh(rng.randrange(z.valuation() + 1, z.valuation() + 9))
+            for name, args in (("find_containing_affinoid", (p, z)), ("point_radius", (z,)),
+                               ("is_in_principal_affinoid", (p, z))):
+                w, we = run(getattr(new, name), *args)
+                lifts = [args[:-1] + (_lift(z, rng, tail),) for tail in TAILS]
+                answers = {str(run(getattr(old, name), *a)) for a in lifts}
+                count(name + "_lift_oracle")
+                if len(answers) == 1:
+                    if we is not None or str((w, None)) not in answers:
+                        bad.append((name, "determined", z, answers, w, we))
+                elif we is not PrecisionError:
+                    bad.append((name, "undetermined", z, answers, w, we))
         self.assertEqual(bad[:5], [])
 
     def test_find_center_undetermined(self):
@@ -109,7 +173,11 @@ class TestAffinoid(unittest.TestCase):
             new.find_center(5, 1, t, t)
         u = (3 + K.gen()).add_bigoh(4)  # in the standard affinoid: determined, same answer
         self.assertEqual(new.find_center(5, 1, u, u), old.find_center(5, 1, u, u))
-        count("find_center_undetermined", 2)
+        with self.assertRaises(ValueError):
+            new.find_center(5, 1, K(0), K(0))  # (the old function loops for ever)
+        with self.assertRaises(ValueError):
+            new.find_containing_affinoid(5, K(0))
+        count("find_center_undetermined", 4)
 
 
 class TestMoebius(unittest.TestCase):

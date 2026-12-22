@@ -16,6 +16,8 @@ precision:
 - ``is_in_principal_affinoid`` of a zero known to `O(1)` or less (the old function answered ``True``);
 - ``find_center`` when a comparison of valuations involves a value indistinguishable from zero (the old function
   compared the precision as if it were the valuation);
+- ``find_center`` of two equal exact points (exact zeros) raises ``ValueError`` (the old function looped for
+  ever); ``find_containing_affinoid`` / ``point_radius`` of the exact zero raise ``ValueError``;
 - ``act_flt`` when the denominator is indistinguishable from zero without being exactly zero (the old function
   returned infinity). ``act_flt(g, Infinity)`` is `a/c` (infinity if `c = 0`); the old function raised
   ``NotImplementedError`` for every ``g`` (it asked whether the parent of infinity is a field).
@@ -57,6 +59,11 @@ def _M2Z(v):
     return Matrix(ZZ, 2, 2, v)
 
 
+def _is_exact(x):
+    prec = getattr(x, "precision_absolute", None)
+    return prec is None or prec() == Infinity
+
+
 def _is_inexact_zero(x):
     return x.is_zero() and x.precision_absolute() != Infinity
 
@@ -95,6 +102,8 @@ def _unramified_digits(z):
     if K.absolute_e() != 1 or K.absolute_f() == 1:
         raise TypeError("the point must lie in an unramified extension of Q_p, not in %s" % (K,))
     if z.is_zero():
+        if z.precision_absolute() == Infinity:
+            raise ValueError("the point 0 is in P^1(Q_p), not in the p-adic upper half plane")
         raise PrecisionError("the point %s is zero to its precision" % (z,))
     val = z.valuation()
     return [()] * val + [tuple(d) for d in z.unit_part().expansion()]
@@ -156,7 +165,8 @@ def point_radius(z, level=1):
 
 def _valuation_ge(A, C):
     r"""
-    Whether `v(A) \ge v(C)`; ``PrecisionError`` when the precisions of ``A`` and ``C`` do not decide it.
+    Whether `v(A) \ge v(C)`: ``True``, ``False``, or ``None`` when the precisions of ``A`` and ``C`` do not decide
+    it.
     """
     A0, C0 = A.is_zero(), C.is_zero()
     if not A0 and not C0:
@@ -171,7 +181,7 @@ def _valuation_ge(A, C):
             return False
     else:  # C exactly zero, A not zero
         return False
-    raise PrecisionError("the valuations of %s and %s cannot be compared at their precision" % (A, C))
+    return None
 
 
 def find_center(p, level, t1, t2):
@@ -193,8 +203,10 @@ def find_center(p, level, t1, t2):
         sage: find_center(5, 1, K(3) + O(5^4), K(3) + O(5^4))
         Traceback (most recent call last):
         ...
-        PrecisionError: the valuations of O(5^4) and 5^5 + O(5^25) cannot be compared at their precision
+        PrecisionError: whether 3 + O(5^4) lies below the vertex [3125, 3, 0, 1] is not determined at its precision
     """
+    if _is_exact(t1) and _is_exact(t2) and t1 == t2:
+        raise ValueError("the two points are the same point of P^1(Q_p): no centre")
     old_dir = _M2Z([1, 0, 0, 1])
     E0Zp = [_M2Z([p, a, 0, 1]) for a in range(p)]
     while True:
@@ -202,10 +214,17 @@ def find_center(p, level, t1, t2):
         for e0 in E0Zp:
             g = old_dir * e0
             a, b, c, d = g.adjugate().list()
-            # Check whether t1 and t2 are in the open given by g
-            if all(_valuation_ge(a * t + b, c * t + d) for t in [t1, t2]):
-                new_dir = g
-                break
+            # Check whether t1 and t2 are in the open given by g (both: a point that is surely outside decides)
+            inside = [_valuation_ge(a * t + b, c * t + d) for t in [t1, t2]]
+            if False in inside:
+                continue
+            if None in inside:
+                t = (t1, t2)[inside.index(None)]
+                raise PrecisionError(
+                    "whether %s lies below the vertex %s is not determined at its precision" % (t, g.list())
+                )
+            new_dir = g
+            break
         if new_dir is None:
             return old_dir
         old_dir = new_dir
