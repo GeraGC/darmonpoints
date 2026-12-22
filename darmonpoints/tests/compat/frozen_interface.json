@@ -1,0 +1,540 @@
+{
+ "symbols": {
+  "darmonpoints.arithgroup.ArithGroup_rationalquaternion": {
+   "kind": "class",
+   "research_private": false,
+   "signature": "(discriminant, level, info_magma=None, grouptype=None, magma=None, compute_presentation=True, **kwargs)"
+  },
+  "darmonpoints.arithgroup.geodesic_circle": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(alpha, beta, return_equation=True)"
+  },
+  "darmonpoints.arithgroup.intersect_geodesic_arcs": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(x1, x2, y1, y2)"
+  },
+  "darmonpoints.arithgroup.perturb_point_on_arc": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(x1, x2, z, r)"
+  },
+  "darmonpoints.arithgroup_element.ArithGroupElement": {
+   "kind": "class",
+   "research_private": false,
+   "signature": "(parent, word_rep=None, quaternion_rep=None, check=False)"
+  },
+  "darmonpoints.arithgroup_generic.ArithGroup_generic": {
+   "kind": "class",
+   "research_private": false,
+   "signature": "(**kwargs)"
+  },
+  "darmonpoints.arithgroup_io.FORBID_MAGMA_ENV": {
+   "kind": "value",
+   "research_private": false,
+   "signature": null
+  },
+  "darmonpoints.arithgroup_io.LazyMagma": {
+   "kind": "class",
+   "research_private": false,
+   "signature": "(seed=None, server=None, magma=None)"
+  },
+  "darmonpoints.arithgroup_io.MagmaForbiddenError": {
+   "kind": "class",
+   "research_private": false,
+   "signature": null
+  },
+  "darmonpoints.arithgroup_io.StoredGroupMismatch": {
+   "kind": "class",
+   "research_private": false,
+   "signature": null
+  },
+  "darmonpoints.arithgroup_io.arithgroup_invariants": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(G, nsamples=20, seed=0, max_length=6)"
+  },
+  "darmonpoints.arithgroup_io.as_lazy_magma": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(magma=None, seed=None, server=None)"
+  },
+  "darmonpoints.arithgroup_io.decode_complex": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(v)"
+  },
+  "darmonpoints.arithgroup_io.decode_padic_splitting": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(stored, p, prec, a, b)"
+  },
+  "darmonpoints.arithgroup_io.decode_quaternion": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(B, v)"
+  },
+  "darmonpoints.arithgroup_io.decode_real": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(v)"
+  },
+  "darmonpoints.arithgroup_io.encode_complex": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(z)"
+  },
+  "darmonpoints.arithgroup_io.encode_padic_matrix": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(M)"
+  },
+  "darmonpoints.arithgroup_io.encode_quaternion": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(x)"
+  },
+  "darmonpoints.arithgroup_io.encode_real": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(x)"
+  },
+  "darmonpoints.arithgroup_io.export_arithgroup": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(G, seed=None)"
+  },
+  "darmonpoints.arithgroup_io.export_sarithgroup": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(G, seed=None, padic_prec=None)"
+  },
+  "darmonpoints.arithgroup_io.import_arithgroup": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(data, magma=None, validate=True)"
+  },
+  "darmonpoints.arithgroup_io.import_sarithgroup": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(data, Gn, Gpn, magma=None, validate=True)"
+  },
+  "darmonpoints.arithgroup_io.payload": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(data)"
+  },
+  "darmonpoints.arithgroup_io.sarithgroup_invariants": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(G, prec=None)"
+  },
+  "darmonpoints.arithgroup_io.validate_arithgroup": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(G, expected_order_basis=None)"
+  },
+  "darmonpoints.cohomology_abstract.CohomologyGroup": {
+   "kind": "class",
+   "research_private": false,
+   "signature": "(G, V, action_map=None, **kwargs)"
+  },
+  "darmonpoints.cohomology_arithmetic.ArithCoh": {
+   "kind": "class",
+   "research_private": false,
+   "signature": "(G, V=None, **kwargs)"
+  },
+  "darmonpoints.cohomology_arithmetic.ArithCohOverconvergent": {
+   "kind": "class",
+   "research_private": false,
+   "signature": "(G, base, use_ps_dists=False)"
+  },
+  "darmonpoints.cohomology_arithmetic.CohArbitrary": {
+   "kind": "class",
+   "research_private": false,
+   "signature": "(G, V, action_map=None)"
+  },
+  "darmonpoints.cohomology_arithmetic._accumulate_products": {
+   "kind": "callable",
+   "research_private": true,
+   "signature": "(U, products, p, n, depth, scaled, progress_bar=False)"
+  },
+  "darmonpoints.cohomology_arithmetic.get_cocycle_from_elliptic_curve": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(Coh, E, sign=1, use_magma=True, **kwargs)"
+  },
+  "darmonpoints.cohomology_arithmetic.get_overconvergent_class_quaternionic": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(P, phiE, G, prec, sign_at_infinity, sign_ap, use_ps_dists=False, use_sage_db=False, progress_bar=False, Ename='unknown', guard=None)"
+  },
+  "darmonpoints.cohomology_arithmetic.lift_guard_digits": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(p, prec)"
+  },
+  "darmonpoints.darmonpoints.construct_homology_cycle": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(P, G, D, prec, hecke_poly_getter, outfile=None, max_n=None, elliptic_curve=None, smoothen_prime=None, **kwargs)"
+  },
+  "darmonpoints.darmonpoints.darmon_point": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(P, E, beta, prec, ramification_at_infinity=None, magma=None, working_prec=None, recognize_point=True, **kwargs)"
+  },
+  "darmonpoints.darmonvonk.BigArithGroup": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(p, quat_data, level, base=None, grouptype=None, seed=None, use_sage_db=False, magma=None, logfile=None, **kwargs)"
+  },
+  "darmonpoints.darmonvonk.DVCocycle": {
+   "kind": "class",
+   "research_private": false,
+   "signature": "(G, x0, gamma_tau, tau_p)"
+  },
+  "darmonpoints.darmonvonk.OverconvergentDVCocycle": {
+   "kind": "class",
+   "research_private": false,
+   "signature": "(G, phi0, base_ring=None)"
+  },
+  "darmonpoints.darmonvonk.admissible_discriminants": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(p, D, bound, level=1, magma=None)"
+  },
+  "darmonpoints.darmonvonk.construct_conjectural_field": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(D1, D2, magma, extra_conductor_1=1, extra_conductor_2=1, base=None, return_units=True)"
+  },
+  "darmonpoints.darmonvonk.darmon_vonk_cocycle": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(G, D, prec, extra_conductor=1, padic_field=None, hecke_data=None, outfile=None, **kwargs)"
+  },
+  "darmonpoints.darmonvonk.darmon_vonk_cycle": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(G, D, prec, extra_conductor=1, padic_field=None, hecke_data=None, outfile=None, extra_data=False, **kwargs)"
+  },
+  "darmonpoints.darmonvonk.distinguished_open": {
+   "kind": "value",
+   "research_private": false,
+   "signature": null
+  },
+  "darmonpoints.darmonvonk.prime_list_candidates": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(D1, D2, extra_conductor_1=1, extra_conductor_2=1, S=1)"
+  },
+  "darmonpoints.darmonvonk.trace_cycle": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(G, theta, twist=False)"
+  },
+  "darmonpoints.divisors.Divisors": {
+   "kind": "class",
+   "research_private": false,
+   "signature": "(base)"
+  },
+  "darmonpoints.divisors._value_key": {
+   "kind": "missing_in_baseline",
+   "research_private": true,
+   "signature": null
+  },
+  "darmonpoints.homology.Divisors": {
+   "kind": "class",
+   "research_private": false,
+   "signature": "(base)"
+  },
+  "darmonpoints.homology.OneChains": {
+   "kind": "class",
+   "research_private": false,
+   "signature": "(G, V, emb=None, emb_idx=None)"
+  },
+  "darmonpoints.homology.get_homology_kernel": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(self, hecke_data=None)"
+  },
+  "darmonpoints.homology.inverse_shapiro": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(self, x)"
+  },
+  "darmonpoints.homology.lattice_homology_cycle": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(p, G, wp, xlist, prec, tau=None, outfile=None, smoothen=None, base=None)"
+  },
+  "darmonpoints.homology_abstract.ArithHomology": {
+   "kind": "class",
+   "research_private": false,
+   "signature": "(G, V)"
+  },
+  "darmonpoints.integrals._FAST_PAIRING_MIN_PREC": {
+   "kind": "value",
+   "research_private": true,
+   "signature": null
+  },
+  "darmonpoints.integrals._collect_pairing_points": {
+   "kind": "callable",
+   "research_private": true,
+   "signature": "(G, cocycle, g, h, xs, c0, data)"
+  },
+  "darmonpoints.integrals._fast_pairing_data": {
+   "kind": "callable",
+   "research_private": true,
+   "signature": "(G, cocycle, Cp, prec)"
+  },
+  "darmonpoints.integrals._finish_pairing": {
+   "kind": "callable",
+   "research_private": true,
+   "signature": "(data)"
+  },
+  "darmonpoints.integrals._locally_analytic_data": {
+   "kind": "callable",
+   "research_private": true,
+   "signature": "(G, divisor, prec=None, depth=1)"
+  },
+  "darmonpoints.integrals._pair_with_moments": {
+   "kind": "callable",
+   "research_private": true,
+   "signature": "(K, xs, logc0, moments, prec, inverses)"
+  },
+  "darmonpoints.integrals._weight_classes": {
+   "kind": "callable",
+   "research_private": true,
+   "signature": "(points, weights)"
+  },
+  "darmonpoints.integrals.integrate_H1": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(G, cycle, cocycle, depth=1, prec=None, twist=None, progress_bar=False, multiplicative=True, return_valuation=True)"
+  },
+  "darmonpoints.integrals.log_pseries": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(R, x, prec=None)"
+  },
+  "darmonpoints.meromorphic.LogSeriesOperator": {
+   "kind": "missing_in_baseline",
+   "research_private": false,
+   "signature": null
+  },
+  "darmonpoints.meromorphic._IntegerOperator": {
+   "kind": "missing_in_baseline",
+   "research_private": true,
+   "signature": null
+  },
+  "darmonpoints.moments._flint_num_threads": {
+   "kind": "callable",
+   "research_private": true,
+   "signature": "()"
+  },
+  "darmonpoints.moments.edge_data_many": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(edges, points, ns, p, W, n, t0, t1, dK)"
+  },
+  "darmonpoints.moments.get_num_threads": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "()"
+  },
+  "darmonpoints.moments.mobius_transform_merge_many": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(tasks, divisors, p, N, t0, t1, dK)"
+  },
+  "darmonpoints.moments.set_num_threads": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(n=None)"
+  },
+  "darmonpoints.ocmodule.OCVn": {
+   "kind": "class",
+   "research_private": false,
+   "signature": "(p, depth)"
+  },
+  "darmonpoints.sarithgroup.BigArithGroup": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(p, quat_data, level, base=None, grouptype=None, seed=None, use_sage_db=False, magma=None, logfile=None, **kwargs)"
+  },
+  "darmonpoints.util.fwrite": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(string, outfile, newline=True)"
+  },
+  "darmonpoints.util.get_weight_vector": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(x, ngens=None)"
+  },
+  "darmonpoints.util.height_polynomial": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(x, base=10)"
+  },
+  "darmonpoints.util.multiply_out": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(word, genlist, z=1)"
+  },
+  "darmonpoints.util.our_algdep": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(z, degree, prec=None, algorithm='pari')"
+  },
+  "darmonpoints.util.our_lindep": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(V, prec=None, base=None, **kwargs)"
+  },
+  "darmonpoints.util.our_nroot": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(xx, n, K=None, return_all=False)"
+  },
+  "darmonpoints.util.our_sqrt": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(xx, K=None, return_all=False)"
+  },
+  "darmonpoints.util.polynomial_roots": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(f, K)"
+  },
+  "darmonpoints.util.recognize_J": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(E, J, K, local_embedding=None, known_multiple=1, twopowlist=None, prec=None, outfile=None, qEpows=None)"
+  },
+  "darmonpoints.util.set_immutable": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(x)"
+  },
+  "darmonpoints.util.tate_parameter": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(E, R)"
+  },
+  "darmonpoints.util.tietze_to_syllables": {
+   "kind": "callable",
+   "research_private": false,
+   "signature": "(wd)"
+  }
+ },
+ "members": {
+  "darmonpoints.sarithgroup.BigArithGroup_class.__init__": {
+   "signature": "(self, base, p, discriminant, abtuple=None, level=1, outfile=None, magma=None, character=None, **kwargs)",
+   "cached_method": false
+  },
+  "darmonpoints.sarithgroup.BigArithGroup_class.large_group": {
+   "signature": "(self)",
+   "cached_method": false
+  },
+  "darmonpoints.sarithgroup.BigArithGroup_class.prime": {
+   "signature": "(self)",
+   "cached_method": false
+  },
+  "darmonpoints.sarithgroup.BigArithGroup_class.base_ring_local_embedding": {
+   "signature": "(self, prec=None)",
+   "cached_method": false
+  },
+  "darmonpoints.sarithgroup.BigArithGroup_class.small_group": {
+   "signature": "(self)",
+   "cached_method": false
+  },
+  "darmonpoints.sarithgroup.BigArithGroup_class.embed": {
+   "signature": "(self, q, prec)",
+   "cached_method": false
+  },
+  "darmonpoints.sarithgroup.BigArithGroup_class.get_embedding": {
+   "signature": "(self, prec)",
+   "cached_method": false
+  },
+  "darmonpoints.sarithgroup.BigArithGroup_class.embedding_precision": {
+   "signature": "(self)",
+   "cached_method": false
+  },
+  "darmonpoints.arithgroup.ArithGroup_rationalquaternion.__init__": {
+   "signature": "(self, discriminant, level, info_magma=None, grouptype=None, magma=None, compute_presentation=True, **kwargs)",
+   "cached_method": false
+  },
+  "darmonpoints.arithgroup.ArithGroup_rationalquaternion._is_in_order": {
+   "signature": "(self, x)",
+   "cached_method": false
+  },
+  "darmonpoints.arithgroup.ArithGroup_rationalquaternion._get_O_basis": {
+   "signature": "(self)",
+   "cached_method": true
+  },
+  "darmonpoints.arithgroup.ArithGroup_rationalquaternion.element_of_norm": {
+   "signature": "(self, N, use_magma=True, return_all=False, radius=-1, max_elements=-1, force_sign=None)",
+   "cached_method": true
+  },
+  "darmonpoints.arithgroup.ArithGroup_rationalquaternion.enumerate_elements": {
+   "signature": "(self, **kwargs)",
+   "cached_method": false
+  },
+  "darmonpoints.arithgroup.ArithGroup_rationalquaternion.get_hecke_reps": {
+   "signature": "(self, l, use_magma=True, g0=None, progress=False)",
+   "cached_method": true
+  },
+  "darmonpoints.arithgroup.ArithGroup_rationalquaternion.get_hecke_data": {
+   "signature": "(self, ell, hecke_reps=None, use_magma=True, g0=None)",
+   "cached_method": true
+  },
+  "darmonpoints.arithgroup.ArithGroup_rationalquaternion.embed_order": {
+   "signature": "(self, p, D, prec, outfile=None, return_all=False, extra_conductor=1, **kwargs)",
+   "cached_method": false
+  },
+  "darmonpoints.arithgroup_generic.ArithGroup_generic._is_in_order": {
+   "signature": "(self, x)",
+   "cached_method": false
+  },
+  "darmonpoints.arithgroup_generic.ArithGroup_generic._get_O_basis": {
+   "signature": "(self)",
+   "cached_method": true
+  },
+  "darmonpoints.arithgroup_generic.ArithGroup_generic.enumerate_elements": {
+   "signature": "(self, **kwargs)",
+   "cached_method": false
+  },
+  "darmonpoints.arithgroup_generic.ArithGroup_generic.get_hecke_reps": {
+   "signature": "(self, l, use_magma=True, g0=None, progress=False)",
+   "cached_method": true
+  },
+  "darmonpoints.arithgroup_generic.ArithGroup_generic.get_hecke_data": {
+   "signature": "(self, ell, hecke_reps=None, use_magma=True, g0=None)",
+   "cached_method": true
+  },
+  "darmonpoints.darmonvonk.OverconvergentDVCocycle.improve": {
+   "signature": "(self, prec)",
+   "cached_method": false
+  },
+  "darmonpoints.darmonvonk.OverconvergentDVCocycle._evaluate_at_cycle": {
+   "signature": "(self, theta)",
+   "cached_method": false
+  },
+  "darmonpoints.cohomology_abstract.CohomologyElement.pair_with_cycle": {
+   "signature": "(self, xi, multiplicative=False)",
+   "cached_method": false
+  },
+  "darmonpoints.cohomology_abstract.CohomologyGroup.group": {
+   "signature": "(self)",
+   "cached_method": false
+  },
+  "darmonpoints.cohomology_arithmetic.CohArbitrary.apply_hecke_operator": {
+   "signature": "(self, c, l, hecke_reps=None, scale=1, use_magma=True, g0=None, as_Up=False, hecke_data=None)",
+   "cached_method": false
+  }
+ }
+}
