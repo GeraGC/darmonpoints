@@ -612,5 +612,20 @@ class TestIncompleteGuard(unittest.TestCase):
         count("incomplete_guard", 1)
 
 
+class TestNewtonExceptionsTyped(unittest.TestCase):
+    def test_newton_exceptions_typed(self):
+        """New finding (verify fix round): when an iterate of the Newton iteration becomes zero to its precision
+        (p | n, the start not close enough for Hensel's lemma), Sage's own PrecisionError escaped from our_nroot, as
+        from the old function; it is now core.errors.PrecisionError (x = 2041 + O(2^11) is not an 8th power: 8th
+        powers of units are 1 modulo 32)."""
+        x = Qp(2, 20)(2041).add_bigoh(11)
+        for ra in (False, True):
+            with self.assertRaises(PrecisionError):
+                new.our_nroot(x, 8, return_all=ra)
+            o, oe = run(old.our_nroot, x, 8, return_all=ra)
+            self.assertTrue(oe is not None and not issubclass(oe, PrecisionError))  # (Sage's PrecisionError)
+        count("newton_exceptions_typed", 2)
+
+
 if __name__ == "__main__":
     unittest.main()

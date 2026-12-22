@@ -71,6 +71,7 @@ from sage.matrix.constructor import Matrix as matrix
 from sage.rings.infinity import Infinity
 from sage.rings.integer_ring import Z as ZZ
 from sage.rings.padics.padic_generic import pAdicGeneric
+from sage.rings.padics.precision_error import PrecisionError as SagePrecisionError
 from sage.rings.polynomial.polynomial_ring_constructor import PolynomialRing
 
 from ..core.errors import PrecisionError
@@ -136,16 +137,21 @@ def _root_precision(x, n, p, e):
 def _nroot_newton(y0, n, x, prec):
     r"""
     Newton's iteration for `y^n = x` from ``y0`` (the loop of the old ``our_nroot``): the last iterate, once two
-    consecutive ones are equal; ``PrecisionError`` if that does not happen in ``2 prec`` steps.
+    consecutive ones are equal; ``PrecisionError`` if that does not happen in ``2 prec`` steps, or if an iterate
+    becomes zero to its precision (Sage raises its own ``PrecisionError`` or ``ZeroDivisionError`` there, as the
+    old function does: possible when `p | n` and the start is not close enough for Hensel's lemma).
     """
     y1 = y0
     y = 0
     num_iters = 0
-    while y != y1 and num_iters < 2 * prec:
-        num_iters += 1
-        y = y1
-        yn = y**n
-        y1 = ((n - 1) * yn + x) * y / (n * yn)
+    try:
+        while y != y1 and num_iters < 2 * prec:
+            num_iters += 1
+            y = y1
+            yn = y**n
+            y1 = ((n - 1) * yn + x) * y / (n * yn)
+    except (SagePrecisionError, ZeroDivisionError) as err:
+        raise PrecisionError("the Newton iteration did not converge (%s)" % (err,)) from err
     if y != y1:
         raise PrecisionError("the Newton iteration did not converge")
     return y
@@ -297,7 +303,10 @@ def _newton(step, y0, K):
     for _ in range(4 * K.precision_cap() + 20):
         if y is not None and y == y1:
             return y
-        y, y1 = y1, step(y1)
+        try:
+            y, y1 = y1, step(y1)
+        except (SagePrecisionError, ZeroDivisionError) as err:  # (an iterate zero to its precision)
+            raise PrecisionError("the Newton iteration did not converge (%s)" % (err,)) from err
     raise PrecisionError("the Newton iteration did not converge")
 
 
