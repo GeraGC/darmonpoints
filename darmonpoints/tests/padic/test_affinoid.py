@@ -242,5 +242,33 @@ class TestMoebius(unittest.TestCase):
         self.assertEqual(bad[:5], [])
 
 
+class TestValuationGe(unittest.TestCase):
+    """The three-valued test v(A) >= v(C) of find_center at the precision boundaries (review fix: the boundary
+    v(A) = PC for an inexact-zero C was not tested): True, False, or None when the digits do not decide it."""
+
+    def test_boundaries(self):
+        n = 0
+        for p in PRIMES:
+            for K in (Qp(p, 10), Qq(ZZ(p) ** 2, 10, names="a")):
+                u = K(1) if K.absolute_degree() == 1 else 1 + K.gen()
+                for PC in (0, 2, 5):
+                    C = K(0).add_bigoh(PC)  # v(C) >= PC, unknown
+                    for vA in range(PC - 2, PC + 3):
+                        A = K(p) ** vA * u
+                        # v(A) < PC <= v(C): surely smaller; v(A) >= PC: v(C) may be below or above v(A)
+                        self.assertEqual(new._valuation_ge(A, C), False if vA < PC else None, (p, K, vA, PC))
+                        n += 1
+                    for PA in (PC - 1, PC, PC + 1):
+                        A = K(0).add_bigoh(PA)  # v(A) >= PA
+                        Cn = K(p) ** PC * u  # v(Cn) = PC
+                        self.assertEqual(new._valuation_ge(A, Cn), True if PA >= PC else None, (p, K, PA, PC))
+                        n += 1
+                    self.assertIs(new._valuation_ge(K(0), C), True)  # A exactly zero
+                    self.assertIs(new._valuation_ge(u, K(0)), False)  # C exactly zero, A not zero
+                    self.assertIs(new._valuation_ge(K(0).add_bigoh(PC), K(0).add_bigoh(PC)), None)
+                    n += 3
+        count("valuation_ge_boundaries", n)
+
+
 if __name__ == "__main__":
     unittest.main()
