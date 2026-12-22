@@ -348,6 +348,12 @@ def export_arithgroup(G, seed=None):
     try:
         Omax_basis = G._stored_Omax_basis
     except AttributeError:
+        if G._is_pari_backend():
+            raise NotImplementedError(
+                "Fuchsian groups computed with the PARI backend cannot be exported yet: their presentation is "
+                "Rickards' (afuch) data, not the layout of the store. Only the S-arithmetic part of such a group "
+                "can be stored, on top of Fuchsian files that are already in the store"
+            )
         from ..util import magma_quaternion_to_sage
 
         Omax_basis = [
@@ -1084,6 +1090,17 @@ def save_group(
     if find(sarith_relpath(p, D, N, grouptype), roots) is not None:
         return load_group(p, D, N, roots, grouptype, magma=magma, order_basis=order_basis)
     backend = backend_of(G)
+    if backend == "pari":
+        missing = [
+            fuchsian_relpath(D, M, grouptype)
+            for M in (N, p * N)
+            if find(fuchsian_relpath(D, M, grouptype), roots) is None
+        ]
+        if missing:  # nothing is written
+            raise NotImplementedError(
+                "The group was computed with the PARI backend and its Fuchsian groups %s are not stored; "
+                "PARI Fuchsian groups cannot be exported yet (see export_arithgroup)" % missing
+            )
     G.get_BT_reps()
     data = export_sarithgroup(G, seed=seed)
     data["checks"] = sarithgroup_invariants(G, prec=data["padic_splitting"]["prec"])
