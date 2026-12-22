@@ -4,7 +4,7 @@ Item kinds (field ``kind`` of an entry of corpus_t*.json):
   unittest  {"lc_modules": ["tests.test_util"], "lc_tests": [optional node ids]}   level-computations unit tests
   doctest   {"module": "darmonpoints.util", "line": 2901, "long": false}            the docstring containing that line
   check     {"func": "darmonpoints.tests.golden.checks:name", "params": {...}}     a python function that raises on failure
-Status: pass | fail | needs_magma | skip (data missing is a FAIL for T1/T2, never a skip) | timeout | error.
+Status: pass | fail | needs_magma | data_missing | timeout | error. Everything but pass fails the gate (run_golden).
 """
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import doctest
 import importlib
 import json
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -28,7 +29,8 @@ def load_corpus(tier):
 
 
 def _is_magma(msg):
-    return "MagmaForbiddenError" in msg or "Magma is needed here" in msg or "DARMONPOINTS_FORBID_MAGMA" in msg
+    """A failure caused by the Magma gate (the exception, not any traceback that happens to mention the variable)."""
+    return "MagmaForbiddenError" in msg or "Magma is needed here" in msg
 
 
 def run_unittest(item):
@@ -40,7 +42,7 @@ def run_unittest(item):
         suite.addTests(loader.loadTestsFromName(node))
     with open(os.devnull, "w") as devnull:
         res = unittest.TextTestRunner(stream=devnull, verbosity=0).run(suite)
-    msg = "".join(t + "\n" + tb for t, tb in res.failures + res.errors)
+    msg = "".join(str(t) + "\n" + tb for t, tb in res.failures + res.errors)
     out = {"tests": res.testsRun, "skipped": len(res.skipped), "failures": len(res.failures) + len(res.errors)}
     if item.get("forbid_skips") and res.skipped:
         out["skip_reasons"] = sorted({r for _, r in res.skipped})
@@ -111,11 +113,19 @@ def run_item_watchdog(item, timeout):
     """Run one item in a fresh interpreter with a hard timeout (T1/T2: a hung job fails, it does not hang the run)."""
     t0 = time.time()
     cmd = [sys.executable, "-m", "darmonpoints.tests.golden.harness", "--one", json.dumps(item)]
+    # own session: on timeout the whole process group (gp, multiprocessing workers, ...) is killed, not only the child
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        out, err = proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.communicate()
         return {"id": item["id"], "status": "timeout", "seconds": round(time.time() - t0, 1),
                 "detail": "exceeded %s s" % timeout}
+    p = subprocess.CompletedProcess(cmd, proc.returncode, out, err)
     for line in reversed(p.stdout.splitlines()):
         if line.startswith("GOLDEN_RESULT "):
             r = json.loads(line[len("GOLDEN_RESULT "):])

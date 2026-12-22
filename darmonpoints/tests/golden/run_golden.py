@@ -5,7 +5,7 @@ timeout (T1/T2): a job that exceeds it FAILS, it does not hang the run.  Writes 
     sage -python -m darmonpoints.tests.golden.run_golden --tier T1 [--items T1-01 T1-11] [--out DIR]
 
 Datasets: DVK_READ_FROM defaults to ~/DarmonVonk/datasets; an item that needs data and does not find it fails
-(forbid_skips), it is never skipped silently.  Exit code 1 if any item is not pass / needs_magma-with-reason.
+(forbid_skips), it is never skipped silently.  Exit code 1 if any item is not pass (needs_magma, data_missing, timeout, error all fail).
 """
 import argparse
 import json
@@ -47,7 +47,10 @@ def main():
     meta["end"] = time.strftime("%Y-%m-%d %H:%M:%S")
     out = Path(a.out) / f"{a.tier.lower()}_results.json"
     out.write_text(json.dumps({"meta": meta, "results": results}, indent=1, default=str))
-    bad = [r for r in results if r["status"] not in ("pass", "listed", "needs_magma", "data_missing")]
+    # needs_magma and data_missing are failures: after Stage 1 everything is Magma-free, and a missing dataset must
+    # never leave the gate green (an item may be whitelisted explicitly with "allow_status": [...] in the corpus)
+    allow = {i["id"]: set(i.get("allow_status", [])) for i in corpus}
+    bad = [r for r in results if r["status"] not in ("pass", "listed") and r["status"] not in allow.get(r["id"], ())]
     print("failures:", [r["id"] for r in bad])
     return 1 if bad else 0
 
