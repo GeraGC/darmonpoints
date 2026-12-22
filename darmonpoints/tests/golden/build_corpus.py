@@ -26,7 +26,7 @@ def origin(rel):
     if rel.startswith("refs/dp/regress_main"):
         return "fused_765 regress JSON of the darmonpoints dp-fused-765 branch (2026-12-17, Magma-era group, P160, single point), copied unchanged"
     if rel.startswith("refs/dp/expected_classes"):
-        return "baseline recompute 5557b08 (Magma forbidden, a13, 2026-12-22, WP 0a review fix): per point class / k / zeta order / compared precision N / digits"
+        return "baseline recompute 5557b08 (Magma forbidden, a13, 2026-12-22, WP 0a review fix): per point class / k / zeta order / compared precision N / digits; 561_p20 and 561_p60 re-frozen 2026-12-22 (s0/t1-12-refreeze): reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c), 32 points changed zeta_order 1 -> 2 (ratio -1), old class kept per point under 'replaces'"
     if rel.startswith("refs/dp/"):
         prec = rel.split("_p")[-1].split("/")[0] if "_p" in rel else "?"
         return f"dp_optimization reference/{rel.split('/')[2]} (Magma-era darmon_points.py runs, P{prec}), copied unchanged"
