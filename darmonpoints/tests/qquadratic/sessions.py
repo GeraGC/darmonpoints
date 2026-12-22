@@ -3,6 +3,7 @@ before the bundle) and the bundled build. Data are read from the datasets copy o
 import hashlib
 import json
 import os
+import shlex
 import unittest
 
 from sage.all import sage_eval
@@ -10,7 +11,7 @@ from sage.all import sage_eval
 from darmonpoints import qquadratic
 
 ORACLE = os.environ.get("DARMONPOINTS_QQUADRATIC_ORACLE", os.path.expanduser("~/DarmonVonk/Q-Quadratic"))
-DATASETS = os.environ.get("DARMONPOINTS_DATASETS", os.path.expanduser("~/DarmonVonk/datasets"))
+DATASETS = os.environ.get("DARMON_DATASETS", os.path.expanduser("~/DarmonVonk/datasets"))
 PRECOMPUTED = os.path.join(DATASETS, "Precomputed_data")
 FULL = os.environ.get("QQ_FULL") == "1"
 TIMEOUT = 3600  # seconds per gp expression
@@ -43,7 +44,9 @@ class Session:
         from sage.interfaces.gp import Gp
 
         assert not os.environ.get(qquadratic.ENV_OVERRIDE), "unset " + qquadratic.ENV_OVERRIDE
-        self.gp = Gp(seed=seed)
+        self.gp = Gp(seed=seed)  # both sessions with the gp of the environment, whatever is on PATH
+        arguments = self.gp.command().partition(" ")[2]
+        self.gp.set_server_and_command(command="%s %s" % (shlex.quote(qquadratic.gp_executable()), arguments))
         self.seed = seed
         if which == "oracle":
             self.eval("\\r " + os.path.join(ORACLE, "qquadratic.gp"))
@@ -53,7 +56,7 @@ class Session:
 
     def eval(self, command):
         out = str(self.gp.eval(command))
-        if qquadratic._gp_error(out):
+        if qquadratic.gp_error(out):
             raise RuntimeError("gp error in %s: %s" % (command[:300], out[:500]))
         return out
 

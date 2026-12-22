@@ -24,7 +24,9 @@ One, in `vendor/qquadratic.gp`: the line
 
 (a path relative to the working directory) is replaced by a comment and three statements: `qquad_library` is kept if
 already set and otherwise read from the environment variable `DARMONPOINTS_QQUADRATIC_LIB` (set by the loader); an
-error if it is not set; an error if the GP session is not of the PARI version the library was built for.
+error if it is not set; an error if the GP session is not of the PARI version the library was built for. In the last case
+`qquad_library` is first set to a path that does not exist: GP goes on reading a file after an error, and every
+`install()` must then fail, so that no function is defined.
 
 ## Checksums
 

@@ -102,6 +102,25 @@ class TestLoader(unittest.TestCase):
         g = Gp()
         self.assertIn("another version", g.eval("\\r " + p.gp))
 
+    def test_other_pari_version_installs_nothing(self):
+        # GP goes on reading a file after an error: the functions must not be defined anyway
+        p = qq.paths()
+        os.environ[qq.ENV_PARI] = "2.99.0"
+        g = Gp()
+        g.eval("\\r " + p.gp)
+        out = g.eval("print(%s)" % NUMEMB)
+        self.assertTrue(qq.gp_error(out), out)
+        self.assertNotEqual(out.split()[-1], "4")
+
+    def test_override_of_unpatched_upstream_is_refused(self):
+        d = self.bundled_copy()
+        with open(os.path.join(d, "qquadratic.gp"), "wb") as f:
+            f.write(b'parigp_version = version();\r\nqquad_library = strprintf("./libqquadratic-%d-%d-%d.so", '
+                    b'parigp_version[1], parigp_version[2], parigp_version[3]);\r\n')
+        os.environ[qq.ENV_OVERRIDE] = d
+        with self.assertRaisesRegex(ValueError, "relative to the working directory"):
+            qq.paths()
+
     def test_without_loader_variable(self):
         p = qq.paths()
         del os.environ[qq.ENV_LIBRARY]

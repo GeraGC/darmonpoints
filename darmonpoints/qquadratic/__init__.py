@@ -7,7 +7,11 @@ environment, so that a ``gp`` process started afterwards can read ``paths().gp``
 a running external session and :func:`install_into_pari` into cypari2.
 
 Setting ``DARMONPOINTS_QQUADRATIC_PATH`` to a ``qquadratic.gp`` file (or to the directory containing it) replaces the
-bundled copy, for instance by a development version of Q-Quadratic.
+bundled copy, for instance by a development version of Q-Quadratic. That file must take the library from
+``qquad_library`` when it is already set (as the bundled one does), or name it by an absolute path: an unpatched
+upstream ``qquadratic.gp``, which loads ``./libqquadratic-...so`` relative to the working directory, is refused.
+
+An external ``gp`` must be the one of this Sage environment (:func:`gp_executable`), not the first on ``PATH``.
 
 EXAMPLES::
 
@@ -19,6 +23,8 @@ EXAMPLES::
 """
 import importlib.machinery
 import os
+import re
+import sys
 from collections import namedtuple
 
 ENV_OVERRIDE = "DARMONPOINTS_QQUADRATIC_PATH"
@@ -60,6 +66,27 @@ def _pari_version():
     return tuple(int(a) for a in pari.version())[:3]
 
 
+def gp_executable():
+    r"""
+    The ``gp`` of the active Sage environment, i.e. of the PARI that cypari2 and the bundled library use (which may
+    differ from the first ``gp`` on ``PATH``). ``FileNotFoundError`` if the environment has none.
+
+    EXAMPLES::
+
+        sage: import os
+        sage: from darmonpoints.qquadratic import gp_executable
+        sage: os.access(gp_executable(), os.X_OK)
+        True
+    """
+    from sage.env import SAGE_LOCAL
+
+    candidates = [os.path.join(prefix, "bin", "gp") for prefix in (sys.prefix, SAGE_LOCAL)]
+    for path in candidates:
+        if os.access(path, os.X_OK):
+            return path
+    raise FileNotFoundError("darmonpoints: no gp in the Sage environment (looked for %s)" % ", ".join(candidates))
+
+
 def paths():
     r"""
     The files of Q-Quadratic to use, and export the location of its library to the environment (inherited by ``gp``
@@ -83,6 +110,11 @@ def paths():
             gp = os.path.join(gp, "qquadratic.gp")
         if not os.path.isfile(gp):
             raise FileNotFoundError("%s=%r: no file %s" % (ENV_OVERRIDE, override, gp))
+        with open(gp, errors="replace") as f:
+            if re.search(r'^\s*qquad_library\s*=\s*strprintf\("\./', f.read(), re.M):
+                raise ValueError("%s=%r: %s loads the library relative to the working directory (unpatched upstream); "
+                                 "replace that line by the statements of the bundled qquadratic.gp (VENDORED.md)"
+                                 % (ENV_OVERRIDE, override, gp))
         library = os.path.join(os.path.dirname(gp), "libqquadratic-%d-%d-%d.so" % version)
         if not os.path.isfile(library):
             library = None
@@ -110,18 +142,18 @@ def gp_string(s):
     return '"%s"' % s.replace("\\", "\\\\").replace('"', '\\"')
 
 
-def _gp_error(output):
+def gp_error(output):
     r"""
     Whether GP's printed ``output`` reports an error. A warning does not hide an error printed with it.
 
     TESTS::
 
-        sage: from darmonpoints.qquadratic import _gp_error
-        sage: _gp_error("  ***   Warning: increasing stack size to 16000000.")
+        sage: from darmonpoints.qquadratic import gp_error
+        sage: gp_error("  ***   Warning: increasing stack size to 16000000.")
         False
-        sage: _gp_error("  *** install: Warning: [install] updating 'addoo' prototype; module not reloaded.")
+        sage: gp_error("  *** install: Warning: [install] updating 'addoo' prototype; module not reloaded.")
         False
-        sage: _gp_error("  ***   Warning: new maximum stack size.\n  ***   at top-level: f()\n  ***   not a function")
+        sage: gp_error("  ***   Warning: new maximum stack size.\n  ***   at top-level: f()\n  ***   not a function")
         True
     """
     return any("***   " in line and "Warning" not in line for line in output.splitlines())
@@ -158,7 +190,7 @@ def install_into_gp(gp, embedding_labels=False):
         commands.append("\\r %s" % p.embedding_labels)
     for command in commands:
         out = str(gp.eval(command))
-        if _gp_error(out):
+        if gp_error(out):
             raise RuntimeError("GP error while loading Q-Quadratic: %s: %s" % (command, out[:500]))
 
 

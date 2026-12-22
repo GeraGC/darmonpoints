@@ -5,7 +5,7 @@ parigp_version = version();
 \\ darmonpoints patch (see VENDORED.md): the library path is set by the loader darmonpoints.qquadratic
 if(type(qquad_library) != "t_STR", qquad_library = getenv("DARMONPOINTS_QQUADRATIC_LIB"));
 if(type(qquad_library) != "t_STR", error("Q-Quadratic: qquad_library is not set; load it with darmonpoints.qquadratic"));
-if(type(getenv("DARMONPOINTS_QQUADRATIC_PARI")) == "t_STR" && getenv("DARMONPOINTS_QQUADRATIC_PARI") != strprintf("%d.%d.%d", parigp_version[1], parigp_version[2], parigp_version[3]), error("Q-Quadratic: the library was built for PARI ", getenv("DARMONPOINTS_QQUADRATIC_PARI"), ", this gp is another version"));
+if(type(getenv("DARMONPOINTS_QQUADRATIC_PARI")) == "t_STR" && getenv("DARMONPOINTS_QQUADRATIC_PARI") != strprintf("%d.%d.%d", parigp_version[1], parigp_version[2], parigp_version[3]), qquad_library = "/nonexistent/Q-Quadratic-was-built-for-another-PARI"; error("Q-Quadratic: the library was built for PARI ", getenv("DARMONPOINTS_QQUADRATIC_PARI"), ", this gp is another version"));
 
 \\qq_base
 
