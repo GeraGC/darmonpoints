@@ -179,7 +179,11 @@
   "class": "zeta",
   "digits": 18,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p20|30a1|s-1|d53|e2": {
   "N": 21,
@@ -193,7 +197,11 @@
   "class": "zeta",
   "digits": 18,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p20|30a1|s-1|d77|e0": {
   "N": 21,
@@ -214,7 +222,11 @@
   "class": "zeta",
   "digits": 18,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p20|30a1|s-1|d77|e3": {
   "N": 21,
@@ -228,14 +240,22 @@
   "class": "zeta",
   "digits": 18,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p20|30a1|s-1|d77|e5": {
   "N": 21,
   "class": "zeta",
   "digits": 18,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p20|30a1|s-1|d77|e6": {
   "N": 21,
@@ -249,21 +269,33 @@
   "class": "zeta",
   "digits": 18,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p20|30a1|s-1|d93|e0": {
   "N": 21,
   "class": "zeta",
   "digits": 18,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p20|30a1|s-1|d93|e1": {
   "N": 21,
   "class": "zeta",
   "digits": 18,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p20|30a1|s-1|d93|e2": {
   "N": 21,
@@ -291,7 +323,11 @@
   "class": "zeta",
   "digits": 18,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p20|30a1|s1|d53|e2": {
   "N": 21,
@@ -305,7 +341,11 @@
   "class": "zeta",
   "digits": 18,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p20|30a1|s1|d77|e0": {
   "N": 21,
@@ -326,7 +366,11 @@
   "class": "zeta",
   "digits": 18,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p20|30a1|s1|d77|e3": {
   "N": 21,
@@ -340,14 +384,22 @@
   "class": "zeta",
   "digits": 18,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p20|30a1|s1|d77|e5": {
   "N": 21,
   "class": "zeta",
   "digits": 18,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p20|30a1|s1|d77|e6": {
   "N": 21,
@@ -361,21 +413,33 @@
   "class": "zeta",
   "digits": 18,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p20|30a1|s1|d93|e0": {
   "N": 21,
   "class": "zeta",
   "digits": 18,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p20|30a1|s1|d93|e1": {
   "N": 21,
   "class": "zeta",
   "digits": 18,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p20|30a1|s1|d93|e2": {
   "N": 21,
@@ -403,7 +467,11 @@
   "class": "zeta",
   "digits": 58,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p60|30a1|s-1|d53|e2": {
   "N": 61,
@@ -417,7 +485,11 @@
   "class": "zeta",
   "digits": 58,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p60|30a1|s-1|d77|e0": {
   "N": 61,
@@ -438,7 +510,11 @@
   "class": "zeta",
   "digits": 58,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p60|30a1|s-1|d77|e3": {
   "N": 61,
@@ -452,14 +528,22 @@
   "class": "zeta",
   "digits": 58,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p60|30a1|s-1|d77|e5": {
   "N": 61,
   "class": "zeta",
   "digits": 58,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p60|30a1|s-1|d77|e6": {
   "N": 61,
@@ -473,21 +557,33 @@
   "class": "zeta",
   "digits": 58,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p60|30a1|s-1|d93|e0": {
   "N": 61,
   "class": "zeta",
   "digits": 58,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p60|30a1|s-1|d93|e1": {
   "N": 61,
   "class": "zeta",
   "digits": 58,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p60|30a1|s-1|d93|e2": {
   "N": 61,
@@ -515,7 +611,11 @@
   "class": "zeta",
   "digits": 58,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p60|30a1|s1|d53|e2": {
   "N": 61,
@@ -529,7 +629,11 @@
   "class": "zeta",
   "digits": 58,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p60|30a1|s1|d77|e0": {
   "N": 61,
@@ -550,7 +654,11 @@
   "class": "zeta",
   "digits": 58,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p60|30a1|s1|d77|e3": {
   "N": 61,
@@ -564,14 +672,22 @@
   "class": "zeta",
   "digits": 58,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p60|30a1|s1|d77|e5": {
   "N": 61,
   "class": "zeta",
   "digits": 58,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p60|30a1|s1|d77|e6": {
   "N": 61,
@@ -585,21 +701,33 @@
   "class": "zeta",
   "digits": 58,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p60|30a1|s1|d93|e0": {
   "N": 61,
   "class": "zeta",
   "digits": 58,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p60|30a1|s1|d93|e1": {
   "N": 61,
   "class": "zeta",
   "digits": 58,
   "k": 0,
-  "zeta_order": 1
+  "replaces": {
+   "note": "reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c); ratio to old class is -1",
+   "zeta_order": 1
+  },
+  "zeta_order": 2
  },
  "561_p60|30a1|s1|d93|e2": {
   "N": 61,

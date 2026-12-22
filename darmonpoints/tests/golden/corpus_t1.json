@@ -393,8 +393,8 @@
    },
    {
     "path": "refs/dp/expected_classes.json",
-    "sha256": "b0db4bc0349606e441953547ef6fa391650bd1f49c03b414033081d6211ad314",
-    "origin": "baseline recompute 5557b08 (Magma forbidden, a13, 2026-12-22, WP 0a review fix): per point class / k / zeta order / compared precision N / digits"
+    "sha256": "093c930ecbd1ef0fbfb8203c52cad710186f82a8b5fa406b79d18c219672bc1d",
+    "origin": "baseline recompute 5557b08 (Magma forbidden, a13, 2026-12-22, WP 0a review fix): per point class / k / zeta order / compared precision N / digits; 561_p20 and 561_p60 re-frozen 2026-12-22 (s0/t1-12-refreeze): reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c), 32 points changed zeta_order 1 -> 2 (ratio -1), old class kept per point under 'replaces'"
    }
   ],
   "tier": "T1",
@@ -492,8 +492,8 @@
    },
    {
     "path": "refs/dp/expected_classes.json",
-    "sha256": "b0db4bc0349606e441953547ef6fa391650bd1f49c03b414033081d6211ad314",
-    "origin": "baseline recompute 5557b08 (Magma forbidden, a13, 2026-12-22, WP 0a review fix): per point class / k / zeta order / compared precision N / digits"
+    "sha256": "093c930ecbd1ef0fbfb8203c52cad710186f82a8b5fa406b79d18c219672bc1d",
+    "origin": "baseline recompute 5557b08 (Magma forbidden, a13, 2026-12-22, WP 0a review fix): per point class / k / zeta order / compared precision N / digits; 561_p20 and 561_p60 re-frozen 2026-12-22 (s0/t1-12-refreeze): reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c), 32 points changed zeta_order 1 -> 2 (ratio -1), old class kept per point under 'replaces'"
    }
   ],
   "tier": "T1",
@@ -549,8 +549,8 @@
    },
    {
     "path": "refs/dp/expected_classes.json",
-    "sha256": "b0db4bc0349606e441953547ef6fa391650bd1f49c03b414033081d6211ad314",
-    "origin": "baseline recompute 5557b08 (Magma forbidden, a13, 2026-12-22, WP 0a review fix): per point class / k / zeta order / compared precision N / digits"
+    "sha256": "093c930ecbd1ef0fbfb8203c52cad710186f82a8b5fa406b79d18c219672bc1d",
+    "origin": "baseline recompute 5557b08 (Magma forbidden, a13, 2026-12-22, WP 0a review fix): per point class / k / zeta order / compared precision N / digits; 561_p20 and 561_p60 re-frozen 2026-12-22 (s0/t1-12-refreeze): reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c), 32 points changed zeta_order 1 -> 2 (ratio -1), old class kept per point under 'replaces'"
    }
   ],
   "tier": "T1",
@@ -641,8 +641,8 @@
    },
    {
     "path": "refs/dp/expected_classes.json",
-    "sha256": "b0db4bc0349606e441953547ef6fa391650bd1f49c03b414033081d6211ad314",
-    "origin": "baseline recompute 5557b08 (Magma forbidden, a13, 2026-12-22, WP 0a review fix): per point class / k / zeta order / compared precision N / digits"
+    "sha256": "093c930ecbd1ef0fbfb8203c52cad710186f82a8b5fa406b79d18c219672bc1d",
+    "origin": "baseline recompute 5557b08 (Magma forbidden, a13, 2026-12-22, WP 0a review fix): per point class / k / zeta order / compared precision N / digits; 561_p20 and 561_p60 re-frozen 2026-12-22 (s0/t1-12-refreeze): reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c), 32 points changed zeta_order 1 -> 2 (ratio -1), old class kept per point under 'replaces'"
    }
   ],
   "tier": "T1",
@@ -790,8 +790,8 @@
    },
    {
     "path": "refs/dp/expected_classes.json",
-    "sha256": "b0db4bc0349606e441953547ef6fa391650bd1f49c03b414033081d6211ad314",
-    "origin": "baseline recompute 5557b08 (Magma forbidden, a13, 2026-12-22, WP 0a review fix): per point class / k / zeta order / compared precision N / digits"
+    "sha256": "093c930ecbd1ef0fbfb8203c52cad710186f82a8b5fa406b79d18c219672bc1d",
+    "origin": "baseline recompute 5557b08 (Magma forbidden, a13, 2026-12-22, WP 0a review fix): per point class / k / zeta order / compared precision N / digits; 561_p20 and 561_p60 re-frozen 2026-12-22 (s0/t1-12-refreeze): reps from datasets/arith_groups_v2 (stored PARI reps, WP 0c), 32 points changed zeta_order 1 -> 2 (ratio -1), old class kept per point under 'replaces'"
    }
   ],
   "tier": "T1",
