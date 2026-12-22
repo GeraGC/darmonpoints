@@ -2,7 +2,7 @@ import random
 import unittest
 
 import sage.all  # noqa: F401
-from sage.all import QQ, ZZ, PolynomialRing, Qp, Qq
+from sage.all import QQ, ZZ, PolynomialRing, Qp, Qq, Zmod
 
 from darmonpoints.cohomology_arithmetic import lift_guard_digits
 from darmonpoints.core.errors import PrecisionError
@@ -100,3 +100,17 @@ class TestCertified(unittest.TestCase):
         self.assertRaises(PrecisionError, Certified, K(1).add_bigoh(3), 4)
         self.assertRaises(ZeroDivisionError, lambda: z / 0)
         self.assertRaises(TypeError, lambda: z + Certified(Qp(7, 20)(1)))
+
+    def test_raw_inexact_operands(self):
+        K = Qp(5, 20)
+        x = Certified(K(1), 20)
+        z = K(0).add_bigoh(3)
+        for c in (x + z, z + x, x - z, z - x, x * z, z * x):
+            self.assertEqual(c.prec, 3)
+        self.assertRaises(PrecisionError, lambda: x / z)
+        self.assertRaises(PrecisionError, lambda: z / Certified(z))
+        self.assertEqual((x + (2 + z)).prec, 3)
+        self.assertEqual((x + Zmod(5 ** 3)(0)).prec, 3)
+        for exact in (0, ZZ(0), QQ(0), K(0)):
+            self.assertEqual(((x + exact).prec, (x * exact).prec), (20, 20))
+            self.assertRaises(ZeroDivisionError, lambda: x / exact)

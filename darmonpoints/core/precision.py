@@ -17,8 +17,10 @@ computed representative.
   `\min_{k \geq 0} (p^k r - e k)`, the smallest valuation of the terms of `\log(1 + O(\pi^r))`;
 - `\exp a`: needs `v(a) > e/(p-1)` and `A > e/(p-1)`; precision `A`.
 
-Exact operands (integers, rationals) have no error. A result never claims more than the precision cap of the
-parent allows.
+Exact operands (integers, rationals, the exact zero) have no error. Any other operand which is not a
+:class:`Certified` is converted to the parent and trusted only to its ``precision_absolute()``, so that for
+instance `O(p^3)` is not taken to be zero. The result of an operation never claims more than the precision cap
+of the parent allows.
 
 EXAMPLES::
 
@@ -31,6 +33,14 @@ EXAMPLES::
     Traceback (most recent call last):
     ...
     PrecisionError: cannot invert a value that vanishes modulo its precision
+
+An inexact operand which vanishes modulo its precision still has an error::
+
+    sage: x = Certified(K(1), 20); z = K(0).add_bigoh(3)
+    sage: (x + z).prec, (x - z).prec, (x * z).prec
+    (3, 3, 3)
+    sage: (x + 0).prec, (x * 0).prec
+    (20, 20)
 """
 
 from sage.rings.infinity import Infinity
@@ -79,7 +89,13 @@ def cocycle_loss(p, n):
 
 def integration_loss(p, n):
     r"""
-    `\lfloor \log_p n \rfloor`, the digits lost by integrating against ``n`` moments (`n - ` this is right).
+    `\lfloor \log_p n \rfloor`, the digits lost by integrating against ``n`` moments.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.core.precision import integration_loss
+        sage: integration_loss(3, 8), integration_loss(3, 9)
+        (1, 2)
     """
     n = ZZ(n)
     if n < 1:
@@ -101,6 +117,8 @@ class Certified:
         if prec is None:
             # an exact zero is only known to the precision cap of the field
             prec = x.parent().precision_cap() if known == Infinity else known
+        elif known == Infinity:
+            prec = min(prec, x.parent().precision_cap())
         elif prec > known:
             raise PrecisionError("the element is only known to precision %s" % known)
         self._prec = int(prec)
@@ -117,12 +135,25 @@ class Certified:
     def element(self):
         r"""
         The value as an element of the parent, with its error term.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.core.precision import Certified
+            sage: Certified(Qp(5, 20)(7), 2).element()
+            2 + 5 + O(5^2)
         """
         return self._x.add_bigoh(self._prec)
 
     def valuation(self):
         r"""
         The valuation of the representative, or ``prec`` if it vanishes modulo `\pi^{prec}`.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.core.precision import Certified
+            sage: K = Qp(5, 20)
+            sage: Certified(K(50), 9).valuation(), Certified(K(50), 1).valuation()
+            (2, 1)
         """
         x = self.element()
         return self._prec if x.is_zero() else int(x.valuation())
@@ -138,8 +169,9 @@ class Certified:
             if other.parent() is not self.parent():
                 raise TypeError("values of different p-adic fields")
             return other
-        x = self.parent()(other)  # exact: no error of its own
-        return Certified(x, x.precision_absolute()) if not x.is_zero() else None
+        x = self.parent()(other)
+        # only the exact zero has infinite precision (None); anything else is wrapped with the precision it has
+        return None if x.precision_absolute() == Infinity else Certified(x)
 
     def __neg__(self):
         return self._result(-self._x, self._prec)
@@ -173,6 +205,15 @@ class Certified:
     __rmul__ = __mul__
 
     def inverse(self):
+        r"""
+        The inverse.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.core.precision import Certified
+            sage: Certified(Qp(5, 20)(5), 10).inverse().prec
+            8
+        """
         v = self.valuation()
         if v >= self._prec:
             raise PrecisionError("cannot invert a value that vanishes modulo its precision")
