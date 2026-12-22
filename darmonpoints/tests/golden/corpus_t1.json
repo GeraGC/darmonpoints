@@ -393,7 +393,7 @@
    },
    {
     "path": "refs/dp/expected_classes.json",
-    "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+    "sha256": "b0db4bc0349606e441953547ef6fa391650bd1f49c03b414033081d6211ad314",
     "origin": "baseline recompute 5557b08 (Magma forbidden, a13, 2026-12-22, WP 0a review fix): per point class / k / zeta order / compared precision N / digits"
    }
   ],
@@ -492,7 +492,7 @@
    },
    {
     "path": "refs/dp/expected_classes.json",
-    "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+    "sha256": "b0db4bc0349606e441953547ef6fa391650bd1f49c03b414033081d6211ad314",
     "origin": "baseline recompute 5557b08 (Magma forbidden, a13, 2026-12-22, WP 0a review fix): per point class / k / zeta order / compared precision N / digits"
    }
   ],
@@ -549,7 +549,7 @@
    },
    {
     "path": "refs/dp/expected_classes.json",
-    "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+    "sha256": "b0db4bc0349606e441953547ef6fa391650bd1f49c03b414033081d6211ad314",
     "origin": "baseline recompute 5557b08 (Magma forbidden, a13, 2026-12-22, WP 0a review fix): per point class / k / zeta order / compared precision N / digits"
    }
   ],
@@ -641,7 +641,7 @@
    },
    {
     "path": "refs/dp/expected_classes.json",
-    "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+    "sha256": "b0db4bc0349606e441953547ef6fa391650bd1f49c03b414033081d6211ad314",
     "origin": "baseline recompute 5557b08 (Magma forbidden, a13, 2026-12-22, WP 0a review fix): per point class / k / zeta order / compared precision N / digits"
    }
   ],
@@ -790,7 +790,7 @@
    },
    {
     "path": "refs/dp/expected_classes.json",
-    "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+    "sha256": "b0db4bc0349606e441953547ef6fa391650bd1f49c03b414033081d6211ad314",
     "origin": "baseline recompute 5557b08 (Magma forbidden, a13, 2026-12-22, WP 0a review fix): per point class / k / zeta order / compared precision N / digits"
    }
   ],
