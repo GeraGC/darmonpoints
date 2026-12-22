@@ -203,7 +203,7 @@ class FieldIsomorphismTests(unittest.TestCase):
             got = outcome(nf.field_isomorphism, K, K, 2, convention(error))
             self.assertEqual(got[0] == "ok", ok, (error, got))
             if not ok:
-                self.assertEqual(got[1], "ArithmeticError")
+                self.assertEqual(got[1], "PrecisionError")
 
     def test_agreement_is_relative(self):
         """``sqrt D`` of positive valuation (p^2 divides D): the agreement is that of the ratio, so the common power

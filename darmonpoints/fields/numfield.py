@@ -27,6 +27,8 @@ from sage.rings.integer_ring import ZZ
 from sage.rings.polynomial.polynomial_ring_constructor import PolynomialRing
 from sage.rings.rational_field import QQ
 
+from darmonpoints.core.errors import PrecisionError
+
 __all__ = [
     "is_smooth",
     "real_part",
@@ -166,8 +168,9 @@ def field_isomorphism(K_from, K_to, D, embed_sqrt):
     sending ``embed_sqrt(K_from, D)`` to ``embed_sqrt(K_to, D)``.
 
     ``embed_sqrt`` is the convention choosing `\sqrt{D}` in a p-adic field (it belongs to the p-adic layer and is
-    passed in). Raises ``ValueError`` if the fields are not isomorphic in this way and ``ArithmeticError`` if neither
-    of the two embeddings agrees with the convention to more than half the precision cap of ``K_to``.
+    passed in). Raises ``ValueError`` if the fields are not isomorphic in this way and
+    :class:`~darmonpoints.core.errors.PrecisionError` (an ``ArithmeticError``) if neither of the two embeddings agrees
+    with the convention to at least half the precision cap of ``K_to``.
 
     EXAMPLES::
 
@@ -192,7 +195,7 @@ def field_isomorphism(K_from, K_to, D, embed_sqrt):
         if best is None or d > best[0]:
             best = (d, phi)
     if best[0] < K_to.precision_cap() // 2:
-        raise ArithmeticError(f"no isomorphism fixes sqrt({D}) (best agreement {best[0]} digits)")
+        raise PrecisionError(f"no isomorphism fixes sqrt({D}) (best agreement {best[0]} digits)")
     return best[1]
 
 
