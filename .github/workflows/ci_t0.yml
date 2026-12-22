@@ -26,7 +26,8 @@ jobs:
           sage -python -m pip install --no-deps -v .
       - name: doctest
         # The installed package (with its compiled extensions), from outside
-        # the checkout so that the sources are not imported instead.
+        # the checkout so that the sources are not imported instead. (Recent
+        # sage launchers have no -t option.)
         run: |
           cd "$RUNNER_TEMP"
-          sage -t -p 4 "$(sage -python -c 'import darmonpoints, os; print(os.path.dirname(darmonpoints.__file__))')"
+          sage -python -m sage.doctest -p 4 "$(sage -python -c 'import darmonpoints, os; print(os.path.dirname(darmonpoints.__file__))')"
