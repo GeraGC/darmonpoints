@@ -14,8 +14,19 @@ readme = "README.md"
 requires-python = ">=3.9"
 dependencies = []
 
-[tool.setuptools]
-packages = [
-    "darmonpoints",
-    "darmonpoints.groups",
+# Every directory with an __init__.py is packaged (checked by
+# darmonpoints/tests/packaging). The extensions are declared in setup.py.
+[tool.setuptools.packages.find]
+include = ["darmonpoints", "darmonpoints.*"]
+namespaces = false
+
+[tool.setuptools.package-data]
+darmonpoints = [
+    "config.ini",
+    "**/*.pyx",
+    "**/*.pxd",
+    "**/*.gp",
+    "fdom/*",
+    "tables/*.sage",
+    "KleinianGroups-1.0/**/*",
 ]

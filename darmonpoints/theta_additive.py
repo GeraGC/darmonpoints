@@ -76,6 +76,14 @@ def log_principal(u, prec=None):
     computed with the power series of log(1 + y).
 
     This is much faster than u.log() for extensions of extensions.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.theta_additive import log_principal
+        sage: K = Qq(5^2, 10, names='g')
+        sage: u = K(1 + 5 * K.gen())
+        sage: log_principal(u) == u.log()
+        True
     """
     K = u.parent()
     p, e = _ramification_data(K)
@@ -107,6 +115,14 @@ def log_principal(u, prec=None):
 def exp_small(s, prec=None):
     r"""
     Exponential of s, which is assumed to have valuation > e / (p - 1).
+
+    EXAMPLES::
+
+        sage: from darmonpoints.theta_additive import exp_small, log_principal
+        sage: K = Qq(5^2, 10, names='g')
+        sage: u = K(1 + 5 * K.gen())
+        sage: exp_small(log_principal(u)) == u
+        True
     """
     K = s.parent()
     p, e = _ramification_data(K)

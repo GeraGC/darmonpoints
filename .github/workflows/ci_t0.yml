@@ -1,0 +1,32 @@
+# Build and doctests in the SageMath docker image.
+#
+# DISABLED: manual runs only (workflow_dispatch); no secrets, no push. Not yet run.
+#
+# This is only a part of scripts/ci_t0.sh: the golden tier T0 and the interface
+# freeze need level-computations and the datasets, which are private, so they
+# run only locally.
+name: CI T0 (build and doctests)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  build-and-doctest:
+    runs-on: ubuntu-latest
+    container:
+      image: sagemath/sagemath:10.7
+      options: --user root
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+      - name: build and install
+        run: |
+          export PARI_PREFIX="$(sage -c 'from sage.env import SAGE_LOCAL; print(SAGE_LOCAL)')"
+          sage -python -m pip install --no-deps -v .
+      - name: doctest
+        # The installed package (with its compiled extensions), from outside
+        # the checkout so that the sources are not imported instead.
+        run: |
+          cd "$RUNNER_TEMP"
+          sage -t -p 4 "$(sage -python -c 'import darmonpoints, os; print(os.path.dirname(darmonpoints.__file__))')"
