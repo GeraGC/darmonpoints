@@ -7,6 +7,7 @@ counterparts of the one-off scripts that produced the frozen references (``darmo
 """
 from __future__ import annotations
 
+import os
 import time
 
 
@@ -52,9 +53,11 @@ def _embeddings(D_B, N, d):
 
 
 def no_magma_hecke_reps(G):
-    """The stored groups carry a lazy Magma, and get_hecke_reps defaults to use_magma=True (element_of_norm through
-    Magma's ElementOfNorm). Force the long-enumeration path of element_of_norm on both groups of the BigArithGroup.
-    (Baseline behaviour: without this the cycle smoothing and the homology kernel raise MagmaForbiddenError.)"""
+    """Historical driver workaround (WP 0a), OFF by default since WP 0h: get_hecke_reps now resolves use_magma itself
+    (Magma forbidden or no session -> PARI/enumeration), so the runner needs no patch. Set GOLDEN_LEGACY_HECKE_PATCH=1
+    to force use_magma=False on both groups, for comparison with the pre-0h baseline."""
+    if not os.environ.get('GOLDEN_LEGACY_HECKE_PATCH'):
+        return
     for H in [x for x in (G.Gn, getattr(G, "Gpn", None)) if x is not None]:
         H.get_hecke_reps = (lambda l, use_magma=True, g0=None, progress=False, _o=H.get_hecke_reps:
                             _o(l, use_magma=False, g0=g0, progress=progress))

@@ -229,7 +229,11 @@ def find_curve(
     try:
         ker = [
             inverse_shapiro(G, o)
-            for o in get_homology_kernel(G, hecke_data=kwargs.get("hecke_data", None))
+            for o in get_homology_kernel(
+                G,
+                hecke_data=kwargs.get("hecke_data", None),
+                use_magma=use_magma,
+            )
         ]
     except Exception as e:
         if quit_when_done:

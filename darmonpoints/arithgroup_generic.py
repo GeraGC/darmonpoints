@@ -439,8 +439,52 @@ class ArithGroup_generic(AlgebraicGroup):
             else:
                 yield prod([Ugens[i] for i in v], self.B.one())
 
+    def _effective_use_magma(self, use_magma):
+        r"""
+        The value of ``use_magma`` that is actually used: ``True`` is turned into ``False`` when
+        Magma is forbidden (``DARMONPOINTS_FORBID_MAGMA``) or when the group has no Magma session
+        to ask (a group built without Magma), unless the group works through PARI (then ``True`` is
+        PARI's route and is kept). ``None`` means the default, ``True``. With Magma allowed and a
+        session, nothing changes.
+
+        TESTS::
+
+            sage: from darmonpoints.sarithgroup import ArithGroup
+            sage: G = ArithGroup(QQ,6,None,5)
+            sage: G._effective_use_magma(None), G._effective_use_magma(False)
+            (True, False)
+        """
+        if use_magma is None:
+            use_magma = True
+        if not use_magma:
+            return False
+        try:
+            if self._is_pari_backend():
+                return True
+        except AttributeError:
+            pass
+        return not self._magma_unavailable()
+
+    def _magma_unavailable(self):
+        r"""
+        True when Magma is forbidden (``DARMONPOINTS_FORBID_MAGMA``) or this group has no Magma
+        session to ask (same rule as ``_effective_use_magma``, without the ``use_magma`` argument).
+        """
+        from .groups.store import magma_forbidden
+
+        if magma_forbidden():
+            return True
+        if "magma" in self.__dict__ and self.__dict__["magma"] is None:
+            return True
+        return False
+
     @cached_method(
-        key=lambda self, l, use_magma, g0, progress: (self, l, use_magma, g0)
+        key=lambda self, l, use_magma, g0, progress: (
+            self,
+            l,
+            self._effective_use_magma(use_magma),
+            g0,
+        )
     )
     def get_hecke_reps(self, l, use_magma=True, g0=None, progress=False):  # generic
         r"""
@@ -459,11 +503,15 @@ class ArithGroup_generic(AlgebraicGroup):
             sage: reps_g0[0] == reps[1], reps_g0 == reps, G.get_hecke_reps(11) == reps
             (True, False, True)
         """
+        use_magma = self._effective_use_magma(use_magma)
         if is_infinity(l):
             reps = [self.non_positive_unit()]
         elif l == -Infinity:
             reps = [self.wp()]
         else:
+            if g0 is None and self._magma_unavailable():
+                # only without Magma: with Magma allowed the behaviour is unchanged
+                g0 = self._stored_hecke_g0(l)
             if g0 is None:
                 g0 = self.element_of_norm(l, use_magma=use_magma, force_sign=True)
             reps = [g0]
@@ -508,10 +556,29 @@ class ArithGroup_generic(AlgebraicGroup):
                 )
         return tuple([set_immutable(o) for o in reps])
 
+    def _stored_hecke_g0(self, l):
+        r"""
+        The element of norm ``l`` of the order of this group taken from the Hecke representatives
+        stored with the S-arithmetic group (see ``install_stored_hecke_reps``), or None. Only
+        groups that have no stored representatives of their own (the group of level pN under
+        Shapiro) have such hints.
+        """
+        hints = self.__dict__.get("_stored_hecke_g0_hints")
+        if not hints:
+            return None
+        try:
+            l = ZZ(l)
+        except TypeError:
+            return None
+        for g in hints.get(l, ()):
+            if self._is_in_order(g):
+                return g
+        return None
+
     @cached_method(
         key=lambda self, ell, hecke_reps, use_magma, g0: (
             ell,
-            use_magma,
+            self._effective_use_magma(use_magma),
             hecke_reps,
             g0,
         )

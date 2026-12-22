@@ -82,8 +82,14 @@ def construct_homology_cycle(
     max_n=None,
     elliptic_curve=None,
     smoothen_prime=None,
+    use_magma=None,
     **kwargs,
 ):
+    # use_magma: for the Hecke representatives (smoothing, Hecke polynomial). None = default
+    # (Magma if the group has a session and Magma is allowed, else PARI/enumeration); it is also
+    # given to embed_order when explicit.
+    if use_magma is not None:
+        kwargs["use_magma"] = use_magma
     F_to_Qp = G.base_ring_local_embedding(prec)
     # Group elements act on points through their embedding at the default
     # precision of G (that of the most precise embedding computed so far,
@@ -139,7 +145,7 @@ def construct_homology_cycle(
     assert ans.is_cycle()
     # Do hecke_smoothen to kill Eisenstein part
     if q1 != 1:
-        ans = ans.hecke_smoothen(q1, prec=prec)
+        ans = ans.hecke_smoothen(q1, prec=prec, use_magma=use_magma)
 
     if elliptic_curve is None:
         # Find zero degree equivalent
@@ -166,7 +172,7 @@ def construct_homology_cycle(
                 break
         f0 = f.parent()(1)
         for g, e in f.factor():
-            ans = ans.act_by_poly_hecke(q1, g**e, prec=prec)
+            ans = ans.act_by_poly_hecke(q1, g**e, prec=prec, use_magma=use_magma)
             f0 *= g**e
             try:
                 ans, n = ans.zero_degree_equivalent(allow_multiple=True)

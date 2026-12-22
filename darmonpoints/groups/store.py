@@ -765,6 +765,11 @@ def install_stored_hecke_reps(G, validate=True):
             validate_hecke_reps(Gn, l, reps)
         for use_magma in (True, False):
             Gn.get_hecke_reps.set_cache(reps, l, use_magma, None, False)
+        # The group of level pN (the small group, used by the Hecke operators under Shapiro) is
+        # seeded through an element of norm l: the stored ones that lie in its order.
+        Gpn = G.small_group()
+        if Gpn is not Gn:
+            Gpn.__dict__.setdefault("_stored_hecke_g0_hints", {})[l] = tuple(reps)
         done.append(int(l))
     return done
 
