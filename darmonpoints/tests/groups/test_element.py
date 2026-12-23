@@ -403,12 +403,16 @@ class TestBuiltGroups(unittest.TestCase):
         label, G = [g for g in self.groups if g[0] == "Gamma0(11) matrices"][0]
         for g in G.gens():
             q = g.quaternion_rep
-            for kw in ({"quaternion_rep": q}, {"quaternion_rep": 2 * q}, {"quaternion_rep": q / 2}):
+            # OLD DEFECT, ported: F(matrix) fails, so a consistent (word, matrix) pair is always rejected as inconsistent
+            for kw in ({"quaternion_rep": q}, {"quaternion_rep": 2 * q}, {"quaternion_rep": q / 2}, {"quaternion_rep": q, "word_rep": [1]}):
                 o = outcome(G.element_class, G, check=True, **kw)
                 nw = outcome(GroupElement, G, check=True, **kw)
                 self.assertEqual(o[0], nw[0], (kw, o, nw))
                 if o[0] == "err":
                     self.assertTrue(issubclass(nw[1], o[1]), (kw, o, nw))
+                if "word_rep" in kw:
+                    self.assertEqual(o[0], "err")
+                    self.assertIs(nw[1], InconsistentElementError)
                 count("element_check_true_matrix")
 
     def test_pow_and_mul_errors(self):
