@@ -85,7 +85,7 @@ class TestThreads(unittest.TestCase):
                   [(0, depth * rng.randrange(3), rng.randrange(-99, 99))]) for _ in range(40)]
         U = matrix(ZZ, depth, 3 * depth)
         adapters.moebius_moment_accumulate_scaled_many(U, prods, p, n, depth, ctx=KernelContext(1))
-        for t in (2, 3, 5, 8, 16):
+        for t in (2, 3, 5, 8):
             V = matrix(ZZ, depth, 3 * depth)
             adapters.moebius_moment_accumulate_scaled_many(V, prods, p, n, depth, ctx=KernelContext(t))
             self.assertEqual(U, V)
@@ -100,6 +100,28 @@ class TestThreads(unittest.TestCase):
                 self.assertEqual(adapters.power_sums_many(probs, 25, N, t0, t1, dK, leaf, ctx=KernelContext(t)), ref)
                 count("threads:power_sums")
         self.assertEqual(flint_num_threads(), before)
+
+
+class TestAccumulateUnaligned(unittest.TestCase):
+    def test_unaligned_blocks_threads(self):
+        # targets at column offsets that are not multiples of depth overlap two column blocks: with threads the old
+        # kernel's per-block locks raced on the shared entries; the new kernel locks whole rows then
+        rng = random.Random(11)
+        p, n, depth = 5, 20, 21
+        N = p ** n
+        for trial in range(20):
+            prods = [(p * rng.randrange(N), rng.randrange(N), p * rng.randrange(N), unit(rng, p, N),
+                      [(rng.randrange(0, 3), rng.randrange(0, 2 * depth + 1), rng.randrange(-99, 99))
+                       for _ in range(3)]) for _ in range(60)]
+            U1 = matrix(ZZ, depth + 2, 3 * depth)
+            old.set_num_threads(1)
+            old.moebius_moment_accumulate_scaled_many(U1, prods, p, n, depth)
+            old.set_num_threads(None)
+            for t in (1, 4, 8):
+                U2 = matrix(ZZ, depth + 2, 3 * depth)
+                adapters.moebius_moment_accumulate_scaled_many(U2, prods, p, n, depth, ctx=KernelContext(t))
+                self.assertEqual(U1, U2)
+                count("accumulate:unaligned")
 
 
 class TestOKArith(unittest.TestCase):

@@ -92,11 +92,16 @@ ctypedef struct _accumulate_args:
     slong depth
     slong ncolblocks
     slong nlocks
+    int aligned        # all the column offsets are multiples of depth
     pthread_mutex_t * locks
 
 
 cdef inline pthread_mutex_t * _row_lock(_accumulate_args * A, slong row, slong col) noexcept nogil:
-    return A.locks + ((row * A.ncolblocks + col // A.depth) % A.nlocks)
+    # one lock per (row, block of columns) when the blocks are aligned; else per row (blocks at unaligned
+    # offsets overlap two column blocks: the old kernel's per-block lock let two threads add to the same entry)
+    if A.aligned:
+        return A.locks + ((row * A.ncolblocks + col // A.depth) % A.nlocks)
+    return A.locks + (row % A.nlocks)
 
 
 cdef void _accumulate_worker(slong k, void * vargs) noexcept nogil:
@@ -197,11 +202,14 @@ def accumulate_scaled(ctx, Matrix_integer_dense U, FmpzVec mats, tstart, rows, c
     for k in range(nprods):
         if tstart[k + 1] < tstart[k]:
             raise ValueError("tstart must be non-decreasing")
+    args.aligned = 1
     for tt in range(ntargets):
         r0 = rows[tt]
         c0 = cols[tt]
         if r0 < 0 or c0 < 0 or r0 + depth > U._nrows or c0 + depth > U._ncols:
             raise IndexError("block out of range")
+        if c0 % depth:
+            args.aligned = 0
     args.U = &U._matrix[0]
     args.n = n
     args.depth = depth
