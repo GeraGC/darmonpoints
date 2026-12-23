@@ -1003,5 +1003,60 @@ class TestRamifiedLifts(unittest.TestCase):
         self._run_series("exp", mk, lambda f: f.exp(), oracle, 37007)
 
 
+
+class TestFlatKernelLayout(unittest.TestCase):
+    """Review fix (alignment with WP 1b2's kernel contract, padic/kernels/README.md on branch s1/1b2-kernels): the
+    relation of ``to_flat`` to 1b2's point buffers, pinned. 1b2: points of ``Z[g]/(g^2 - t1 g - t0)`` (``dK = 2``) or
+    ``Z`` (``dK = 1``) as pairs ``(x0, x1)`` in the basis ``1, g``, stride 2 (``x1 = 0`` when ``dK = 1``), one modulus
+    ``N = p^n``. ``to_flat``: stride ``d``, basis ``pi^i g^j`` of ``ok_coordinates``, one modulus per coordinate.
+    - unramified quadratic fields with integral coefficients: the buffer IS a 1b2 point buffer (stride 2, coordinates
+      in ``1, g`` of the defining polynomial, all moduli ``p^N``);
+    - Q_p: stride 1 (a 1b2 buffer interleaves ``x1 = 0``);
+    - ramified quadratic fields: basis ``1, pi`` with moduli ``p^ceil(N/2), p^ceil((N-1)/2)`` (1b2 reduces both
+      coordinates modulo one ``p^n``).
+    The adapter (padding for ``d = 1``, one modulus for ``e = 2``) belongs to Stage 3b, where the series meet the
+    kernels."""
+
+    def test_unramified_quadratic_is_point_buffer(self):
+        from darmonpoints.padic.integers import ok_coordinates
+
+        rng = seeded(38001)
+        n_cmp = 0
+        for i in range(N_LIFT // 2):
+            p = (2, 3)[i % 2] if i % 3 != 2 else rng.choice(PRIMES)
+            kind = "Qq" if p == 2 else rng.choice(("Qq", "B1", "leg"))
+            cap = rng.choice((10, 20))
+            K = make_field(kind, p, cap)
+            P = K.defining_polynomial().change_ring(ZZ) if kind != "Qq" else K.modulus().change_ring(ZZ)
+            self.assertEqual((P.degree(), P.leading_coefficient()), (2, 1))  # Z[g]/(g^2 - t1 g - t0)
+            O = ok_coordinates(K)
+            self.assertEqual((O.d, list(O.basis)), (2, [K(1), K.gen()]))
+            N = rng.randint(1, cap)
+            self.assertEqual(O.moduli(N), [ZZ(p) ** N] * 2)
+            f = random_series(K, rng, rng.randint(1, 6), inexact_rate=0.0, low=0)
+            buf, shift = f.to_flat(N)
+            self.assertEqual((shift, len(buf)), (0, 2 * f.prec()))
+            for k, a in enumerate(f.coefficients()):
+                c = a.polynomial().padded_list(2) if a != 0 else [0, 0]
+                x = [ZZ(ci) % ZZ(p) ** N for ci in c]
+                self.assertEqual(buf[2 * k : 2 * k + 2], x, (kind, p, N, k, a))
+                n_cmp += 1
+        count("flat_kernel_layout_unramified_coefficients", n_cmp)
+
+    def test_qp_and_ramified_differences(self):
+        from darmonpoints.padic.integers import ok_coordinates
+
+        K = Qp(5, 10)
+        f = TruncatedSeries(K, [K(7), K(3), 0], 3)
+        buf, _ = f.to_flat(4)
+        self.assertEqual(buf, [7, 3, 0])  # stride 1: 1b2 would take [7, 0, 3, 0, 0, 0]
+        for p in (2, 3, 5):
+            L = make_field("eis", p, 20)
+            O = ok_coordinates(L)
+            self.assertEqual(list(O.basis), [L(1), L.uniformizer()])
+            for N in range(1, 12):
+                self.assertEqual(O.moduli(N), [ZZ(p) ** ((N + 1) // 2), ZZ(p) ** (N // 2)])
+
+
 if __name__ == "__main__":
     unittest.main()
