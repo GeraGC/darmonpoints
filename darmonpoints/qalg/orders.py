@@ -70,11 +70,14 @@ class Order:
 
     def __init__(self, algebra, M, level=None, seed=None):
         self.algebra = algebra
-        M = matrix(QQ, M)
+        if M.base_ring() is not ZZ:
+            M = matrix(QQ, M)
+            # integral matrices (orders inside PARI's maximal order) are kept over ZZ, as the old Eichler matrices
+            if all(c in ZZ for c in M.list()):
+                M = M.change_ring(ZZ)
         if M.nrows() != algebra.dim or M.ncols() != algebra.dim or M.det() == 0:
             raise ValueError("an order is given by a nonsingular %s x %s rational matrix" % (algebra.dim, algebra.dim))
-        # integral matrices (orders inside PARI's maximal order) stay over ZZ, as the old Eichler matrices
-        self.matrix = matrix(ZZ, M) if all(c in ZZ for c in M.list()) else M
+        self.matrix = M
         self.level = level
         self.seed = seed
         self._cache = {}
@@ -187,6 +190,11 @@ class Order:
         return self._cache["disc"]
 
     def eichler_level(self):
+        if "eichler_level" not in self._cache:
+            self._cache["eichler_level"] = self._eichler_level()
+        return self._cache["eichler_level"]
+
+    def _eichler_level(self):
         r"""
         The level `N` if the order is an Eichler order, else ``None``.
 

@@ -141,6 +141,14 @@ def nrd_forms(algebra, basis):
     """
     n = len(basis)
     d = algebra.degree
+    if algebra.F is QQ:
+        # exact Gram matrix of the reduced norm c0^2 - a c1^2 - b c2^2 + ab c3^2 in the basis: the same rationals
+        # as the old polarisation of reduced norms, with one matrix product
+        a, b = algebra.invariants()
+        C = matrix(QQ, n, 4, [c for x in basis for c in x.coefficient_tuple()])
+        G = C * matrix.diagonal(QQ, [1, -a, -b, a * b]) * C.transpose()
+        den = lcm([c.denominator() for c in G.list()] + [1])
+        return pari([(den * G).change_ring(ZZ)]), ZZ(den)
     nrds = [x.reduced_norm() for x in basis]
     M = [[None] * n for _ in range(n)]
     for i in range(n):

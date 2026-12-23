@@ -70,6 +70,7 @@ class QuaternionAlgebra:
                 settings = Settings()
             seed = settings.qalg.seed
         self.seed = seed
+        self._cache = {}
         self.F = F
         a, b = F(a), F(b)
         self.B = _SageQuaternionAlgebra(F, a, b)
@@ -94,7 +95,6 @@ class QuaternionAlgebra:
         ]
         self._Omax_mat = matrix(QQ, n, n, [self.flat_coordinates(o) for o in self.Omax_basis])
         self._Omax_mat_inv = self._Omax_mat.inverse()
-        self._cache = {}
 
     def __repr__(self):
         return "Quaternion algebra (%s, %s) over %s (PARI)" % (self.B.invariants() + (self.F,))
@@ -176,10 +176,14 @@ class QuaternionAlgebra:
         r"""
         The finite ramified primes (integers over `\QQ`, ideals of ``F`` otherwise), sorted as Sage does.
         """
-        return list(self.B.ramified_primes())
+        if "ramified_primes" not in self._cache:
+            self._cache["ramified_primes"] = list(self.B.ramified_primes())
+        return list(self._cache["ramified_primes"])
 
     def discriminant(self):
-        return self.B.discriminant()
+        if "discriminant" not in self._cache:
+            self._cache["discriminant"] = self.B.discriminant()
+        return self._cache["discriminant"]
 
     def real_places(self, prec=53):
         r"""

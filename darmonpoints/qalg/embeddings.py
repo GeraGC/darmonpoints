@@ -155,14 +155,33 @@ def local_embedding_type(F, d, P, K=None):
         sage: [local_embedding_type(QQ, d, 2) for d in (5, 17, 12, 8, 20, 68, 32)]
         [('inert', 0), ('split', 0), ('ramified', 0), ('ramified', 0), ('inert', 1), ('split', 1), ('ramified', 1)]
     """
+    if F is QQ and QQ(d) in ZZ and not ZZ(d).is_square():
+        # d_K = coredisc(d) is the discriminant of K = Q(sqrt d): kind from the Kronecker symbol (d_K / P) and
+        # v_P(d) = 2m + v_P(d_K) (no number field needed; d need only be a discriminant locally at P)
+        P = ZZ(P)
+        d = ZZ(d)
+        dK = ZZ(pari.coredisc(d))
+        vd, vdelta = d.valuation(P), dK.valuation(P)
+        if (vd - vdelta) % 2 != 0 or vd < vdelta:
+            raise ArithmeticError("d = %s is not a discriminant at %s" % (d, P))
+        kind = {1: "split", -1: "inert", 0: "ramified"}[kronecker_symbol(dK, P)]
+        return kind, (vd - vdelta) // 2
+    return _local_embedding_type_field(F, d, P, K)
+
+
+def _local_embedding_type_field(F, d, P, K=None):
+    # the general computation in K = F(sqrt d): kind from the primes above P, m from the relative discriminant
     if K is None:
         K = _quadratic_extension(F, d)
     if F is QQ:
         P = ZZ(P)
         delta = K.discriminant()
         vd, vdelta = QQ(d).valuation(P), ZZ(delta).valuation(P)
-        kr = kronecker_symbol(delta, P)
-        kind = {1: "split", -1: "inert", 0: "ramified"}[kr]
+        above = K.primes_above(P)
+        if len(above) == 2:
+            kind = "split"
+        else:
+            kind = "ramified" if above[0].ramification_index() == 2 else "inert"
     else:
         P = F.ideal(P)
         delta = K.relative_discriminant()
@@ -208,9 +227,9 @@ def embedding_obstruction(order, t, n):
     a, b = QA.invariants()
     obs = []
     split_globally = d.is_square()
-    K = None if split_globally else _quadratic_extension(F, d)
+    K = None if split_globally or F is QQ else _quadratic_extension(F, d)
     for P in QA.ramified_primes():
-        if split_globally or local_embedding_type(F, d, P, K)[0] == "split":
+        if split_globally or local_embedding_type(F, d, P, K)[0] == "split":  # ramified_primes is cached
             obs.append({"place": P, "reason": "ramified_prime_splits"})
     for i, s in enumerate(QA.real_places(53)):
         if s(a) < 0 and s(b) < 0 and s(d) > 0:

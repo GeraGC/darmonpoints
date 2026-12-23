@@ -143,8 +143,30 @@ class TestCertificates(unittest.TestCase):
             f = ZZ(d // dK).sqrt()
             for l in (2, 3, 5, 7):
                 kind = {1: "split", -1: "inert", 0: "ramified"}[kronecker_symbol(dK, l)]
-                self.assertEqual(em.local_embedding_type(QQ, d, l), (kind, f.valuation(l)), (d, l))
+                new = em.local_embedding_type(QQ, d, l)
+                self.assertEqual(new, (kind, f.valuation(l)), (d, l))
+                # the general path (primes above l in Q(sqrt d), discriminant of the field): an independent method
+                self.assertEqual(new, em._local_embedding_type_field(QQ, d, l), (d, l))
                 count("local_type_checked")
+        # d that is not a discriminant (d = 2, 3 mod 4): a discriminant locally at every odd prime, not at 2; both
+        # paths agree (equal value, or both raise ArithmeticError)
+        for _ in range(300):
+            d = rng.randint(-3000, 3000)
+            if d == 0 or ZZ(d).is_square():
+                continue
+            for l in (2, 3, 5, 7):
+                try:
+                    new = em.local_embedding_type(QQ, d, l)
+                except ArithmeticError:
+                    new = "raise"
+                try:
+                    ref = em._local_embedding_type_field(QQ, d, l)
+                except ArithmeticError:
+                    ref = "raise"
+                self.assertEqual(new, ref, (d, l))
+                if d % 4 in (2, 3):
+                    self.assertEqual(new == "raise", l == 2, (d, l))
+                count("local_type_nondisc_checked")
 
     def test_count_mod_direct(self):
         """The enumeration of O / qO used by check_embedding_certificate against quaternion arithmetic."""
