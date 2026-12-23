@@ -21,6 +21,11 @@ old enumeration modulo `p^2` is kept (convention C1); if it finds some but not a
 `v_p(n) \ge 2` or `p = 2`, where residues modulo `p^2` are too few for Hensel's lemma), ``return_all`` raises
 ``PrecisionError`` instead of returning an incomplete list.
 
+**Roots of polynomials** (WP 1b3): :func:`polynomial_roots` certifies every root it returns by Hensel's lemma in its
+Newton-polygon form (Sage's roots truncated where Sage over-claimed, ``PrecisionError`` where a root cannot be
+certified); the old uncertified behaviour is :func:`polynomial_roots_legacy` (bit for bit), for the compatibility
+shim.
+
 **Domain.** Sage p-adic fields and rings `K` with ramification index 1 (`\QQ_p`, `\ZZ_p`, unramified extensions)
 or residue degree 1 (Eisenstein extensions of `\QQ_p`); valuations and precisions are in units of the uniformizer
 of `K`. Other parents raise ``TypeError`` (not a Sage p-adic parent) or ``NotImplementedError`` (ramified and
@@ -67,16 +72,19 @@ An input known to fewer digits than the cap gives a root known to as many digits
 
 from itertools import product
 
+from cypari2.handle_error import PariError
+from sage.libs.pari import pari
 from sage.matrix.constructor import Matrix as matrix
 from sage.rings.infinity import Infinity
 from sage.rings.integer_ring import Z as ZZ
 from sage.rings.padics.padic_generic import pAdicGeneric
 from sage.rings.padics.precision_error import PrecisionError as SagePrecisionError
 from sage.rings.polynomial.polynomial_ring_constructor import PolynomialRing
+from sage.rings.rational_field import Q as QQ
 
 from ..core.errors import PrecisionError
 
-__all__ = ["our_sqrt", "our_cuberoot", "our_nroot", "polynomial_roots", "solve_quadratic"]
+__all__ = ["our_sqrt", "our_cuberoot", "our_nroot", "polynomial_roots", "polynomial_roots_legacy", "solve_quadratic"]
 
 
 def _parent_and_value(xx, K):
@@ -542,16 +550,143 @@ def our_nroot(xx, n, K=None, return_all=False):
     return ans_list[0]
 
 
+def polynomial_roots_legacy(f, K):
+    r"""
+    Sage's roots of ``f`` in ``K`` (``f.change_ring(K).roots()``, without multiplicities, in Sage's order): the
+    old ``util.polynomial_roots`` bit for bit, kept for the Stage 5 compatibility shim. The roots and their
+    precisions are **not** certified: even for exact ``f`` Sage can claim a last digit that is wrong when
+    `v(f'(r)) > 0` (in ``Qp(2, 12)`` both roots of `x^2 - 9` are wrong at `2^{11}`), and for coefficients known
+    only to their precision the roots can be wrong, missing or extra. Use :func:`polynomial_roots`.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.padic.roots import polynomial_roots_legacy
+        sage: x = QQ['x'].gen()
+        sage: polynomial_roots_legacy(x^2 - 9, Qp(2, 12))
+        [1 + 2 + 2^11 + O(2^12), 1 + 2^2 + 2^3 + 2^4 + 2^5 + 2^6 + 2^7 + 2^8 + 2^9 + 2^10 + O(2^12)]
+    """
+    return [o for o, _ in f.change_ring(K).roots()]
+
+
+def _exact_in(r, Kb):
+    r"""
+    The element ``r`` of a p-adic field `K`, its digits beyond its precision taken to be zero, as an element of
+    ``Kb`` (the same field with a larger precision cap) known to the full precision of ``Kb``. Eisenstein
+    extensions go through the `\pi`-adic digits (Sage's conversion between two caps garbles their last digits).
+    """
+    if r.is_zero():
+        return Kb(0)
+    K = r.parent()
+    if K.absolute_degree() == 1:
+        return Kb(QQ(r.lift()))
+    if K.absolute_e() == 1 and K.base_ring().absolute_degree() == 1:
+        return Kb([QQ(c.lift()) for c in r.polynomial().list()])
+    if K.absolute_f() == 1 and K.base_ring().absolute_degree() == 1:
+        pi, v = Kb.uniformizer(), r.valuation()
+        return sum((Kb(ZZ(d)) * pi ** (v + i) for i, d in enumerate(r.expansion()) if d != 0), Kb(0))
+    raise NotImplementedError("certified roots in two-step extensions: %s" % (K,))
+
+
+def _lower(b):
+    r"""
+    A lower bound for the valuation of every lift of the element ``b``: its valuation, or its precision if it
+    vanishes modulo it (``+Infinity`` for an exact zero).
+    """
+    return b.precision_absolute() if b.is_zero() else ZZ(b.valuation())
+
+
+def _isolate(b, E):
+    r"""
+    The Newton-polygon test of the module documentation. ``b`` are the Taylor coefficients `b_k = g^{(k)}(r)/k!` of
+    a polynomial at a point `r`, ``E[k]`` a lower bound for the valuation of the change of `b_k` over the lifts of
+    the coefficients of the polynomial (``+Infinity`` for exact coefficients). Returns ``(t, limited)``: every lift
+    has exactly one root `\alpha` with `v(\alpha - r) \ge t` (``t = +Infinity``: `r` itself is the root), or ``None``
+    if this cannot be certified; ``limited`` tells whether ``t`` is limited by the working precision (`b_0` vanishes
+    modulo the precision of its computation).
+    """
+    b1 = b[1] if len(b) > 1 else None
+    if b1 is None or b1.is_zero():
+        return None
+    v1 = ZZ(b1.valuation())
+    if v1 >= E[1]:
+        return None
+    lb = [min(_lower(bk), Ek) for bk, Ek in zip(b, E)]
+    t = lb[0] - v1
+    # the bound on v(b_0) comes from the working precision (not from the digits of r or of the coefficients)
+    limited = b[0].is_zero() and b[0].precision_absolute() < E[0]
+    for k in range(2, len(b)):
+        if lb[k] == Infinity:
+            continue
+        # need (k - 1) t > v1 - lb[k]
+        if t != Infinity and (k - 1) * t <= v1 - lb[k]:
+            return None
+    return t, limited
+
+
+def _taylor(g, rb):
+    r"""
+    The Taylor coefficients of the polynomial ``g`` (over the field of ``rb``) at ``rb``.
+    """
+    Kb = rb.parent()
+    y = PolynomialRing(Kb, "y").gen()
+    return g(y + rb).padded_list(g.degree() + 1)
+
+
+def _independent_root_count(g, K, Kb, W):
+    r"""
+    The number of roots in ``K`` of the squarefree polynomial ``g`` with rational coefficients, computed
+    independently of Sage's root finding when `e = 1` (PARI ``polrootspadic`` over `\QQ_p` or the unramified
+    extension `[T, p]`, exact integer input), else by Sage's ``roots(secure=True)`` at the working precision ``W``.
+    """
+    p = ZZ(K.prime())
+    gi = (g * g.denominator()).change_ring(ZZ)
+    gp_poly = pari(gi.list()).Polrev("x")
+    digits = W // ZZ(K.absolute_e()) + 1
+    if K.absolute_degree() == 1:
+        roots = pari.polrootspadic(gp_poly, p, digits)
+        if not K.is_field():
+            roots = [r for r in roots if r.valuation(p) >= 0]
+        return len(roots)
+    if K.is_field() and K.absolute_e() == 1 and K.base_ring().absolute_degree() == 1:
+        # PARI's unramified version needs a unit leading coefficient: the monic a^(n-1) g(y/a) has the roots a x
+        c = gi.list()
+        n, a = len(c) - 1, c[-1]
+        h = [cj * a ** (n - 1 - j) for j, cj in enumerate(c[:-1])] + [1]
+        T = K.defining_polynomial(exact=True).change_ring(ZZ)
+        return len(pari.polrootspadic(pari(h).Polrev("x"), [pari(T.list()).Polrev("y"), p], digits))
+    return len(g.change_ring(Kb).roots(secure=True))
+
+
 def polynomial_roots(f, K):
     r"""
-    The roots of the polynomial ``f`` in the p-adic field ``K`` (without multiplicities, in Sage's order).
+    The roots of the polynomial ``f`` in the p-adic field ``K`` (without multiplicities, in Sage's order), each
+    with a **certified** precision: every digit returned is a digit of a root of ``f`` (of every lift of ``f`` when
+    its coefficients are p-adic). The legacy uncertified function is :func:`polynomial_roots_legacy`.
 
-    The roots and their precisions are Sage's (``f.change_ring(K).roots()``, as in the old function); they are not
-    certified. The callers pass polynomials with exact coefficients (defining polynomials, minimal polynomials). Even
-    then Sage can claim a last digit that is wrong when `v(f'(r)) > 0`: in ``Qp(2, 12)`` the roots of
-    `x^2 - 9` are ``1 + 2 + 2^11 + O(2^12)`` (the root is 3) and ``1 + 2^2 + ... + 2^10 + O(2^12)``; for
-    coefficients known only to their precision the roots can be wrong, missing or extra (verify fix round of WP 1b1,
-    REVIEW_FIX.md; kept bit for bit with the old function, a fix needs a decision).
+    **Method.** Let `g` be the squarefree part of ``f`` (exact coefficients) or ``f`` itself (p-adic coefficients).
+    The candidates are Sage's roots (those of ``f`` when it is squarefree, as the old function, else those of `g`).
+    For a candidate `r` (its digits padded with zeros, an exact point) let `b_k = g^{(k)}(r)/k!`, computed in the
+    same field with a larger precision cap. If `b_1 \ne 0` and `t = v(b_0) - v(b_1)` satisfies
+    `(k-1) t > v(b_1) - v(b_k)` for every `k \ge 2` (the segment of slope `-t` of the Newton polygon of `g(r + y)`
+    has length one), then `g` has exactly one root `\alpha` with `v(\alpha - r) \ge t` (Hensel's lemma in its
+    Newton-polygon form). The root is returned as `r` with precision `\min(t, \text{Sage's precision of } r)`: Sage's
+    root truncated where it was wrong (bit for bit with the old function where it was right). For p-adic
+    coefficients known to `N_j`, the change of `b_k` over the lifts has valuation at least
+    `\min_{j \ge k} (N_j + (j-k) v(r))`; `v(b_1)` must be determined and the lower bounds of the other `b_k` enter
+    the test, so the conclusion holds for every lift.
+
+    **Failures** (:class:`~darmonpoints.core.errors.PrecisionError`, never a wrong digit): a candidate that cannot be
+    isolated (a cluster of roots closer than the precision cap, or a wrong candidate); two candidates isolating the
+    same root; exact coefficients: a number of certified roots different from an independent count (PARI
+    ``polrootspadic`` for `e = 1`, Sage's ``roots(secure=True)`` at the working precision for Eisenstein
+    extensions); p-adic coefficients: fewer than `\deg f` certified roots (the set of roots in `K` is then not
+    certified for every lift: a lift may have a root that others lack), or a leading coefficient that vanishes
+    modulo its precision. A root that is isolated but whose disc does not determine a digit (`t \le v(r)`) is
+    returned as `O(\pi^t)`.
+
+    **Domain.** Coefficients rational (``ZZ``, ``QQ``) or in a p-adic ring with the prime of ``K``; ``K`` = `\QQ_p`,
+    `\ZZ_p`, an unramified extension or an Eisenstein extension of `\QQ_p` (``NotImplementedError`` for two-step
+    extensions, ``TypeError`` for other coefficients).
 
     EXAMPLES::
 
@@ -562,8 +697,128 @@ def polynomial_roots(f, K):
         sage: alpha = polynomial_roots(f, K)[0]
         sage: alpha.precision_absolute(), f(alpha)
         (20, O(5^20))
+
+    Sage's last digit is wrong for both roots of `x^2 - 9` over `\QQ_2` (the roots are `3` and `-3`); the certified
+    roots stop before it::
+
+        sage: polynomial_roots(x^2 - 9, Qp(2, 12))
+        [1 + 2 + O(2^11), 1 + 2^2 + 2^3 + 2^4 + 2^5 + 2^6 + 2^7 + 2^8 + 2^9 + 2^10 + O(2^11)]
+
+    Repeated roots are found from the squarefree part; p-adic coefficients need a certified complete answer::
+
+        sage: polynomial_roots((x - 3)^2 * (x + 1), Qp(2, 12))
+        [1 + 2 + 2^2 + 2^3 + 2^4 + 2^5 + 2^6 + 2^7 + 2^8 + 2^9 + O(2^10),
+         1 + 2 + O(2^10)]
+        sage: K = Qp(5, 10); t = K['t'].gen()
+        sage: polynomial_roots(t^2 - K(1).add_bigoh(3), K)
+        [4 + 4*5 + 4*5^2 + O(5^3), 1 + O(5^3)]
+        sage: polynomial_roots(t^2 - K(5).add_bigoh(3), K)
+        Traceback (most recent call last):
+        ...
+        PrecisionError: polynomial_roots: 0 certified roots of a polynomial of degree 2 with p-adic coefficients; the roots in K are not determined by the coefficients
     """
-    return [o for o, _ in f.change_ring(K).roots()]
+    if not isinstance(K, pAdicGeneric):
+        raise TypeError("not a p-adic field or ring: %s" % (K,))
+    R = f.base_ring()
+    if isinstance(R, pAdicGeneric):
+        if R.prime() != K.prime():
+            raise TypeError("coefficients in a p-adic ring of another prime")
+        exact = False
+    else:
+        try:
+            coeffs = [QQ(c) for c in f.list()]
+        except (TypeError, ValueError):
+            raise TypeError("polynomial_roots: coefficients must be rational or p-adic, not in %s" % (R,))
+        exact = True
+    if f.degree() < 1:
+        raise ValueError("polynomial_roots: a polynomial of positive degree is needed")
+    cap = ZZ(K.precision_cap())
+    if exact:
+        fQ = PolynomialRing(QQ, "x")(coeffs)
+        g = fQ // fQ.gcd(fQ.derivative())
+        squarefree = g.degree() == fQ.degree()
+        try:
+            cands = polynomial_roots_legacy(f if squarefree else g, K)
+        except SagePrecisionError:
+            cands = None
+        E = [Infinity] * (g.degree() + 1)
+    else:
+        fK = f.change_ring(K)
+        c = fK.list()
+        if c[-1].is_zero():
+            raise PrecisionError("polynomial_roots: the leading coefficient vanishes modulo its precision")
+        Ncoef = [ci.precision_absolute() for ci in c]
+        g = fK
+        try:
+            cands = polynomial_roots_legacy(fK, K)
+        except SagePrecisionError as err:
+            raise PrecisionError("polynomial_roots: Sage could not find the roots: %s" % err)
+    W = 2 * cap + 16
+    for attempt in range(3):
+        Kb = K.change(prec=W)
+        if not Kb.is_field():
+            Kb = Kb.fraction_field()
+        if exact:
+            gb = g.change_ring(Kb)
+        else:
+            gb = PolynomialRing(Kb, "x")([_exact_in(ci.add_bigoh(Ni).lift_to_precision() if Ni != Infinity else ci, Kb)
+                                          for ci, Ni in zip(c, Ncoef)])
+        if cands is None:
+            try:
+                cands = [K(o) for o, _ in gb.roots()]
+            except SagePrecisionError as err:
+                if attempt < 2:
+                    W = 2 * W
+                    continue
+                raise PrecisionError("polynomial_roots: the roots could not be separated (%s)" % err)
+        out, discs, retry = [], [], False
+        for r in cands:
+            sage_prec = r.precision_absolute()
+            rb = _exact_in(r.lift_to_precision(), Kb)
+            if not exact:
+                vr = Infinity if rb.is_zero() else ZZ(rb.valuation())
+                Ek = []
+                for k in range(len(c)):
+                    terms = [Ncoef[j] + (j - k) * vr if j > k else Ncoef[j] for j in range(k, len(c))
+                             if Ncoef[j] != Infinity and not (j > k and vr == Infinity)]
+                    Ek.append(min(terms) if terms else Infinity)
+                E = Ek
+            res = _isolate(_taylor(gb, rb), E)
+            if res is None:
+                if attempt < 2:
+                    retry = True
+                    break
+                raise PrecisionError("polynomial_roots: the candidate %s cannot be isolated (clustered roots or not "
+                                     "enough precision)" % r)
+            t, limited = res
+            if limited and t < sage_prec and attempt < 2:
+                retry = True
+                break
+            prec = min(t, sage_prec)
+            root = r.lift_to_precision().add_bigoh(prec)
+            for s, ts in discs:
+                if (rb - s).is_zero() or (rb - s).valuation() >= min(t, ts):
+                    raise PrecisionError("polynomial_roots: two candidates isolate the same root (%s)" % root)
+            discs.append((rb, t))
+            out.append(root)
+        if retry:
+            W = 2 * W
+            continue
+        break
+    if exact:
+        if len(out) < g.degree():
+            try:
+                count = _independent_root_count(g, K, Kb, W)
+            except (PariError, SagePrecisionError) as err:
+                raise PrecisionError("polynomial_roots: the number of roots could not be certified (%s)" % err)
+            if count != len(out):
+                raise PrecisionError("polynomial_roots: %s certified roots, but an independent count gives %s"
+                                     % (len(out), count))
+    elif len(out) < f.degree():
+        raise PrecisionError("polynomial_roots: %s certified roots of a polynomial of degree %s with p-adic "
+                             "coefficients; the roots in K are not determined by the coefficients"
+                             % (len(out), f.degree()))
+    return out
 
 
 def solve_quadratic(f, K=None, return_all=False):
