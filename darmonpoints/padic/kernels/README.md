@@ -35,6 +35,10 @@ L1 sees FLINT.
   `ctx.threads`. The kernels enlarge FLINT's thread pool when needed but never change `flint_get_num_threads()`.
   No module-level state (the old `set_num_threads` / `get_num_threads` globals are gone; the adapters build a context
   from the environment when none is given).
+  `accumulate_scaled` serialises the additions into `U` with one mutex per (row, column block) when every target
+  block starts at a multiple of `depth` (all callers), and one mutex per row otherwise: the old kernel always used
+  the per-block mutex, so two threads could add to the same entry of blocks at unaligned offsets (a race; the result
+  then depended on the scheduling; test `TestAccumulateUnaligned`).
 - **Errors**: `ZeroDivisionError` (an element that must be a unit is not), `ValueError` (a hypothesis on the inputs
   fails: divisibility, not in the maximal ideal, dimensions), `IndexError` (a block out of range), `OverflowError`
   (the merge kernel: weights beyond its C `long` bound; the caller falls back to `transform_points`), `MemoryError`.

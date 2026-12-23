@@ -125,7 +125,11 @@ cdef inline void parallel_do(do_func_t f, void * args, slong n, int nthreads) no
 # ---------------------------------------------------------------------------------------------------------------
 
 cdef inline int to_fmpz(fmpz_t r, x) except -1:
-    fmpz_set_mpz(r, (<Integer>Integer(x)).value)
+    # fast path for a Sage Integer (no temporary Integer: the small kernels are dominated by these conversions)
+    if type(x) is Integer:
+        fmpz_set_mpz(r, (<Integer>x).value)
+    else:
+        fmpz_set_mpz(r, (<Integer>Integer(x)).value)
     return 0
 
 
