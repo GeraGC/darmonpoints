@@ -41,8 +41,8 @@ from darmonpoints.tests.padic._helpers import (
     to_larger_cap,
 )
 
-N_EQ = int(os.environ.get("TRUNC_N_EQ", 600))  # bit-for-bit inputs per function
-N_LIFT = int(os.environ.get("TRUNC_N_LIFT", 150))  # inexact inputs per function in the lift tests
+N_EQ = int(os.environ.get("TRUNC_N_EQ", 1000))  # bit-for-bit inputs per function
+N_LIFT = int(os.environ.get("TRUNC_N_LIFT", 300))  # inexact inputs per function in the lift tests
 LIFTS = 4  # lifts per inexact input
 
 
@@ -299,8 +299,10 @@ class TestScalarLifts(unittest.TestCase):
             p, kind, cap, K, Kb = pick(rng, i)
             u = 1 + K.uniformizer() ** rng.randint(1, 3) * random_integral(K, rng)
             u = inexact(u - 1, rng) + 1 if rng.random() < 0.5 else inexact(u, rng)
-            w, we = run(new.log_principal, u)
-            o, oe = run(old_ta.log_principal, u)
+            # explicit precisions too, some beyond the precision of u (boundary: the bound must still apply)
+            prec = None if rng.random() < 0.5 else rng.randint(1, int(K.precision_cap()) + 5)
+            w, we = run(new.log_principal, u, prec)
+            o, oe = run(old_ta.log_principal, u, prec)
             if we is not None:
                 self.assertIn(we, (PrecisionError, ValueError))
                 C.raised += 1
@@ -326,8 +328,9 @@ class TestScalarLifts(unittest.TestCase):
             # valuations around the boundary e/(p-1) (some inputs outside the domain)
             s = K.uniformizer() ** max(1, kmin_exp(K) + rng.randint(-1, 2)) * random_integral(K, rng)
             s = inexact(s, rng)
-            w, we = run(new.exp_small, s)
-            o, oe = run(old_ta.exp_small, s)
+            prec = None if rng.random() < 0.5 else rng.randint(1, int(K.precision_cap()) + 5)
+            w, we = run(new.exp_small, s, prec)
+            o, oe = run(old_ta.exp_small, s, prec)
             if we is not None:
                 self.assertIn(we, (PrecisionError, ValueError))
                 C.raised += 1
