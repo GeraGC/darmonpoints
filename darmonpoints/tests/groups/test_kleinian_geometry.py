@@ -290,6 +290,29 @@ class Spheres(KTest):
                             self.assertEqual(outcome(of, *ao), outcome(nf, *an), name)
                             count("spheres.%s.pr%d" % (name, pr))
 
+    def test_same_circle_near_parallel_normals(self):
+        """``same_circle`` compares the normals through ``|e3 x e3'|^2 r r' < |e3|^2 |e3'|^2 eps^2``: normals that differ
+        by 0.5, 2 and 8 times the threshold, with radii 0.5, 1 and 2 (so that the radius factors matter)."""
+        for pr in PRS:
+            cn, co = new_ctx(pr), old_ctx(pr)
+            with ambient(cn.bits):
+                eps = cn.eps12
+                e3 = (mpfr(0), mpfr(0), mpfr(1), mpfr(0))
+                seen = set()
+                for r1 in (mpfr("0.5"), mpfr(1), mpfr(2)):
+                    for r2 in (mpfr("0.5"), mpfr(1), mpfr(2)):
+                        for fac in (mpfr("0.1"), mpfr("0.5"), mpfr(2), mpfr(8), mpfr(40)):
+                            delta2 = fac * eps * eps / (r1 * r2)
+                            e3b = (gmpy2.sqrt(delta2), mpfr(0), mpfr(1), mpfr(0))
+                            Co1, Cn1 = circ_pair((mpfr(0),) * 4, r1, e3)
+                            Co2, Cn2 = circ_pair((mpfr(0),) * 4, r2, e3b)
+                            o = outcome(K.same_circle, Co1, Co2, eps)
+                            n = outcome(N.same_circle, Cn1, Cn2, eps)
+                            self.assertEqual(o, n)
+                            seen.add(o[1])
+                            count("spheres.same_circle_near_parallel.pr%d" % pr)
+                self.assertEqual(seen, {True, False})
+
     def test_exceptions_same_class(self):
         for pr in PRS:
             cn, co = new_ctx(pr), old_ctx(pr)
