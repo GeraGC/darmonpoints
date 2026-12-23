@@ -45,6 +45,15 @@ and a unit elsewhere, hence normalizes the order.
   correction of negative valuation although integral ones exist, so the "lift" is not congruent to its input to
   the input's precision (stored 7_6_5 splitting: correct modulo `7^200`, lifted result congruent only modulo
   `7^199`). Default kept bit for bit; `lift_splitting(..., strict=True)` raises `PrecisionError` instead.
+- `util.lift_padic_splitting` with an input entry of valuation `-m`: the relations of the result over
+  `Qp(p, prec)` hold only modulo `p^(prec - m)` (over-claim; new: `PrecisionError`, tested at p = 2, 3, 5, 7).
+- `QuaternionAlgebraPari.local_splitting` accepts `prec < e` and returns matrices whose digits cannot certify the
+  level-`p^e` condition (also possible with `prec >= e` when the order basis costs digits, e.g. denominators). New
+  `local_splitting`: `PrecisionError` for `prec < e` and whenever the images of the order basis are not known
+  integral and upper triangular modulo `p^e` from the returned digits (review 2026-12-23).
+- `_initial_padic_splitting` raises "not split" (`RuntimeError`) also for a split algebra known to too few
+  digits. New `initial_padic_splitting`: `ValueError` only when the Hilbert symbol is `-1` and decided by the
+  known digits (relative precision >= 1, >= 3 at `p = 2`), `PrecisionError` otherwise.
 - `element_with_minpoly`: non-existent elements were searched for 82-473 s (crash before f68515a); `d = 0` raised
   `ValueError` in division algebras (new: `t/2`).
 - `limits._explode_embedding_list` tests `gtau1` instead of `gtau2` in one branch (ported unchanged, documented).
