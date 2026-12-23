@@ -380,6 +380,8 @@ class NormalizedBasis(KTest):
                 dict(pr=30, grouptype="Units"),
                 dict(pr=30, initial_gens=[G.Ugens[0], G.B(1)] if G.Ugens else None),
             ]
+            if case == "qi_l1":  # boundary precisions and period
+                variants += [dict(pr=100), dict(pr=30, period_enum=1)]
             if case == "d7_eich3":
                 variants = variants[2:4]
             for v in variants:
@@ -389,6 +391,21 @@ class NormalizedBasis(KTest):
                 rn = NB.normalized_basis(nd, seed=9, max_time=TIMEOUT, **v)
                 self.assertEqual(canon_result(ro), canon_result(rn), (case, v))
                 count("basis.normalized_basis.options")
+
+    def test_low_precision_does_not_terminate_in_old_and_new(self):
+        """Boundary: with 8 or 12 digits the termination test ``|Vol/Covol - 1| < 10^-10`` can never hold (the
+        epsilons of the geometry are 10^-4 ... 10^-10): the old code runs until its timeout and so does the port, with
+        the same message (class ``Timeout`` instead of ``KleinianTimeout``)."""
+        G, od, nd = datas("qi_l1")
+        for pr in (8, 12):
+            with ambient(53):
+                with self.assertRaises(K.KleinianTimeout) as eo:
+                    K.normalized_basis(od, pr=pr, seed=9, max_time=8)
+            gmpy2.get_context().precision = 53
+            with self.assertRaises(Timeout) as en:
+                NB.normalized_basis(nd, pr=pr, seed=9, max_time=8)
+            self.assertEqual(str(eo.exception), str(en.exception))
+            count("basis.low_precision_timeout")
 
     def test_timeout(self):
         G, od, nd = datas("qi_l3")

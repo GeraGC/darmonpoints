@@ -292,7 +292,7 @@ class Spheres(KTest):
                         # angle_in_plane, including x = 0 (z == 0)
                         for xx in (x, (mpfr(0),) * 4, N.qscal(mpfr(2), Cn.e3), N.qscal(mpfr(2), Cn.e1), N.qscal(mpfr(-3), Cn.e2), N.qscal(mpfr(-1), Cn.e1), N.qscal(mpfr(5), Cn.e2)):
                             ctxboth(self, N.angle_in_plane, K.angle_in_plane, cn, co, (xx, Cn.e1, Cn.e2), (xx, Co.e1, Co.e2), "angle_in_plane")
-                            count("spheres.angle_in_plane.pr%d" % pr, 21)
+                            count("spheres.angle_in_plane.pr%d" % pr, 3)
                         I = [mpfr(0), mpfr(1), mpfr(2), mpfr(3)][: rng.choice([2, 4])]
                         for name, nf, of, an, ao in [
                             ("end_points", N.end_points, K.end_points, ([Cn, I, set()],), ([Co, I, set()],)),
