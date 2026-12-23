@@ -391,6 +391,9 @@ class TestScalarLifts(unittest.TestCase):
 # TruncatedSeries
 
 
+ORIG = {}  # id(series) -> the coefficients given to the constructor (the lift tests lift these, not the series' claims)
+
+
 def random_series(K, rng, n, const="any", lin=None, inexact_rate=0.4, zero_rate=0.1, low=-1):
     """A random TruncatedSeries over K with n coefficients: some inexact, some structural zeros. ``const``: 'any',
     'unit', 'principal', 'zero' (structural), 'small' (in the domain of exp); ``lin``: 'unit' for a unit a_1."""
@@ -423,13 +426,25 @@ def random_series(K, rng, n, const="any", lin=None, inexact_rate=0.4, zero_rate=
             else:
                 a = inexact(a, rng)
         coeffs.append(a)
-    return TruncatedSeries(K, coeffs, n)
+    f = TruncatedSeries(K, coeffs, n)
+    ORIG[id(f)] = (f, coeffs)  # (keeps f alive: ids are not reused)
+    return f
 
 
 def lift_series(f, Kb, rng, R):
-    """A Sage power series over Kb: an exact completion of each coefficient (structural zeros stay zero), + O(t^n)."""
-    cs = [Kb(0) if A == Infinity else random_completion(c, Kb, rng) for c, A in zip(f.coefficients(), f.precisions())]
+    """A Sage power series over Kb: an exact completion of each coefficient given to the constructor (exact zeros stay
+    zero; an inexact zero O(pi^N) is lifted like any inexact element), + O(t^n). For a series not built by
+    random_series, its own coefficients."""
+    if id(f) in ORIG and ORIG[id(f)][0] is f:
+        orig = ORIG[id(f)][1]
+        cs = [Kb(0) if K_exact_zero(c) else random_completion(c, Kb, rng) for c in orig]
+    else:
+        cs = [Kb(0) if A == Infinity else random_completion(c, Kb, rng) for c, A in zip(f.coefficients(), f.precisions())]
     return R(cs).add_bigoh(f.prec())
+
+
+def K_exact_zero(c):
+    return c.is_zero() and c.precision_absolute() == Infinity
 
 
 def newton_revert(f):
