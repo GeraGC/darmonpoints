@@ -2,8 +2,8 @@
 
 Arithmetic groups: elements, words, relations, planar hyperbolic geometry. Old modules stay unchanged (oracle);
 nothing old calls this package yet (Stage 5 `compat/`). `store.py` (WP 0c) is the store of groups; WP 2a1 added the
-four modules below. New modules import only Sage, cypari2 and the new packages (`core`, `padic`, `fields`); not
-`groups/__init__.py` imports any of them (old code imports `groups.store`).
+four modules below. New modules import only Sage, cypari2 and the new packages (`core`, `padic`, `fields`).
+`groups/__init__.py` imports none of them (old code imports `groups.store`).
 
 | module | successor of | contract |
 |---|---|---|

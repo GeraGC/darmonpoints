@@ -242,12 +242,12 @@ class GroupElement:
             quaternion_rep = self._quaternion_rep ** (-1)
         return type(self)(self._parent, word_rep=word_rep, quaternion_rep=quaternion_rep, check=False)
 
-    def __pow__(self, n):
+    def __pow__(self, n, modulo=None):
         r"""
         ``self ** n`` for an integer ``n`` (representations as in the old code, see the module docstring);
-        ``TypeError`` for other exponents.
+        ``TypeError`` for other exponents and for a modulus.
         """
-        if not isinstance(n, (int, Integer)):
+        if modulo is not None or not isinstance(n, (int, Integer)):
             return NotImplemented
         if n == 0:
             return type(self).identity(self._parent)

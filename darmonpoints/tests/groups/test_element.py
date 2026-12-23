@@ -359,6 +359,28 @@ class TestBuiltGroups(unittest.TestCase):
                     self.assertTrue(issubclass(nw[1], o[1]), (kw, o, nw))
                 count("element_check_true_matrix")
 
+    def test_pow_and_mul_errors(self):
+        label, G = self.groups[-3]
+        o, nw = make(G, [1, 2], "both")
+        for e in (QQ(1) / 2, 2.0, QQ(2), "a", None, (1,)):
+            ro, rn = outcome(lambda: o**e), outcome(lambda: nw**e)
+            self.assertEqual(ro[0], "err")
+            self.assertEqual((rn[0], rn[1]), ("err", TypeError), (e, ro, rn))
+            self.assertIs(ro[1], TypeError)
+        # a modulus
+        self.assertIs(outcome(pow, nw, 2, 5)[1], TypeError)
+        # multiplication by non-elements is not defined (open decision 3): g.act is the replacement
+        for x in (1, ZZ(2), QQ(3), None, "a"):
+            self.assertIs(outcome(lambda: nw * x)[1], TypeError)
+        # elements of different parents are not multiplied, compared equal, or ordered
+        other = self.groups[0][1]
+        z = GroupElement(other, word_rep=[1])
+        self.assertIs(outcome(lambda: nw * z)[1], TypeError)
+        self.assertFalse(nw == z)
+        self.assertTrue(nw != z)
+        self.assertIs(outcome(lambda: nw < z)[1], TypeError)
+        count("element_pow_mul_errors")
+
     def test_embed_requires_quaternion(self):
         G = self.groups[-3][1]
         x = GroupElement(G, word_rep=[1])
@@ -409,8 +431,9 @@ class TestPadic(unittest.TestCase):
 
     def test_matrix_default_precision_follows_group(self):
         from darmonpoints.groups import store
-        from ._helpers import STORE
+        from ._helpers import STORE, require_store
 
+        require_store()
         for p, D, N in ((3, 10, 1), (5, 6, 7), (7, 6, 5)):
             GS = store.load_group(p, D, N, [STORE])  # fresh: the precision of the embedding is changed below
             for G in (GS.Gn, GS.Gpn):
