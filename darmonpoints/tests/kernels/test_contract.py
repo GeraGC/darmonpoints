@@ -1,0 +1,197 @@
+"""Unit tests of the kernel contract (WP 1b2): the abstract backend, the context object and the threads, the buffers,
+OKArith against Sage's quotient rings, independence of the results from the threads and the leaf size, and the
+absence of module-level mutable state.
+"""
+import random
+import types
+import unittest
+
+import sage.all  # noqa: F401
+from sage.all import ZZ, PolynomialRing, Zmod, matrix
+
+from darmonpoints import moments as old
+from darmonpoints.core.config import Settings
+from darmonpoints.padic import linalg
+from darmonpoints.padic.kernels import accumulate, adapters, buffers, contract, edges, moebius, powersums, precision
+from darmonpoints.padic.kernels.buffers import FmpzVec, flint_num_threads
+from darmonpoints.padic.kernels.threads import KernelContext
+from darmonpoints.tests.kernels._helpers import count, dump_counts, quad, unit
+
+
+def tearDownModule():
+    dump_counts("test_contract")
+
+
+class TestContract(unittest.TestCase):
+    def test_backend_implements_every_kernel(self):
+        B = contract.backend()
+        self.assertIsInstance(B, contract.KernelBackend)
+        self.assertEqual(set(contract.KernelBackend.__abstractmethods__), set(contract.KernelBackend.KERNELS))
+        for name in contract.KernelBackend.KERNELS:
+            self.assertTrue(callable(getattr(B, name)))
+        with self.assertRaises(TypeError):
+            contract.KernelBackend()
+
+    def test_backend_matches_modules(self):
+        B = contract.backend()
+        ctx = KernelContext(2)
+        p, N = 5, 5 ** 12
+        self.assertEqual(B.moment_matrix(1, 2, 5, 3, N, 6), moebius.moment_matrix(1, 2, 5, 3, N, 6))
+        ys = FmpzVec.from_rows([[3, 4], [1, 2]], 2)
+        args = (ys, [0, 2], FmpzVec.from_list([3]), [0, 1], 5, N, 3, 1, 2)
+        self.assertEqual(B.power_sums(ctx, *args), powersums.power_sums(ctx, *args))
+        self.assertEqual(B.power_sums(ctx, *args).tolist(),
+                         adapters.power_sums_by_class([(3, [[3, 4], [1, 2]])], 5, N, 3, 1, 2)[0]
+                         + adapters.power_sums_by_class([(3, [[3, 4], [1, 2]])], 5, N, 3, 1, 2)[1])
+
+    def test_old_thread_api_is_gone(self):
+        for mod in (adapters, moebius, powersums, accumulate, edges, linalg, buffers):
+            self.assertFalse(hasattr(mod, "set_num_threads"), mod.__name__)
+            self.assertFalse(hasattr(mod, "get_num_threads"), mod.__name__)
+
+    def test_no_module_level_mutable_state(self):
+        from darmonpoints.padic.kernels import threads
+        for mod in (adapters, moebius, powersums, accumulate, edges, linalg, buffers, contract, threads, precision):
+            for name, val in vars(mod).items():
+                if name.startswith("__") or isinstance(val, (types.ModuleType, type, types.FunctionType,
+                                                             types.BuiltinFunctionType)):
+                    continue
+                if name in ("__all__", "KERNELS") or callable(val):
+                    continue
+                if name == "_BACKENDS":  # the registry of backend classes (filled at import, never mutated)
+                    continue
+                self.assertIsInstance(val, (str, int, tuple, frozenset, type(None)),
+                                      "%s.%s is %r" % (mod.__name__, name, type(val)))
+
+
+class TestThreads(unittest.TestCase):
+    def test_context(self):
+        self.assertEqual(KernelContext.from_settings(Settings(threads=1)).threads, 1)
+        self.assertEqual(KernelContext.from_env({"DARMONPOINTS_NUM_THREADS": "2"}).threads, 2)
+        cores = KernelContext.available_cores()
+        self.assertEqual(KernelContext.from_settings(Settings(threads=cores + 5)).threads, cores)
+        self.assertEqual(KernelContext.from_settings(Settings()).threads, cores)
+        for bad in (0, -1, 1.5, "2", True, None):
+            with self.assertRaises(ValueError):
+                KernelContext(bad)
+        self.assertEqual(KernelContext(ZZ(3)).threads, 3)
+
+    def test_flint_threads_unchanged_and_results_independent(self):
+        rng = random.Random(7)
+        before = flint_num_threads()
+        p, n, depth = 7, 30, 31
+        N = p ** n
+        prods = [(p * rng.randrange(N), rng.randrange(N), p * rng.randrange(N), unit(rng, p, N),
+                  [(0, depth * rng.randrange(3), rng.randrange(-99, 99))]) for _ in range(40)]
+        U = matrix(ZZ, depth, 3 * depth)
+        adapters.moebius_moment_accumulate_scaled_many(U, prods, p, n, depth, ctx=KernelContext(1))
+        for t in (2, 3, 5, 8, 16):
+            V = matrix(ZZ, depth, 3 * depth)
+            adapters.moebius_moment_accumulate_scaled_many(V, prods, p, n, depth, ctx=KernelContext(t))
+            self.assertEqual(U, V)
+            self.assertEqual(flint_num_threads(), before)
+            count("threads:accumulate")
+        dK, (t0, t1) = 2, quad(rng, p)
+        probs = [[(w, [[rng.randrange(N), rng.randrange(N)] for _ in range(rng.randrange(80))]) for w in (1, -2, 5)]
+                 for _ in range(4)]
+        ref = adapters.power_sums_many(probs, 25, N, t0, t1, dK, 32, ctx=KernelContext(1))
+        for t in (1, 2, 7):
+            for leaf in (1, 2, 5, 32, 1000):
+                self.assertEqual(adapters.power_sums_many(probs, 25, N, t0, t1, dK, leaf, ctx=KernelContext(t)), ref)
+                count("threads:power_sums")
+        self.assertEqual(flint_num_threads(), before)
+
+
+class TestOKArith(unittest.TestCase):
+    def test_against_quotient_ring(self):
+        for i in range(300):
+            rng = random.Random("ok-%d" % i)
+            p = (2, 3, 5, 7, 11)[i % 5]
+            N = p ** rng.choice((1, 5, 30))
+            dK = 1 + i % 2
+            t0, t1 = quad(rng, p)
+            O = moebius.OKArith(N, t0, t1, dK)
+            if dK == 2:
+                R = PolynomialRing(Zmod(N), "g")
+                S = R.quotient(R.gen() ** 2 - t1 * R.gen() - t0)
+                el = lambda c: S(c[0]) + S(c[1]) * S.gen()  # noqa: E731
+                co = lambda s: [ZZ(x) for x in s.lift().padded_list(2)]  # noqa: E731
+            else:
+                el = lambda c: Zmod(N)(c[0])  # noqa: E731
+                co = lambda s: [ZZ(s)]  # noqa: E731
+            a = [rng.randrange(-N, 2 * N) for _ in range(dK)]
+            b = [rng.randrange(-N, 2 * N) for _ in range(dK)]
+            self.assertEqual(O.mul(a, b), co(el(a) * el(b)))
+            e = rng.randrange(0, 50)
+            self.assertEqual(O.pow(a, e), co(el(a) ** e))
+            nrm = O.norm(a)
+            self.assertEqual(O.mul(a, O.conj(a)), [nrm] + [0] * (dK - 1))
+            if ZZ(nrm).gcd(N) == 1:
+                ai = O.inv(a)
+                self.assertEqual(O.mul(a, ai), [1] + [0] * (dK - 1))
+                self.assertEqual(O.pow(a, -3), O.pow(ai, 3))
+            else:
+                with self.assertRaises(ZeroDivisionError):
+                    O.inv(a)
+            count("okarith")
+
+
+class TestBuffers(unittest.TestCase):
+    def test_roundtrip(self):
+        rng = random.Random(3)
+        for _ in range(200):
+            xs = [rng.randrange(-2 ** 3000, 2 ** 3000) for _ in range(rng.randrange(0, 50))]
+            v = FmpzVec.from_list(xs)
+            self.assertEqual(v.tolist(), xs)
+            self.assertTrue(all(type(x) is type(ZZ(1)) for x in v.tolist()))
+            self.assertEqual(v.copy(), v)
+            import pickle
+            self.assertEqual(pickle.loads(pickle.dumps(v)), v)
+            count("buffers")
+        with self.assertRaises(IndexError):
+            FmpzVec(3)[3]
+        with self.assertRaises(ValueError):
+            FmpzVec(3).rows(2)
+        with self.assertRaises(ValueError):
+            FmpzVec(-1)
+
+
+class TestErrors(unittest.TestCase):
+    def test_inconsistent_buffers(self):
+        ctx = KernelContext(1)
+        with self.assertRaises(ValueError):
+            moebius.transform_points(ctx, FmpzVec(3), [1], [0], FmpzVec(2), [1], [0, 1], 5, 125, 0, 0, 1)
+        with self.assertRaises(IndexError):
+            moebius.transform_points(ctx, FmpzVec.from_list([1, 0, 5, 1]), [1], [1], FmpzVec(2), [1], [0, 1],
+                                     5, 125, 0, 0, 1)
+        with self.assertRaises(ValueError):
+            moebius.transform_points(ctx, FmpzVec(0), [], [], FmpzVec(2), [1], [0, 2], 5, 125, 0, 0, 1)
+        with self.assertRaises(NotImplementedError):
+            powersums.power_sums(ctx, FmpzVec(0), [0], FmpzVec(0), [0], 3, 125, 0, 0, 3)
+        with self.assertRaises(ValueError):
+            powersums.power_sums(ctx, FmpzVec(2), [0, 2], FmpzVec(1), [0, 1], 3, 125, 0, 0, 1)
+        with self.assertRaises(ValueError):
+            edges.edge_data(ctx, FmpzVec(5), FmpzVec(2), [1], 5, 10, 3, 0, 0, 1)
+        # n > depth: the old kernel corrupted memory; the new one refuses before touching U
+        U = matrix(ZZ, 4, 4)
+        with self.assertRaises(ValueError):
+            accumulate.accumulate_scaled(ctx, U, FmpzVec.from_list([5, 1, 5, 1]), [0, 1], [0], [0],
+                                         FmpzVec.from_list([1]), 5, 6, 4)
+        self.assertEqual(U, 0)
+        with self.assertRaises(ValueError):
+            linalg.reduce_scaled_matrix(ctx, U, 5, 3, 0)
+        with self.assertRaises(ValueError):
+            linalg.filtration_valuation(ctx, matrix(ZZ, 2, 1, [1, 2]), 5, 3, 0)
+        count("errors", 11)
+
+    def test_old_unsafe_case_documented(self):
+        # the old kernel with n <= depth agrees (sanity check of the guard's boundary)
+        U1, U2 = matrix(ZZ, 4, 4), matrix(ZZ, 4, 4)
+        old.moebius_moment_accumulate_scaled_many(U1, [(5, 1, 5, 1, [(0, 0, 1)])], 5, 4, 4)
+        adapters.moebius_moment_accumulate_scaled_many(U2, [(5, 1, 5, 1, [(0, 0, 1)])], 5, 4, 4,
+                                                       ctx=KernelContext(1))
+        self.assertEqual(U1, U2)
+
+
+if __name__ == "__main__":
+    unittest.main()
