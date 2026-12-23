@@ -340,3 +340,14 @@ def case_elements(G, rng, n):
             q = q * (G.Ugens[i - 1] if i > 0 else G.Ugens[-i - 1] ** -1)
         out.append(q)
     return out[:n] if len(out) > n else out
+
+
+class KTest(unittest.TestCase):
+    """Base class: every test starts and ends at the ambient gmpy2 precision 53 (the old code leaves the global
+    precision changed; no test may depend on it)."""
+
+    def setUp(self):
+        gmpy2.get_context().precision = 53
+
+    def tearDown(self):
+        gmpy2.get_context().precision = 53

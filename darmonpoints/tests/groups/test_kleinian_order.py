@@ -13,6 +13,7 @@ from darmonpoints.groups.kleinian import geometry as N
 from darmonpoints.groups.kleinian import order as NO
 
 from ._kleinian_helpers import (
+    KTest,
     CASES,
     SEED,
     ambient,
@@ -64,7 +65,7 @@ def same_order_data(t, od, nd, rng, bits=100):
         same_order_data(t, od.maximal, nd.maximal, rng, bits)
 
 
-class OrderDataTests(unittest.TestCase):
+class OrderDataTests(KTest):
     def test_order_data_every_case(self):
         for case in working_cases():
             G = old_group(case)
@@ -121,7 +122,7 @@ class OrderDataTests(unittest.TestCase):
         count("order.nonprincipal_level_pinned")
 
 
-class EmbeddingTests(unittest.TestCase):
+class EmbeddingTests(KTest):
     NEL = 200
 
     def _setup(self, case):

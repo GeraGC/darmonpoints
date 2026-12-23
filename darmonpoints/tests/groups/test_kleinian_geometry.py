@@ -16,6 +16,7 @@ from sage.libs.pari import pari
 from darmonpoints.groups.kleinian import geometry as N
 
 from ._kleinian_helpers import (
+    KTest,
     PRS,
     SEED,
     ambient,
@@ -51,7 +52,7 @@ def both(nfn, ofn, args_new, args_old=None, bits=None, name=None):
     return o, n
 
 
-class Quat(unittest.TestCase):
+class Quat(KTest):
     """The 17 functions of ``geometry.quat`` (``action`` and ``zero_to_p`` included)."""
 
     def test_17_functions(self):
@@ -222,7 +223,7 @@ def rsphere_pair(rng):
     return (c1, r1), (c2, r2)
 
 
-class Spheres(unittest.TestCase):
+class Spheres(KTest):
     NS = 5000
 
     def test_spheres_circles(self):
@@ -278,9 +279,9 @@ class Spheres(unittest.TestCase):
                             count("spheres.%s.pr%d" % (name, pr))
                         x = rquat(rng, "point")
                         # angle_in_plane, including x = 0 (z == 0)
-                        for xx in (x, (mpfr(0),) * 4, N.qscal(mpfr(2), Cn.e3)):
+                        for xx in (x, (mpfr(0),) * 4, N.qscal(mpfr(2), Cn.e3), N.qscal(mpfr(2), Cn.e1), N.qscal(mpfr(-3), Cn.e2), N.qscal(mpfr(-1), Cn.e1), N.qscal(mpfr(5), Cn.e2)):
                             ctxboth(self, N.angle_in_plane, K.angle_in_plane, cn, co, (xx, Cn.e1, Cn.e2), (xx, Co.e1, Co.e2), "angle_in_plane")
-                            count("spheres.angle_in_plane.pr%d" % pr, 3)
+                            count("spheres.angle_in_plane.pr%d" % pr, 21)
                         I = [mpfr(0), mpfr(1), mpfr(2), mpfr(3)][: rng.choice([2, 4])]
                         for name, nf, of, an, ao in [
                             ("end_points", N.end_points, K.end_points, ([Cn, I, set()],), ([Co, I, set()],)),
@@ -336,7 +337,7 @@ class Spheres(unittest.TestCase):
                         count("spheres.parabolic_branch", 3)
 
 
-class Intervals(unittest.TestCase):
+class Intervals(KTest):
     NI = 10000
 
     def _rl(self, rng, maxn=6):
@@ -517,7 +518,7 @@ def _record():
     return RECORDED
 
 
-class Exterior(unittest.TestCase):
+class Exterior(KTest):
     @classmethod
     def setUpClass(cls):
         cls.rec = _record()
@@ -605,6 +606,58 @@ class Exterior(unittest.TestCase):
         self._replay("_eliminate_multiple_edges", elim, lambda a: canon((a["E"], a["F"])))
         self._replay("_eliminate_faces", faces, lambda a: canon((a["F"], a["FE"], a["IE"])))
 
+    def test_cut_interval_random(self):
+        """Direct random circle/sphere pairs in the configurations of ``cut_interval``'s branches: disjoint, zero-radius
+        circle, concentric with equal radius (three coincident points), concentric otherwise, circle in a plane
+        containing the sphere centre (colinear normal), tangent, generic with two, one or no intersection points."""
+        for pr in PRS:
+            cn, co = new_ctx(pr), old_ctx(pr)
+            bits = cn.bits
+            rng = rng_of("cutint%d" % pr)
+            seen = set()
+            for it in range(3000):
+                with ambient(bits):
+                    kind = rng.choice(["disjoint", "zero", "concentric_eq", "concentric", "colinear", "colinear_tangent", "tangent", "generic", "generic"])
+                    c = tuple(mpfr(rng.choice([0, 0.25, -0.5, 1])) for _ in range(3)) + (mpfr(0),)
+                    R2 = mpfr(rng.choice([0.25, 0.5, 1.0]))
+                    R1 = mpfr(rng.choice([0.25, 0.5, 1.0, 2.0]))
+                    e3 = rng.choice([(mpfr(0), mpfr(0), mpfr(1), mpfr(0)), (mpfr(1), mpfr(0), mpfr(0), mpfr(0)), rquat(rng, "point")])
+                    if kind == "disjoint":
+                        sc = (c[0] + R1 + R2 + 5, c[1], c[2], mpfr(0))
+                    elif kind == "zero":
+                        R2 = mpfr(0)
+                        sc = rquat(rng, "point")
+                        if rng.random() < 0.5:
+                            sc = (c[0] + R1, c[1], c[2], mpfr(0))  # on the sphere: D == R1^2
+                    elif kind == "concentric_eq":
+                        sc, R1 = c, R2
+                    elif kind == "concentric":
+                        sc = c
+                    elif kind in ("colinear", "colinear_tangent"):
+                        # sphere centre displaced along the normal: N parallel to e3
+                        t = mpfr(rng.choice([0.5, 1.0, 1.5]))
+                        sc = tuple(c[i] + t * e3[i] for i in range(3)) + (mpfr(0),)
+                        if kind == "colinear_tangent":
+                            R1 = gmpy2.sqrt(t * t * N.sqrnorm(e3) + R2 * R2) if False else R1
+                    elif kind == "tangent":
+                        sc = (c[0] + R1 + R2, c[1], c[2], mpfr(0))
+                    else:
+                        sc = rquat(rng, "point")
+                        R1 = mpfr(rng.uniform(0.2, 2.5))
+                    Co, Cn_ = circ_pair(c, R2, e3)
+                    So, Sn = sph_pair((sc, R1))
+                    interior = rng.random() < 0.5
+                o = ctxboth(self, N.cut_interval, K.cut_interval, cn, co, (Cn_, Sn, interior), (Co, So, interior), "cut_interval")
+                seen.add((kind, o[0], len(o[1][1]) if o[0] == "ok" else -1))
+                count("exterior.cut_interval.direct.pr%d" % pr, 3)
+                # interval_of_circle on a few spheres
+                Ls = [sph_pair((rquat(rng, "point"), mpfr(rng.uniform(0.2, 2.0)))) for _ in range(rng.randrange(0, 4))]
+                skip = {rng.randrange(0, 3)} if Ls and rng.random() < 0.5 else set()
+                usphere = rng.random() < 0.5
+                ctxboth(self, N.interval_of_circle, K.interval_of_circle, cn, co, (Cn_, [b for a, b in Ls], usphere, skip), (Co, [a for a, b in Ls], usphere, skip), "interval_of_circle")
+                count("exterior.interval_of_circle.direct.pr%d" % pr, 3)
+            self.assertGreater(len(seen), 12)  # the branches are all reached
+
     def test_random_sphere_sequences(self):
         n_ok = 0
         for pr in PRS:
@@ -672,7 +725,7 @@ def _rangle(rng):
     return mpfr(rng.uniform(-8, 8))
 
 
-class Volumes(unittest.TestCase):
+class Volumes(KTest):
     NV = 2000
 
     def test_zetas_lobachevsky(self):
@@ -696,9 +749,9 @@ class Volumes(unittest.TestCase):
         pr = 40
         ctx = new_ctx(pr)
         mpmath.mp.dps = 60
-        zetas = N.compute_zetas(pr)
         rng = rng_of("lobmp")
         with ambient(ctx.bits):
+            zetas = N.compute_zetas(pr)
             for _ in range(500):
                 x = rng.uniform(-3.5, 3.5)
                 got = N.lobachevsky(ctx, mpfr(x), zetas)
@@ -817,7 +870,7 @@ class Volumes(unittest.TestCase):
 # ---------------------------------------------------------------------------------------------------------------
 
 
-class Upper(unittest.TestCase):
+class Upper(KTest):
     NU = 2000
 
     def test_jtop_act_h3(self):
@@ -856,7 +909,7 @@ class Upper(unittest.TestCase):
 # ---------------------------------------------------------------------------------------------------------------
 
 
-class Precision(unittest.TestCase):
+class Precision(KTest):
     def test_ambient_unchanged_also_after_exception(self):
         ctx = new_ctx(30)
         zetas = N.compute_zetas(30)

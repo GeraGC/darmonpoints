@@ -17,6 +17,7 @@ from darmonpoints.groups.kleinian import geometry as N
 from darmonpoints.groups.kleinian import order as NO
 
 from ._kleinian_helpers import (
+    KTest,
     CASES,
     SEED,
     ambient,
@@ -61,7 +62,7 @@ def canon_result(r):
     return (canon(rest), ctxc, embc)
 
 
-class Enumeration(unittest.TestCase):
+class Enumeration(KTest):
     NG = 30  # random centres per case
 
     def test_gram_short_vectors_process(self):
@@ -263,7 +264,7 @@ class Enumeration(unittest.TestCase):
                     self.assertLess(2 * gmpy2.atanh(nrm), 2.0001)
 
 
-class NormalizedBasis(unittest.TestCase):
+class NormalizedBasis(KTest):
     def _run(self, M, data, **kw):
         return M.normalized_basis(data, **kw)
 
@@ -355,7 +356,7 @@ class NormalizedBasis(unittest.TestCase):
         count("basis.log")
 
 
-class Presentation(unittest.TestCase):
+class Presentation(KTest):
     def test_every_case(self):
         for case in working_cases():
             G, od, nd = datas(case)
