@@ -30,6 +30,10 @@ __all__ = [
     "WordCheckError",
     "InconsistentElementError",
     "MissingRepresentationError",
+    "MatrixGroupError",
+    "WordProblemError",
+    "NotInOrderError",
+    "DomainReductionError",
 ]
 
 
@@ -214,6 +218,37 @@ class WordProblemError(AssertionError):
 
         sage: from darmonpoints.core.errors import WordProblemError
         sage: issubclass(WordProblemError, AssertionError)
+        True
+    """
+
+
+# The names printed by tracebacks (and matched by doctests) and used by pickle: see the module docstring.
+StoredGroupMismatch.__module__ = MagmaForbiddenError.__module__ = "darmonpoints.groups.store"
+
+
+class NotInOrderError(ValueError):
+    r"""
+    An element given to the word problem of a stored group is not in the order, or does not have reduced norm one
+    (``groups.fuchsian``; the old fast word problem returned a wrong word or never returned).
+
+    EXAMPLES::
+
+        sage: from darmonpoints.core.errors import NotInOrderError
+        sage: issubclass(NotInOrderError, ValueError)
+        True
+    """
+
+
+class DomainReductionError(AssertionError):
+    r"""
+    A reduction to the fundamental domain failed a post-condition that the old code asserted (``find_fundom_rep``:
+    neither candidate is in the domain; ``mat_list``: no side is crossed, no side pairing moves the geodesic).
+    It is an ``AssertionError``, as the old bare ``assert``.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.core.errors import DomainReductionError
+        sage: issubclass(DomainReductionError, AssertionError)
         True
     """
 

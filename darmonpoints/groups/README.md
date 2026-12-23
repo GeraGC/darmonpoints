@@ -1,6 +1,6 @@
 # darmonpoints.groups (L2)
 
-Arithmetic groups: elements, words, relations, planar hyperbolic geometry. Old modules stay unchanged (oracle);
+Arithmetic groups: elements, words, relations, planar hyperbolic geometry, the base class `ArithGroup` and the Fuchsian groups of quaternion algebras. Old modules stay unchanged (oracle);
 nothing old calls this package yet (Stage 5 `compat/`). `store.py` (WP 0c) is the store of groups; WP 2a1 added the
 four modules below. New modules import only Sage, cypari2 and the new packages (`core`, `padic`, `fields`).
 `groups/__init__.py` imports none of them (old code imports `groups.store`).
@@ -78,3 +78,27 @@ with Page's Magma code was made. `groups/__init__.py` does not import the packag
 | `kleinian.group.KleinianGroup` | `ArithGroup_nf_kleinian` (+ Kleinian side of `ArithGroup_nf_generic`) | plain class satisfying the parent protocol; elements are `GroupElement`; word problem = the old `get_word_rep` loop (first improving face), **not** `reduce_element`; default simplification `method="gap"` (`simplify_method="tietze"` available); `timeout=` works (the old constructor swallowed it) and raises `Timeout` with the old group message. The members that are not Kleinian-specific are in one block marked `BASE-CLASS BLOCK` (moving them to `groups.base` is a deletion) |
 
 Old defects found (ported, not fixed; tests pin them): see `PLAN/stage2/2b/REPORT.md`.
+
+## WP 2a2 part i: `base`, `fuchsian` (layout A)
+
+| module | successor of | contract |
+|---|---|---|
+| `base` | `arithgroup_generic.ArithGroup_generic` (the members listed in the module docstring) | `ArithGroup`: plain Python class, `element_class = GroupElement`. Owns **one `RelationLattice` per group object** (`relation_lattice()`, built on the first use, `_lattice_builds` counts builds) and the memo **`failed_actions`** that `GroupElement.act` reads from its parent. Relation words are stored as a tuple of tuples; `get_relation_words()` returns a fresh list of lists; assigning `_relation_words` drops the lattice. `relation_matrix()` (alias `get_relation_matrix()`), `check_word`, `calculate_weight_zero_word`, `decompose_into_commutators`, `is_trivial_in_abelianization(g)` use the cached lattice. `__call__` = the old `_element_constructor_` (`G(0)` and `G(free module element)` raise `NotImplementedError`). `enumerate_elements(random=, max_length=)` keeps the old Sage-RNG stream. Order data (`_is_in_order`, `_denominator`, `_denominator_valuation`, `_quaternion_to_list`, `_get_basis_invmat` from the inverse matrix of the stored basis, as the old code: equal to `Order.contains` / `Order.denominator` of `_order`, which the tests compare; `_get_O_basis`; `order_discriminant`) |
+| `fuchsian` | `arithgroup.ArithGroup_fuchsian_generic`, `ArithGroup_rationalquaternion` (layout A), `afuch.pyx` (the `afuch*` functions), `mixed_extension.get_word_rep_fast` | `FuchsianGroup.from_data(data, validate=True)` builds a stored group (schema 1 and 2) without Magma; `get_word_rep` is the angular word problem (compiled `_worda.pyx`: `az0`, `twopi` are C `float`, as old), `find_fundom_rep` (= `reduce_to_fundom`), `mat_list`, the domain tests (`domain.FundamentalDomain`), `_splitting_at_infinity(prec)` = the stored matrices for every `prec <= 1000` and `PrecisionError` above. Layout B (PARI-built groups) comes in part ii |
+| `fuchsian._afuch` | `afuch.pyx` lines 60-248 | the 22 `afuch*` functions, same C source (`darmonpoints/fdom/fdom.c`, no file-scope variable) |
+
+Parent protocol additions (all provided by `ArithGroup`): `relation_lattice()`, `failed_actions`, `relation_matrix()`,
+`quaternion_algebra()`, `one()`, `__call__`. **Layouts.** Layout A (stored): `gquats`, `findex`, `fdargs`, `translate`,
+`translate_inv`, `minus_one_long`, `ngquats`, stored domain, splitting at 1000 bits. Layout B (built by afuch): part ii.
+Correspondence with the "to move to groups.base" blocks of 2a3 / 2b: `base_ring`, `quaternion_algebra`, `one`,
+`__call__`, `relation_matrix`, `check_word`, `enumerate_elements`, `_is_in_order`, `_quaternion_to_list`,
+`get_relation_words`, `gens`, `gen` exist in `ArithGroup` under the same names, with the behaviour of the old class.
+
+**Old defects found (part i; tests in `tests/groups/test_wordproblem_a.py`, `test_fuchsian_a.py`).** (a) the VERY RARE
+loop of `get_word_rep_fast` does not advance at `ii + ji == 0` and never returns (it is reached on stored groups: long
+products); the new loop advances; (b) VERY RARE applies the twisted matrix to a stale `z0` (ported); (c) the word problem
+ignores its `P` argument (ported); (d) no check that `delta` is in the order and has norm one (new: `NotInOrderError`);
+(e) `find_fundom_rep(return_alternative=True)` of a point already in the domain raises `IndexError` (ported);
+(f) the interior point of every stored domain is the 53-bit `0.9 i` (no centre is stored; ported);
+(g) the angular word problem needs working precision: for entries beyond about `2^400` the 800-bit `x, y` lose the
+angle and the algorithm does not terminate (old and new).

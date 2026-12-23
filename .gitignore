@@ -18,6 +18,7 @@
 /darmonpoints/padic/**/*.c
 /darmonpoints/fields/**/*.c
 /darmonpoints/qalg/**/*.c
+/darmonpoints/groups/**/*.c
 /darmonpoints.egg-info
 /darmonpoints/*.so
 /darmonpoints/__pycache__

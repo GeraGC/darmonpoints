@@ -569,7 +569,9 @@ class GroupElement:
         transformation), or any other object on which the matrix acts (the logic of the old ``_act_on_``).
 
         ``failed`` is an optional set owned by the caller: the pairs (matrix space, space of ``x``) for which
-        ``matrix * x`` raised a ``TypeError`` are recorded in it and not tried again.
+        ``matrix * x`` raised a ``TypeError`` are recorded in it and not tried again. If it is not given, the set
+        ``failed_actions`` of the parent is used when the parent has one (``groups.base.ArithGroup`` owns one per
+        group object).
 
         EXAMPLES::
 
@@ -581,6 +583,14 @@ class GroupElement:
             1.00000000000000 + 1.00000000000000*I
             sage: T.act(Qp(5, 20)(3))
             4 + O(5^20)
+            sage: class X:
+            ....:     def parent(self):
+            ....:         return ZZ
+            ....:     def _acted_upon_(self, g, left):
+            ....:         return "acted" if left else None
+            sage: G.failed_actions = set()
+            sage: T.act(X()), T.act(X()), len(G.failed_actions)
+            ('acted', 'acted', 1)
         """
         if hasattr(x, "imag"):  # x is a complex number
             mat = self._parent.get_archimedean_embedding(x.parent().precision())(self.quaternion_rep)
@@ -600,6 +610,8 @@ class GroupElement:
             else:
                 return (a * x + b) / (c * x + d)
         else:
+            if failed is None:
+                failed = getattr(self._parent, "failed_actions", None)
             key = (mat.parent(), x.parent())
             if failed is None or key not in failed:
                 try:
@@ -655,7 +667,7 @@ class GroupElement:
         lattice of the relation matrix (a free group, with no relators, has only the weight 0 trivial).
 
         ``lattice`` (optional): a :class:`~darmonpoints.groups.relations.RelationLattice` of the parent, built once
-        and reused (otherwise it is rebuilt at every call).
+        and reused (otherwise the parent's own ``relation_lattice()`` if it has one, else it is rebuilt at every call).
 
         EXAMPLES::
 
@@ -666,5 +678,9 @@ class GroupElement:
         """
         from .relations import weight_in_relation_lattice
 
-        return weight_in_relation_lattice(self._parent if lattice is None else lattice, self.word_rep)
+        if lattice is None:
+            # a parent that owns a cached lattice (groups.base.ArithGroup) gives it; other parents are rebuilt per call
+            relation_lattice = getattr(self._parent, "relation_lattice", None)
+            lattice = relation_lattice() if relation_lattice is not None else self._parent
+        return weight_in_relation_lattice(lattice, self.word_rep)
 
