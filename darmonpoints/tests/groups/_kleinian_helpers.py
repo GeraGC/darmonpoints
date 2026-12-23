@@ -102,10 +102,16 @@ def build_old(case, seed=SEED, timeout=TIMEOUT, **kw):
     from darmonpoints.arithgroup import ArithGroup_nf_kleinian
 
     F, a, b, lev = case_data(case)
-    with fixed_seed(seed):
-        return ArithGroup_nf_kleinian(
-            F, a, b, lev, grouptype=CASES[case]["gt"], magma=None, timeout=timeout, **kw
-        )
+    import gmpy2
+
+    saved = gmpy2.get_context().precision  # the old code leaves the global gmpy2 precision changed
+    try:
+        with fixed_seed(seed):
+            return ArithGroup_nf_kleinian(
+                F, a, b, lev, grouptype=CASES[case]["gt"], magma=None, timeout=timeout, **kw
+            )
+    finally:
+        gmpy2.get_context().precision = saved
 
 
 _OLD = {}
@@ -127,3 +133,159 @@ def file_hash(*paths):
         with open(p, "rb") as f:
             h.update(f.read())
     return h.hexdigest()[:16]
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# comparison tools
+# ---------------------------------------------------------------------------------------------------------------
+import contextlib as _cl
+import random as _random
+
+import gmpy2
+from gmpy2 import mpc, mpfr
+
+PRS = (20, 60)  # the two working precisions (digits) of the function-level tests
+
+
+def old_module():
+    from darmonpoints import kleinian
+
+    return kleinian
+
+
+@_cl.contextmanager
+def ambient(bits):
+    """Set the ambient gmpy2 precision for the duration (restored after)."""
+    c = gmpy2.get_context()
+    old = c.precision
+    c.precision = bits
+    try:
+        yield
+    finally:
+        gmpy2.get_context().precision = old
+
+
+def new_ctx(pr):
+    from darmonpoints.groups.kleinian.geometry import Context
+
+    return Context(pr)
+
+
+def old_ctx(pr):
+    """The old ``_Ctx`` (it sets the global precision: restored here)."""
+    K = old_module()
+    with ambient(gmpy2.get_context().precision):
+        return K._Ctx(pr)
+
+
+def canon(x):
+    """A comparable structure with exact ``repr`` of every mpfr/mpc (precision included), Sage objects by repr and
+    type, spheres/circles by their fields; sets sorted. Classes of old and new spheres are told apart by name only."""
+    if isinstance(x, (mpfr, mpc)):
+        return ("mp", type(x).__name__, repr(x))
+    if isinstance(x, bool) or x is None:
+        return x
+    if isinstance(x, (int, str)):
+        return x
+    if isinstance(x, (list, tuple)):
+        return (type(x).__name__, tuple(canon(y) for y in x))
+    if isinstance(x, (set, frozenset)):
+        return ("set", tuple(sorted(canon(y) for y in x)))
+    if isinstance(x, dict):
+        return ("dict", tuple((str(k), canon(v)) for k, v in sorted(x.items(), key=lambda kv: str(kv[0]))))
+    n = type(x).__name__
+    if n == "Sphere":
+        return ("Sphere", canon(x.center), canon(x.radius), canon(x.g), canon(x.matrix), canon(x.edges))
+    if n == "Circle":
+        return ("Circle", canon(x.center), canon(x.radius)) + tuple(
+            canon(getattr(x, a)) for a in ("e1", "e2", "e3") if hasattr(x, a)
+        )
+    return (n, repr(x))
+
+
+def outcome(fn, *args, **kw):
+    """('ok', canon(value)) or ('err', class name, message)."""
+    try:
+        return ("ok", canon(fn(*args, **kw)))
+    except BaseException as e:  # noqa: BLE001
+        if isinstance(e, (KeyboardInterrupt, SystemExit)):
+            raise
+        return ("err", type(e).__name__, str(e))
+
+
+def rng_of(label, seed=SEED):
+    import zlib
+
+    return _random.Random(zlib.crc32(label.encode()) ^ seed)
+
+
+SPECIALS = (0.0, 1.0, -1.0, 0.5, -0.5, 2.0, 1e-30, 1e-12, 3.0)
+
+
+def rnum(rng, scale=2.0):
+    r = rng.random()
+    if r < 0.12:
+        return mpfr(rng.choice(SPECIALS))
+    return mpfr(rng.uniform(-scale, scale))
+
+
+def rquat(rng, kind="any"):
+    """A quaternion (4-tuple of mpfr at the ambient precision)."""
+    if kind == "zero":
+        return tuple(mpfr(0) for _ in range(4))
+    if kind == "ball":  # a point of the open ball
+        while True:
+            v = [rng.uniform(-1, 1) for _ in range(3)]
+            n = sum(c * c for c in v)
+            if n < 0.97:
+                return (mpfr(v[0]), mpfr(v[1]), mpfr(v[2]), mpfr(0))
+    if kind == "sphere":  # (nearly) on the unit sphere
+        v = [rng.gauss(0, 1) for _ in range(3)]
+        n = sum(c * c for c in v) ** 0.5
+        return (mpfr(v[0] / n), mpfr(v[1] / n), mpfr(v[2] / n), mpfr(0))
+    if kind == "point":
+        return (rnum(rng), rnum(rng), rnum(rng), mpfr(0))
+    return (rnum(rng), rnum(rng), rnum(rng), rnum(rng))
+
+
+def rpair(rng):
+    """Two quaternions, sometimes parallel / equal / opposite / zero."""
+    x = rquat(rng, rng.choice(["any", "point", "ball"]))
+    r = rng.random()
+    if r < 0.1:
+        return x, x
+    if r < 0.2:
+        c = mpfr(rng.choice([2.0, -3.0, 0.5, -1.0]))
+        return x, tuple(c * a for a in x)
+    if r < 0.25:
+        return x, rquat(rng, "zero")
+    return x, rquat(rng, rng.choice(["any", "point", "ball"]))
+
+
+def snap_domain(F, FE, IE):
+    """A plain-data snapshot of an exterior domain (to replay on old and new classes)."""
+
+    def sph(S):
+        return (S.center, S.radius, S.g, S.matrix, set(S.edges))
+
+    def edge(e):
+        C = e[0]
+        return ((C.center, C.radius, getattr(C, "e3", None)), list(e[1]), set(e[2]))
+
+    return [sph(S) for S in F], [edge(e) for e in FE], [edge(e) for e in IE]
+
+
+def build_domain(snap, SphereCls, CircleCls):
+    Fs, FEs, IEs = snap
+
+    def mk(s):
+        S = SphereCls(s[0], s[1], s[2], s[3])
+        S.edges = set(s[4])
+        return S
+
+    def edge(e):
+        c = e[0]
+        C = CircleCls(c[0], c[1], c[2]) if c[2] is not None else CircleCls(c[0], c[1])
+        return [C, list(e[1]), set(e[2])]
+
+    return [mk(s) for s in Fs], [edge(e) for e in FEs], [edge(e) for e in IEs]
