@@ -990,5 +990,183 @@ class TestNorms(unittest.TestCase):
         same_outcome(self, outcome(o.element_of_norm, [1, 2]), outcome(n.element_of_norm, [1, 2]))
 
 
+class TestActions(unittest.TestCase):
+    def test_complex_and_infinity_left_action(self):
+        r = rng(31)
+        k = 0
+        for N in (1, 5, 11, 55):
+            o, n = old_group(N, "PSL2"), new_group(N, "PSL2")
+            for _ in range(60):
+                g = random_element_matrix(r, o, 10)
+                go, gn = o(g), n(g)
+                for prec in (53, 100):
+                    CC = ComplexField(prec)
+                    for x in (CC(r.uniform(-3, 3), r.uniform(0.01, 3)), CC(r.randint(-3, 3), 0), CC(0, 1), Infinity, RealField(prec)(r.uniform(-3, 3))):
+                        a = outcome(go._act_on_, x, True)
+                        b = outcome(gn.act, x)
+                        same_outcome(self, a, b, (N, g, x))
+                        k += 1
+                # an act on infinity with c = 0 and c != 0 is exercised: both kinds of matrices occur
+        self.assertGreaterEqual(k, 1000)
+        count("act_complex_infinity", k)
+        # the action only exists on the left: a right action is an error for new elements
+        en = new_group(5, "PSL2").gen(1)
+        self.assertEqual(outcome(lambda: ComplexField(53)(0, 1) * en)[0], "err")
+        self.assertEqual(outcome(lambda: Infinity * en)[0], "err")
+
+    def test_padic_action_and_embed(self):
+        from sage.all import Qp
+
+        from ._helpers import built_padic
+
+        r = rng(32)
+        k = 0
+        seen_p = set()
+        for label, p, GS in built_padic():
+            if p not in (2, 3, 5) or "D=1 N=11" not in label:
+                continue
+            seen_p.add(p)
+            for oldG, M in ((GS.Gn, 11), (GS.Gpn, 11 * p)):
+                n = MatrixGroup(M, grouptype="PSL2")
+                n.embed = GS.embed  # as BigArithGroup assigns them to Gn and Gpn
+                n.embedding_precision = GS.embedding_precision
+                self.assertEqual(oldG.level, n.level)
+                for _ in range(25):
+                    g = random_element_matrix(r, oldG, 8)
+                    go, gn = oldG(g), n(g)
+                    for prec in (20, 35):
+                        same_outcome(self, outcome(go.embed, prec), outcome(gn.embed, prec), (p, M, g, prec))
+                        same_outcome(self, outcome(go.matrix, prec), outcome(gn.matrix, prec), (p, M, g, prec))
+                        k += 2
+                        K = Qp(p, prec)
+                        for x in (K(r.randint(1, 10**5)), K(r.randint(1, 10**5)) / p, K(0), K(1), K(r.randint(1, p - 1)) + p**3, Infinity):
+                            a = outcome(go._act_on_, x, True)
+                            b = outcome(gn.act, x)
+                            same_outcome(self, a, b, (p, M, g, x))
+                            k += 1
+        self.assertEqual(seen_p, {2, 3, 5})
+        self.assertGreaterEqual(k, 400)
+        count("act_padic_embed", k)
+
+    def test_identity_returned_for_own_elements(self):
+        """Sage's Parent.__call__ returned an element of the group itself: the port does the same."""
+        o, n = old_group(11, "PSL2"), new_group(11, "PSL2")
+        eo, en = o([1, 2]), n([1, 2])
+        self.assertIs(o(eo), eo)
+        self.assertIs(n(en), en)
+        self.assertIsNot(n(en.quaternion_rep), en)
+
+
+NEW_PACKAGES = {"core", "padic", "fields", "qalg", "groups"}
+STUB_SCRIPT = r"""
+import sys, types
+from sage.all import *
+base = set(sys.modules)
+stub = types.ModuleType("darmonpoints")
+stub.__path__ = [sys.argv[1]]
+sys.modules["darmonpoints"] = stub
+import importlib
+for name in sys.argv[2:]:
+    importlib.import_module(name)
+loaded = sorted(set(sys.modules) - base)
+ours = [m for m in loaded if m == "darmonpoints" or m.startswith("darmonpoints.")]
+print("LOADED " + ",".join(ours))
+print("GP " + ",".join(m for m in loaded if m.startswith("sage.interfaces.gp") or m.startswith("sage.interfaces.magma")))
+"""
+
+
+class TestIndependence(unittest.TestCase):
+    """The new modules import no old module and no ``sage.interfaces.gp`` (binding correction 2): ``darmonpoints/__init__``
+    imports ``limits``, ``util``, ``sarithgroup``, ..., so a plain import cannot show it. A stub package ``darmonpoints`` (only
+    ``__path__``) is put into ``sys.modules`` of a fresh interpreter, the new modules are imported, and what got loaded is
+    inspected; plus an AST scan for imports inside functions."""
+
+    def run_stub(self, *modules):
+        import os
+        import subprocess
+        import sys
+
+        import darmonpoints
+
+        pkg = os.path.dirname(darmonpoints.__file__)
+        out = subprocess.run([sys.executable, "-I", "-c", STUB_SCRIPT, pkg] + list(modules), capture_output=True, text=True, timeout=600,
+                             env=dict(os.environ, PYTHONPATH=os.path.dirname(pkg) + os.pathsep + os.environ.get("PYTHONPATH", "")))
+        self.assertEqual(out.returncode, 0, out.stderr[-2000:])
+        loaded = [l for l in out.stdout.splitlines() if l.startswith("LOADED ")][0][len("LOADED "):].split(",")
+        gp = [l for l in out.stdout.splitlines() if l.startswith("GP ")][0][len("GP "):]
+        return [m for m in loaded if m], gp
+
+    def test_stub_package_import(self):
+        for mods in (["darmonpoints.groups.matrix"], ["darmonpoints.groups.schema"], ["darmonpoints.groups.matrix", "darmonpoints.groups.schema"]):
+            loaded, gp = self.run_stub(*mods)
+            self.assertIn(mods[0], loaded)
+            old_loaded = []
+            for m in loaded:
+                top = m.split(".")[1] if "." in m else None
+                if not (m == "darmonpoints" or top in NEW_PACKAGES):
+                    old_loaded.append(m)
+            # the one old module: the compiled kernel ``moments``, imported by ``padic.integers`` (WP 1b1's design:
+            # "the compiled kernel moebius_moment_matrix (darmonpoints.moments) is required"), which ``padic.points``
+            # (``is_infinity``, asked for by the prompt) imports. Nothing else.
+            self.assertEqual([m for m in old_loaded if m != "darmonpoints.moments"], [], "an old module was loaded (importing %s)" % (mods,))
+            self.assertLessEqual(len(old_loaded), 1)
+            self.assertNotIn("darmonpoints.groups.store", loaded)
+            self.assertEqual(gp, "", "sage.interfaces.gp / magma loaded by %s: %s" % (mods, gp))
+            count("independence_stub_imports")
+
+    def test_stub_catches_an_old_import(self):
+        """The stub method is not vacuous: an old module imported by a new one shows up."""
+        loaded, _ = self.run_stub("darmonpoints.groups.store")
+        self.assertIn("darmonpoints.util", loaded)
+
+    def test_ast_scan_no_function_level_old_imports(self):
+        import ast
+        import os
+
+        import darmonpoints.groups as g
+
+        d = os.path.dirname(g.__file__)
+        OLD_REL = {"util", "arithgroup", "arithgroup_generic", "arithgroup_element", "arithgroup_io", "homology", "homology_abstract",
+                   "sarithgroup", "limits", "my_p1list_nf", "quatorder", "kleinian", "mixed_extension", "mixed", "cohomology_abstract",
+                   "cohomology_arithmetic", "ocbianchi", "ocmodule", "padicperiods", "darmonpoints", "integrals", "meromorphic",
+                   "divisors", "schottky", "theta", "findcurve", "moments", "sparse", "afuch", "representations"}
+        for fn in ("matrix.py", "schema.py"):
+            with open(os.path.join(d, fn)) as f:
+                tree = ast.parse(f.read())
+            nested = 0
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    names = [(a.name, 0) for a in node.names]
+                elif isinstance(node, ast.ImportFrom):
+                    names = [((node.module or ""), node.level)]
+                    if node.level == 1 and node.module is None:
+                        names = [(a.name, 1) for a in node.names]
+                else:
+                    continue
+                for mod, level in names:
+                    first = mod.split(".")[0]
+                    if level == 0:
+                        self.assertNotEqual(first, "darmonpoints", (fn, mod))
+                        self.assertFalse(mod.startswith("sage.interfaces"), (fn, mod))
+                    elif level == 1:
+                        self.assertIn(first, {"relations", "element", "hyperbolic", "words"} if fn == "matrix.py" else {"words"}, (fn, mod))
+                    else:
+                        self.assertEqual(level, 2, (fn, mod))
+                        self.assertIn(first, NEW_PACKAGES - {"groups"}, (fn, mod))
+                        self.assertNotIn(first, OLD_REL)
+            # imports inside functions are scanned too (ast.walk descends into them); list them: only Sage, stdlib or new
+            for node in ast.walk(tree):
+                for ch in ast.iter_child_nodes(node):
+                    if isinstance(node, (ast.FunctionDef,)) and isinstance(ch, (ast.Import, ast.ImportFrom)):
+                        nested += 1
+            count("independence_ast_nested_imports_%s" % fn[:-3], nested)
+        # schema.py does not import store.py (binding correction 6), neither at module level nor inside functions
+        with open(os.path.join(d, "schema.py")) as f:
+            tree = ast.parse(f.read())
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.level == 1:
+                self.assertNotIn(node.module, ("store",))
+
+
 if __name__ == "__main__":
     unittest.main()
