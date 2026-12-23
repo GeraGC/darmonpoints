@@ -55,3 +55,26 @@ with the four matrix units); `find_fundom_rep` and `mat_list` do not terminate o
 at 53 bits for higher precision points; points of the unit circle rounded to norm < 1 are sent to norm > 1 and back);
 `G(0)` raises `AttributeError` (no `zero()`); `PSL2` keeps `-1` as a non-trivial element, so the abelian invariants are those of
 `Gamma_0(N)` containing `-1`. See `PLAN/stage2/2a3/REPORT.md`.
+
+## `kleinian/` (WP 2b)
+
+Successor of `kleinian.py` (Page's `NormalizedBasis` / `Presentation` in Python) and of the PARI branch of
+`ArithGroup_nf_kleinian`. Pure Python on `gmpy2.mpfr` (quaternion arithmetic stays 4-tuples of `mpfr`; Cython or Rust
+for the hot loops is open decision 2, not done), Sage for the algebra, PARI (`qfminim`, `lfun`) through cypari2, GAP only
+through `groups.relations.simplify_presentation(method="gap")`. No old module is imported. **No Magma**; no comparison
+with Page's Magma code was made. `groups/__init__.py` does not import the package.
+
+| module | successor of | contract |
+|---|---|---|
+| `kleinian.geometry.context` | `kleinian._Ctx` | `Context(pr)`: digits, bits `int(3.3219..pr) + 10`, epsilons; **never touches the global gmpy2 precision**. Every public function taking a context (or an object holding one: `Embedding`, `isometric_sphere`) runs in a local gmpy2 context of `ctx.bits` bits and restores the ambient precision, also after an exception. Functions with neither (`quat.*`, `volume_ball`, `radius_ball`, private helpers) use the caller's. Results do not depend on the ambient precision. |
+| `geometry.quat` | `kleinian.qadd` ... `zero_to_p` (17 functions) | bit for bit; `action` and `zero_to_p` are **left** actions (`action(mmul(m, n), w) = action(m, action(n, w))` up to rounding and the clamp of points leaving the ball) |
+| `geometry.spheres` | `Sphere`, `Circle`, `plane_basis` ... `same_circle` | bit for bit; `spheres_intersection` reads the Sage quaternions `g` of the two spheres (parabolic pairs) |
+| `geometry.intervals` | `merge_intervals` ... `point_in_interval` | bit for bit |
+| `geometry.exterior` | `is_in_exterior_domain` ... `exterior_domain` | bit for bit; `(F, FE, IE)` lists modified in place |
+| `geometry.volumes` | `compute_zetas` ... `radius_ball` | bit for bit; independent checks: Lobachevsky function against mpmath `clsin`, Humbert's volume of `PSL2(O_K)` |
+| `geometry.upper` | `util.JtoP`, `util.act_H3` (as `jtop`, `act_h3`) | identical; the `assert` of `act_H3` is an explicit `AssertionError` (unreachable: a sum of squares) |
+| `kleinian.order` | `KleinianOrderData`, `_Embedding`, `cmatrix_to_ball`, `isometric_sphere`, `reduce_point`, `reduce_element`, `ArithGroup_nf_kleinian._kleinian_order_data` (as `order_data`) | identical. MAP names these in `group`; they live in `order` (so that `basis` does not import `group`) and `group` re-exports them. `order_data(B, basis, contains, level, QA, O_mat, center)` is the old method as a function (PARI maximal order when `QA` is given, the `F.gen()^e * o` basis of `M_2(O_F)` when not) |
+| `kleinian.basis` | `_definite_gram` ... `presentation` | identical faces, edges, volumes, generators, relators for the same seed (`seed=None`: Sage's `getrandbits`, imported at call time as before). `max_time` raises `core.errors.Timeout` (old `KleinianTimeout`); `log=` replaces Sage's global `verbose` |
+| `kleinian.group.KleinianGroup` | `ArithGroup_nf_kleinian` (+ Kleinian side of `ArithGroup_nf_generic`) | plain class satisfying the parent protocol; elements are `GroupElement`; word problem = the old `get_word_rep` loop (first improving face), **not** `reduce_element`; default simplification `method="gap"` (`simplify_method="tietze"` available); `timeout=` works (the old constructor swallowed it) and raises `Timeout` with the old group message. The members that are not Kleinian-specific are in one block marked `BASE-CLASS BLOCK` (moving them to `groups.base` is a deletion) |
+
+Old defects found (ported, not fixed; tests pin them): see `PLAN/stage2/2b/REPORT.md`.
