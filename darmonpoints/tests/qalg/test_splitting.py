@@ -274,6 +274,15 @@ class TestPrecisionGuards(unittest.TestCase):
         IJK, phi = sp.local_splitting(O, 2, 2, 12)
         completion_check(self, QA, IJK, phi, O, 2, 12, random.Random(4), n=20)
 
+    def test_prec_below_level_message(self):
+        # prec < e is rejected before any computation, with a message that says which precision is needed
+        for (a, b), p, N, e in (((6, 5), 7, 7**3 * 5, 3), ((5, -17), 2, 4, 2)):
+            O = eichler_order(NewQA(QQ, a, b), N, seed=3)
+            for prec in range(1, e):
+                with self.assertRaisesRegex(PrecisionError, "prec = %s digits cannot certify the order modulo %s\\^%s; use prec >= %s" % (prec, p, e, e)):
+                    sp.local_splitting(O, p, e, prec)
+                count("local_splitting_guard_prec_below_e")
+
     def test_random_completions_sound(self):
         """Random levels p^e (e <= 4), prec and extra_prec, 20 random completions each: either PrecisionError or a
         splitting that is sound for every completion; never ValueError for a split algebra."""
