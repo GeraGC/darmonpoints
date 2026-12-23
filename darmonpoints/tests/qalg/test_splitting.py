@@ -330,5 +330,89 @@ def random_pairs(rng, n):
     return out
 
 
+class TestLiftNegativeValuationInput(unittest.TestCase):
+    """Review coverage gap (3e): inputs whose residuals are known only below k (n0 < k), the case the congruence
+    bound n0 - v_p(2) of ``lift_splitting`` is about: (i) integral inputs perturbed at a digit j < k (an honest
+    approximate splitting modulo p^j only), (ii) inputs with entries of negative valuation."""
+
+    def _check_lift(self, a, b, p, prec, II, JJ, NI, NJ, n0, strict=True):
+        Il = matrix(QQ, 2, 2, [c.lift() for c in NI.list()])
+        Jl = matrix(QQ, 2, 2, [c.lift() for c in NJ.list()])
+        for err in (Il * Il - a, Jl * Jl - b, Il * Jl + Jl * Il):
+            for c in err.list():
+                self.assertTrue(c == 0 or c.valuation(p) >= prec, (p, a, b, prec))
+        if strict:  # the default keeps the old (non-lift) digits, see TestLiftSplitting
+            v = min(c.valuation() for c in (NI - II).list() + (NJ - JJ).list())
+            self.assertGreaterEqual(v, n0 - ZZ(2).valuation(p), (p, a, b, n0, v))
+
+    def test_perturbed_integral_input(self):
+        rng = random.Random(29)
+        ok = {}
+        for p in (2, 3, 5, 7):
+            ok[p] = 0
+            for a, b in algebras_split_at(p, 5, 70 + p):
+                I0, J0 = sp.initial_padic_splitting(Qp(p, 80)(a), Qp(p, 80)(b))
+                if min(c.valuation() for c in I0.list() + J0.list()) < 0:
+                    continue
+                for _ in range(3):
+                    k, prec = rng.choice([8, 12]), rng.choice([20, 40])
+                    j = rng.randint(1 if p != 2 else 3, k - 1)
+                    R = Qp(p, prec)
+
+                    def perturb(m):
+                        e = [rng.randint(0, p - 1) for _ in range(3)]
+                        E = matrix(QQ, 2, 2, [e[0], e[1], e[2], -e[0]])
+                        return matrix(R, 2, 2, [R(c.lift() + p**j * t).add_bigoh(k) for c, t in zip(m.list(), E.list())])
+
+                    II, JJ = perturb(I0), perturb(J0)
+                    n0 = sp._relations_valuation(R(a), R(b), II, JJ)
+                    if n0 >= k:
+                        continue
+                    count("lift_input_perturbed_residual_below_k_p%s" % p)
+                    try:
+                        NI, NJ = sp.lift_splitting(R(a), R(b), II, JJ, p, prec, strict=True)
+                    except PrecisionError:
+                        count("lift_input_perturbed_strict_rejected_p%s" % p)
+                        continue
+                    self._check_lift(a, b, p, prec, II, JJ, NI, NJ, n0)
+                    count("lift_input_perturbed_ok_p%s" % p)
+                    ok[p] += 1
+        for p in (2, 3, 5, 7):
+            self.assertGreater(ok[p], 0, p)
+
+    def test_negative_valuation_input(self):
+        """The relations of a result over Qp(p, prec) with an entry of valuation -m are known only modulo
+        p^(prec - m): the new function raises PrecisionError, where the old one returns such a result (over-claim)."""
+        rng = random.Random(23)
+        for p in (2, 3, 5, 7):
+            for a, b in algebras_split_at(p, 4, 60 + p):
+                I0, J0 = sp.initial_padic_splitting(Qp(p, 80)(a), Qp(p, 80)(b))
+                for m in (1, 2):
+                    g = matrix(QQ, 2, 2, [1, 0, 0, p**m])
+                    gi = g.inverse()
+                    k, prec = rng.choice([8, 12]), rng.choice([20, 40])
+                    R = Qp(p, prec)
+                    II = (gi * I0 * g).apply_map(lambda c: R(c.lift()).add_bigoh(k))
+                    JJ = (gi * J0 * g).apply_map(lambda c: R(c.lift()).add_bigoh(k))
+                    n0 = sp._relations_valuation(R(a), R(b), II, JJ)
+                    if n0 >= k:
+                        continue
+                    count("lift_input_negval_residual_below_k_p%s" % p)
+                    for strict in (True, False):
+                        try:
+                            NI, NJ = sp.lift_splitting(R(a), R(b), II, JJ, p, prec, strict=strict)
+                        except PrecisionError:
+                            count("lift_input_negval_rejected_p%s" % p)
+                            continue
+                        self._check_lift(a, b, p, prec, II, JJ, NI, NJ, n0, strict)
+                        count("lift_input_negval_ok_%s_p%s" % ("strict" if strict else "default", p))
+                    try:
+                        old = util.lift_padic_splitting(R(a), R(b), II, JJ, p, prec)
+                    except Exception:
+                        continue
+                    if sp._relations_valuation(R(a), R(b), *old) < prec:
+                        count("lift_input_negval_old_overclaims_p%s" % p)
+
+
 if __name__ == "__main__":
     unittest.main()
