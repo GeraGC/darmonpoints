@@ -84,6 +84,61 @@ def _set_immutable(x):
         return x
 
 
+def _example_parent():
+    r"""
+    For the doctests of this package only: a parent for `PSL_2(\ZZ) = <S, T | S^2, (ST)^3>`, with the word problem
+    solved by a search over short words and a 5-adic embedding of precision 20.
+    """
+    from sage.matrix.constructor import Matrix
+    from sage.matrix.matrix_space import MatrixSpace
+    from sage.rings.complex_mpfr import ComplexField
+    from sage.rings.padics.factory import Qp
+
+    class ExampleParent:
+        F = QQ
+        B = MatrixSpace(QQ, 2)
+        discriminant = 1
+        _grouptype = "PSL2"
+        Ugens = [_set_immutable(Matrix(QQ, 2, m)) for m in ([0, -1, 1, 0], [1, 1, 0, 1])]
+
+        def base_field(self):
+            return QQ
+
+        def gen(self, i):
+            return GroupElement(self, word_rep=[i + 1], quaternion_rep=self.Ugens[i])
+
+        def gens(self):
+            return [self.gen(0), self.gen(1)]
+
+        def get_relation_words(self):
+            return [[1, 1], [1, 2, 1, 2, 1, 2]]
+
+        def get_word_rep(self, q):
+            words = [[]]
+            while words:
+                w = words.pop(0)
+                x = prod([self.Ugens[abs(a) - 1] ** (1 if a > 0 else -1) for a in w], z=self.B.one())
+                if q == x or q == -x:
+                    return w
+                if len(w) < 4:
+                    words += [w + [a] for a in (1, 2, -1, -2)]
+            raise ValueError("word not found")
+
+        def _is_in_order(self, q):
+            return all(c in ZZ for c in q.list())
+
+        def embedding_precision(self):
+            return 20
+
+        def embed(self, q, prec):
+            return q.change_ring(Qp(5, prec))
+
+        def get_archimedean_embedding(self, prec):
+            return lambda q: q.change_ring(ComplexField(prec))
+
+    return ExampleParent()
+
+
 class GroupElement:
     r"""
     An element of an arithmetic group (see the module docstring for the representations and the parent protocol).
@@ -97,6 +152,17 @@ class GroupElement:
       norm over fields other than `\QQ`), and consistency with the word if both are given
 
     At least one of ``word_rep`` and ``quaternion_rep`` is needed (``ValueError``).
+
+    EXAMPLES::
+
+        sage: from darmonpoints.groups.element import GroupElement, _example_parent
+        sage: G = _example_parent()
+        sage: GroupElement(G, word_rep=[2, 2]).quaternion_rep.list()
+        [1, 2, 0, 1]
+        sage: GroupElement(G, quaternion_rep=matrix(QQ, 2, [2, 0, 0, 1]), check=True)
+        Traceback (most recent call last):
+        ...
+        ValueError: Quaternion must be of norm 1
     """
 
     def __init__(self, parent, word_rep=None, quaternion_rep=None, check=False):
@@ -131,21 +197,63 @@ class GroupElement:
     def identity(cls, parent):
         r"""
         The identity of ``parent``: the empty word and ``parent.B.one()``.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.element import GroupElement, _example_parent
+            sage: G = _example_parent()
+            sage: e = GroupElement.identity(G)
+            sage: e.word_rep, e.is_one()
+            ([], True)
         """
         return cls(parent, word_rep=[], quaternion_rep=parent.B.one(), check=False)
 
     def parent(self):
         r"""
         The group this element belongs to.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.element import GroupElement, _example_parent
+            sage: G = _example_parent()
+            sage: GroupElement.identity(G).parent() is G
+            True
         """
         return self._parent
 
     @property
     def has_word_rep(self):
+        r"""
+        Whether the word is already known.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.element import GroupElement, _example_parent
+            sage: G = _example_parent()
+            sage: g = GroupElement(G, quaternion_rep=G.Ugens[1])
+            sage: g.has_word_rep
+            False
+            sage: g.word_rep, g.has_word_rep
+            ([2], True)
+        """
         return self._word_rep is not None
 
     @property
     def has_quaternion_rep(self):
+        r"""
+        Whether the quaternion is already known.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.element import GroupElement, _example_parent
+            sage: G = _example_parent()
+            sage: g = GroupElement(G, word_rep=[2])
+            sage: g.has_quaternion_rep
+            False
+            sage: _ = g.quaternion_rep
+            sage: g.has_quaternion_rep
+            True
+        """
         return self._quaternion_rep is not None
 
     @property
@@ -153,6 +261,13 @@ class GroupElement:
         r"""
         A word in the generators representing the element; computed by the word problem of the parent if it was not
         given.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.element import GroupElement, _example_parent
+            sage: G = _example_parent()
+            sage: GroupElement(G, quaternion_rep=matrix(QQ, 2, [1, 2, 0, 1])).word_rep
+            [2, 2]
         """
         if self._word_rep is None:
             self._word_rep = self._parent.get_word_rep(self.quaternion_rep)
@@ -166,6 +281,13 @@ class GroupElement:
     def quaternion_rep(self):
         r"""
         The quaternion (or matrix) of the element; the product of the generators of the word if it was not given.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.element import GroupElement, _example_parent
+            sage: G = _example_parent()
+            sage: GroupElement(G, word_rep=[-2]).quaternion_rep.list()
+            [1, -1, 0, 1]
         """
         if self._quaternion_rep is None:
             Gamma = self._parent
@@ -179,6 +301,16 @@ class GroupElement:
         self._quaternion_rep = value
 
     def size(self):
+        r"""
+        The length of the word of the element.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.element import GroupElement, _example_parent
+            sage: G = _example_parent()
+            sage: GroupElement(G, word_rep=[1, 2, 2]).size()
+            3
+        """
         return len(self.word_rep)
 
     def _is_projective(self):
@@ -218,6 +350,16 @@ class GroupElement:
         return str(self.quaternion_rep)
 
     def is_scalar(self):
+        r"""
+        Whether the quaternion lies in the base field (matrices: whether the ring of the base field accepts it).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.element import GroupElement, _example_parent
+            sage: G = _example_parent()
+            sage: GroupElement(G, word_rep=[2]).is_scalar()
+            False
+        """
         try:
             self._parent.base_field()(self.quaternion_rep)
             return True
@@ -231,6 +373,16 @@ class GroupElement:
         return type(left)(left._parent, word_rep=None, quaternion_rep=left.quaternion_rep * right.quaternion_rep, check=False)
 
     def is_one(self):
+        r"""
+        Whether the quaternion is equal to 1 (not up to scalars).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.element import GroupElement, _example_parent
+            sage: G = _example_parent()
+            sage: GroupElement(G, word_rep=[1, -1]).is_one(), GroupElement(G, word_rep=[1, 1]).is_one()
+            (True, False)
+        """
         return self.quaternion_rep == 1
 
     def __invert__(self):
@@ -329,6 +481,20 @@ class GroupElement:
         r"""
         Check that the word and the quaternion agree up to a scalar of the base field; raises
         :class:`~darmonpoints.core.errors.InconsistentElementError` (a ``RuntimeError``) if not.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.element import GroupElement, _example_parent
+            sage: G = _example_parent()
+            sage: g = GroupElement(G, word_rep=[2])
+            sage: g.check_consistency()  # only one representation is known: nothing to check
+
+        For matrix groups the comparison of the two representations always fails (old defect, kept)::
+
+            sage: g.check_consistency(matrix(QQ, 2, [1, 1, 0, 1]), [2])
+            Traceback (most recent call last):
+            ...
+            InconsistentElementError: ...
         """
         if q is None and wd is None:
             if not self.has_quaternion_rep or not self.has_word_rep:
@@ -350,6 +516,14 @@ class GroupElement:
         r"""
         The image of the quaternion under the p-adic embedding of the parent at precision ``prec`` (cached per
         precision; the cache never caps a higher precision asked later).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.element import GroupElement, _example_parent
+            sage: G = _example_parent()
+            sage: g = GroupElement(G, quaternion_rep=G.Ugens[1])
+            sage: g.embed(5)[0, 1].precision_absolute(), g.embed(10).base_ring().precision_cap()
+            (5, 10)
         """
         if not self.has_quaternion_rep:
             raise MissingRepresentationError("the element has no quaternion representation")
@@ -373,6 +547,14 @@ class GroupElement:
         The default ``prec = -1`` means the current precision of the embedding of the group. It is resolved here,
         before calling the cached ``embed``: otherwise ``embed(-1)`` would cache the matrix computed at the
         precision of its first call, and keep returning it after the precision of the embedding has been raised.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.element import GroupElement, _example_parent
+            sage: G = _example_parent()
+            sage: g = GroupElement(G, quaternion_rep=G.Ugens[1])
+            sage: g.matrix().base_ring().precision_cap()
+            20
         """
         if prec == -1:
             try:
@@ -388,6 +570,17 @@ class GroupElement:
 
         ``failed`` is an optional set owned by the caller: the pairs (matrix space, space of ``x``) for which
         ``matrix * x`` raised a ``TypeError`` are recorded in it and not tried again.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.element import GroupElement, _example_parent
+            sage: G = _example_parent()
+            sage: T = G.gen(1)
+            sage: T = GroupElement(G, quaternion_rep=T.quaternion_rep)
+            sage: T.act(ComplexField(53)(0, 1))
+            1.00000000000000 + 1.00000000000000*I
+            sage: T.act(Qp(5, 20)(3))
+            4 + O(5^20)
         """
         if hasattr(x, "imag"):  # x is a complex number
             mat = self._parent.get_archimedean_embedding(x.parent().precision())(self.quaternion_rep)
@@ -419,6 +612,14 @@ class GroupElement:
     def conjugate_by(self, w):
         r"""
         The conjugate ``w**-1 * self * w`` (``w`` a quaternion or matrix, not necessarily in the group).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.element import GroupElement, _example_parent
+            sage: G = _example_parent()
+            sage: g = GroupElement(G, quaternion_rep=G.Ugens[1])
+            sage: g.conjugate_by(G.Ugens[0]).quaternion_rep.list()
+            [1, 0, -1, 1]
         """
         P = self._parent
         cls = type(self)
@@ -455,6 +656,13 @@ class GroupElement:
 
         ``lattice`` (optional): a :class:`~darmonpoints.groups.relations.RelationLattice` of the parent, built once
         and reused (otherwise it is rebuilt at every call).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.element import GroupElement, _example_parent
+            sage: G = _example_parent()
+            sage: [GroupElement(G, word_rep=w).is_trivial_in_abelianization() for w in ([1, 1], [2], [2] * 6)]
+            [True, False, True]
         """
         from .relations import weight_in_relation_lattice
 

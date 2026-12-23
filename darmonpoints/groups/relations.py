@@ -87,6 +87,16 @@ class RelationLattice:
         self._hom = None
 
     def contains(self, wt):
+        r"""
+        Whether the weight vector ``wt`` lies in the row lattice of the relation matrix.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.relations import RelationLattice
+            sage: L = RelationLattice([[1, 1], [1, 2, 1, 2, 1, 2]], 2)
+            sage: L.contains([2, 0]), L.contains([0, 1]), L.contains([0, 6])
+            (True, False, True)
+        """
         if len(self.rel_words) == 0:
             return not any(wt)
         if self._submodule is None:
@@ -94,6 +104,16 @@ class RelationLattice:
         return vector(ZZ, wt) in self._submodule
 
     def express(self, wt):
+        r"""
+        The coefficients of the relators giving ``wt`` (``ValueError`` if ``wt`` is not in the lattice).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.relations import RelationLattice
+            sage: L = RelationLattice([[1, 1], [1, 2, 1, 2, 1, 2]], 2)
+            sage: L.express([0, 6])
+            (-3, 2)
+        """
         if self._hom is None:
             self._hom = (ZZ ** len(self.rel_words)).hom(self.matrix.rows())
         try:
@@ -244,6 +264,18 @@ def calculate_weight_zero_word(parent, xlist, separated=False, lattice=None):
 
     With ``separated=True`` the answer is a list of ``(multiplicity, word)`` pairs; otherwise a single word.
     ``lattice`` (optional) is a :class:`RelationLattice` of ``parent``, to reuse across calls.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.groups.relations import calculate_weight_zero_word, decompose_into_commutators
+        sage: from darmonpoints.groups.element import GroupElement, _example_parent
+        sage: G = _example_parent()
+        sage: T = GroupElement(G, word_rep=[2])
+        sage: calculate_weight_zero_word(G, [(T, 6)], separated=True)
+        [(6, [2]), (3, [1, 1]), (2, [-2, -1, -2, -1, -2, -1])]
+        sage: w = calculate_weight_zero_word(G, [(T, 6)])
+        sage: w.count(1) - w.count(-1), w.count(2) - w.count(-2)
+        (0, 0)
     """
     if len(xlist) == 0:
         # the old code fails here (vector(0)): kept, as a TypeError
@@ -272,6 +304,17 @@ def decompose_into_commutators(parent, gamma, n=1, lattice=None):
     Write ``gamma ** n`` (``gamma`` a :class:`~darmonpoints.groups.element.GroupElement`) as a product of
     commutators: returns the list of pairs ``(g, w)`` of elements (words of length one and the word between) whose
     commutators are used, as the old method.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.groups.relations import calculate_weight_zero_word, decompose_into_commutators
+        sage: from darmonpoints.groups.element import GroupElement, _example_parent
+        sage: G = _example_parent()
+        sage: T = GroupElement(G, word_rep=[2])
+        sage: [(g.word_rep, w.word_rep) for g, w in decompose_into_commutators(G, T, n=6)]
+        [([-2], [2, 2, 2, 2, 1, 1, 1, 1, 1, 1, -1]),
+         ([-2], [2, 2, 1, 1, 1, 1, 1, 1, -1, -1, -1]),
+         ([-2], [1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1])]
     """
     oldword = calculate_weight_zero_word(parent, [(gamma, n)], lattice=lattice)
     # At this point oldword has weight vector 0
