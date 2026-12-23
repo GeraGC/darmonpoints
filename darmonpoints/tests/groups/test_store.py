@@ -3,8 +3,6 @@ need lc data, run on temporary copies of the stored files of datasets/arith_grou
 
 The level (p, D, N) = (5, 6, 1) is the one of lc's fixture; the Store is also checked on all 7 stored levels.
 """
-import copy
-import json
 import os
 import shutil
 import tempfile
@@ -12,13 +10,12 @@ import unittest
 from pathlib import Path
 
 import sage.all  # noqa: F401
-from sage.all import QQ, ZZ
 
 from darmonpoints.core.errors import StoredGroupMismatch
 from darmonpoints.groups import schema, store
-from darmonpoints.groups.store import NoMagma, Store
+from darmonpoints.groups.store import Store
 
-from ._helpers import SARITH_LEVELS, STORE, count, dump_counts, require_store, stored_sarith
+from ._helpers import SARITH_LEVELS, STORE, count, dump_counts, require_store
 
 P, D, N = 5, 6, 1
 

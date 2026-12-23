@@ -3,10 +3,8 @@
 Exceptions: the new code raises a typed subclass where the old code used a bare ``assert`` (``AssertionError``), so
 "same exception class" means: the same class, or (old ``AssertionError``) one of the typed subclasses of the new code.
 """
-import random
-
 import sage.all  # noqa: F401
-from sage.all import QQ, ZZ, Integer, matrix
+from sage.all import ZZ
 
 from darmonpoints.core.errors import MatrixGroupError, WordCheckError, WordProblemError
 from darmonpoints.groups.element import GroupElement
@@ -109,7 +107,7 @@ def same_value(tc, a, b, msg=""):
             same_value(tc, a[k], b[k], msg)
         return
     if hasattr(a, "has_word_rep") and hasattr(type(a), "quaternion_rep"):
-        tc.assertIsInstance(b, GroupElement, msg)
+        tc.assertIs(type(b), GroupElement, msg)
         sa, sb = elt_state(a), elt_state(b)
         tc.assertEqual(sa[:3], sb[:3], msg)
         if sa[3] is not None:

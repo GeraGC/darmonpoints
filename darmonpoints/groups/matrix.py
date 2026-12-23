@@ -231,6 +231,7 @@ class MatrixGroup:
             raise MatrixGroupError("grouptype must be 'SL2' or 'PSL2', not %r" % (grouptype,))
         self._grouptype = grouptype
         self._compute_presentation = compute_presentation
+        self.magma = magma  # kept as an attribute (the old class had it); never used
         self.F = QQ
         self.discriminant = ZZ(1)
         try:

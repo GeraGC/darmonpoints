@@ -4,21 +4,19 @@ Old and new run in the same process from the same seed; results are compared exa
 which representations an element holds). Counts per function are recorded with ``count`` and dumped when
 ``GROUPS_COUNTS_DIR`` is set.
 """
-import random
 import unittest
 
 import sage.all  # noqa: F401
 from sage.all import QQ, ZZ, ComplexField, Infinity, RealField, matrix, pari, set_random_seed
 
 from darmonpoints.arithgroup import ArithGroup_rationalmatrix
-from darmonpoints.core.errors import MatrixGroupError, WordCheckError, WordProblemError
+from darmonpoints.core.errors import MatrixGroupError
 from darmonpoints.groups.element import GroupElement
 from darmonpoints.groups.matrix import MatrixGroup
 
 from ._helpers import count, dump_counts, rng
 from ._mx import (
     abelian_invariants_from,
-    elt_state,
     fresh_pair,
     new_group,
     old_group,
@@ -48,6 +46,7 @@ class TestConstruction(unittest.TestCase):
         if hasattr(o, "nebentypus"):
             self.assertEqual(o.nebentypus, n.nebentypus, msg)
         self.assertEqual(repr(o), repr(n), msg)
+        self.assertIs(o.magma, n.magma, msg)
         self.assertEqual(o.F_unit_offset, n.F_unit_offset, msg)
         self.assertEqual(o.F_units, n.F_units, msg)
         self.assertEqual(o.discriminant, n.discriminant, msg)
@@ -57,7 +56,7 @@ class TestConstruction(unittest.TestCase):
         for a, b in zip(o.Ugens, n.Ugens):
             same_value(self, a, b, msg)
         for a, b in zip(o.gens(), n.gens()):
-            self.assertIsInstance(b, GroupElement, msg)
+            self.assertIs(type(b), GroupElement, msg)
             same_value(self, a, b, msg)
             self.assertIs(b.parent(), n, msg)
         self.assertEqual(o.get_relation_words(), n.get_relation_words(), msg)
@@ -301,6 +300,19 @@ class TestWordProblem(unittest.TestCase):
             self.assertEqual(o.get_archimedean_embedding(53)(7), n.get_archimedean_embedding(53)(7))
             self.assertEqual(o.get_archimedean_embedding()(7), n.get_archimedean_embedding()(7))
             count("misc")
+
+    def test_quaternion_to_matrix_old_defect_is_ported(self):
+        """Old defect: ``list(M)`` of a 2x2 matrix is its two ROWS, which are zipped with the four matrix units, so the
+        'matrix' returned is a vector of length 2 (sum of row * unit). Ported as it is."""
+        from sage.all import vector
+
+        o, n = old_group(7, "SL2"), new_group(7, "SL2")
+        x = o.B([1, 2, 3, 4])
+        a, b = o.quaternion_to_matrix(x), n.quaternion_to_matrix(x)
+        self.assertEqual((a, b), (b, a))
+        self.assertIs(type(a), type(b))
+        self.assertEqual(b, vector(QQ, [1, 2]) * n.matrix_basis()[0] + vector(QQ, [3, 4]) * n.matrix_basis()[1])
+        self.assertEqual(len(b), 2)
 
     def test_is_in_order_quaternion_to_matrix(self):
         r = rng(5)
@@ -884,7 +896,7 @@ class TestEmbedOrderNorms(unittest.TestCase):
 
     def check_embedding(self, a, b, n):
         self.assertEqual(len(a), len(b))
-        self.assertIsInstance(b[0], GroupElement)
+        self.assertIs(type(b[0]), GroupElement)
         same_value(self, a[0], b[0])
         for x, y in zip(a[1:], b[1:]):
             self.assertEqual(x, y)

@@ -5,7 +5,6 @@ schema-1 files of datasets/arith_groups; old groups are rebuilt without Magma. C
 """
 import copy
 import glob
-import gzip
 import json
 import os
 import random
@@ -26,7 +25,6 @@ from ._helpers import (
     dump_counts,
     fuchsian_paths,
     require_store,
-    rng,
     stored_fuchsian,
     stored_sarith,
 )
@@ -136,8 +134,6 @@ class TestRecords(unittest.TestCase):
         self.assertNotEqual(r2.to_data()["checks"], d2["checks"])
 
     def test_decoded_values_equal_the_rebuilt_old_group(self):
-        from darmonpoints.groups.store import import_arithgroup
-
         for label, d, G in stored_fuchsian():
             r = read_record(d)
             self.assertEqual(list(r.Ugens), list(G.Ugens), label)
@@ -566,8 +562,6 @@ class TestInvariants(unittest.TestCase):
         count("fuchsian_invariants_inputs", k)
 
     def test_abelian_invariants_of(self):
-        from darmonpoints.groups.relations import relation_matrix
-
         for label, d, G in stored_fuchsian():
             inv = [int(c) for c in schema.abelian_invariants_of(G.get_relation_matrix())]
             self.assertEqual(inv, [int(c) for c in G.abelianization().abelian_invariants()], label)
