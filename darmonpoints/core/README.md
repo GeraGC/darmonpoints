@@ -4,7 +4,7 @@ No module here imports a higher layer; no module-level mutable state.
 
 | module | contract |
 |---|---|
-| `errors` | `StoredGroupMismatch(ValueError)`, `MagmaForbiddenError(RuntimeError)` (the classes `groups.store` exports; printed name kept as `darmonpoints.groups.store.*`), `PrecisionError` (subclass of Sage's), `Timeout(RuntimeError)`, `FieldMismatchError(ValueError)` (WP 1b1; raised by `padic.field_model.check_same_field`). |
+| `errors` | `StoredGroupMismatch(ValueError)`, `MagmaForbiddenError(RuntimeError)` (the classes `groups.store` exports; printed name kept as `darmonpoints.groups.store.*`), `PrecisionError` (subclass of Sage's), `Timeout(RuntimeError)`, `FieldMismatchError(ValueError)` (WP 1b1; raised by `padic.field_model.check_same_field`), `WordCheckError(AssertionError)`, `InconsistentElementError(RuntimeError)`, `MissingRepresentationError(AssertionError)` (WP 2a1; `groups.relations.check_word`, `groups.element`). |
 | `config` | `Settings`: frozen dataclass, built by `Settings.load(config_file, env, command, **overrides)` and passed around. Precedence: defaults < file (only if given; never read from the CWD) < environment < overrides. File values are literals (`literal_eval`); unknown keys raise. Later WPs add a section as a new field with a default. |
 | `logging` | `Log(verbosity, progress, stream)` owns muting and progress; `ProgressBar`; `fwrite`. |
 | `precision` | `guard_digits`, `cocycle_loss` (ceil log_p n), `integration_loss` (floor log_p n), `Certified`. |

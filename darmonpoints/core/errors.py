@@ -27,6 +27,9 @@ __all__ = [
     "NoSuchElementError",
     "SearchExhaustedError",
     "OrderMismatchError",
+    "WordCheckError",
+    "InconsistentElementError",
+    "MissingRepresentationError",
 ]
 
 
@@ -146,6 +149,45 @@ class OrderMismatchError(ValueError):
 
         sage: from darmonpoints.core.errors import OrderMismatchError
         sage: issubclass(OrderMismatchError, ValueError)
+        True
+    """
+
+
+class WordCheckError(AssertionError):
+    r"""
+    A word in the generators does not multiply out to the element it is claimed to represent
+    (``groups.relations.check_word``; the old code used a bare ``assert``).
+
+    EXAMPLES::
+
+        sage: from darmonpoints.core.errors import WordCheckError
+        sage: issubclass(WordCheckError, AssertionError)
+        True
+    """
+
+
+class InconsistentElementError(RuntimeError):
+    r"""
+    The word and the quaternion given for a group element are inconsistent (``groups.element``; a
+    ``RuntimeError`` as in the old code).
+
+    EXAMPLES::
+
+        sage: from darmonpoints.core.errors import InconsistentElementError
+        sage: issubclass(InconsistentElementError, RuntimeError)
+        True
+    """
+
+
+class MissingRepresentationError(AssertionError):
+    r"""
+    An operation needs the quaternion (or matrix) representation of a group element and it has none yet
+    (``GroupElement.embed``; the old code used a bare ``assert``).
+
+    EXAMPLES::
+
+        sage: from darmonpoints.core.errors import MissingRepresentationError
+        sage: issubclass(MissingRepresentationError, AssertionError)
         True
     """
 
