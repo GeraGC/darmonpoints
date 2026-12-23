@@ -21,6 +21,7 @@ class TestErrors(unittest.TestCase):
         self.assertTrue(issubclass(errors.PrecisionError, SagePrecisionError))
         self.assertTrue(issubclass(errors.Timeout, RuntimeError))
         self.assertEqual(errors.MagmaForbiddenError.__module__, "darmonpoints.groups.store")
+        self.assertEqual(errors.OrderMismatchError.__bases__, (ValueError,))
 
     def test_pickle(self):
         for cls in (errors.StoredGroupMismatch, errors.MagmaForbiddenError, errors.PrecisionError, errors.Timeout):
