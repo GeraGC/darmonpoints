@@ -1465,7 +1465,9 @@ GEN qa_sortedembed(GEN Q, GEN order, GEN D, GEN rpell, GEN ncgp, long prec){
 		if(g==NULL) g=gen_1;
 		tempform=ZV_Z_divexact(tempform, g);
 		if(signe(D)==-1 && signe(gel(tempform, 1))==-1){gel(tempform, 1)=gneg(gel(tempform, 1));gel(tempform, 3)=gneg(gel(tempform, 3));}//Making pos def and primitive. We have to not negate the middle coefficient (<==> taking the inverse) since this is what is required to make the action correct (we are computing from the base of the WHOLE chain, not from each row, and at oo the conjugation by -1 introduces a "shift" which is exactly this.)
+		if(!equalii(bqf_disc(tempform), D)) pari_err(e_MISC, "qa_sortedembed: the form of two embeddings with the same orientation set does not have discriminant D (D non-fundamental and a prime of the level divides D): not implemented");//darmonpoints patch: bqf_isequiv_set does not check the discriminant and does not terminate (stack overflow) on a form of another discriminant
 		ind=itos(bqf_isequiv_set(tempform, gel(ncgp, 3), rootD, signe(D), 0));
+		if(ind<1) pari_err(e_MISC, "qa_sortedembed: a form is not equivalent to any class of the narrow class group");//darmonpoints patch: ind=-1 would write outside the row
 		gel(gel(embvecs, or), ind)=gel(gel(emborpairs, i), 1);
 	  }
 	}

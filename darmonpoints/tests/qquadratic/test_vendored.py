@@ -1,5 +1,6 @@
 """The vendored sources are the pinned upstream ones, up to the documented change."""
 import hashlib
+import json
 import os
 import re
 import unittest
@@ -19,6 +20,20 @@ def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def patches():
+    path = HERE / "patches.json"
+    return json.loads(path.read_text()) if path.exists() else []
+
+
+def unpatched(name, data):
+    """The bytes of vendor/``name`` with the patches of patches.json undone (they must apply exactly once)."""
+    text = data.decode()
+    for patch in reversed([p for p in patches() if p["file"] == "vendor/" + name]):
+        assert text.count(patch["new"]) == 1, (name, patch["id"])
+        text = text.replace(patch["new"], patch["old"])
+    return text.encode()
+
+
 def table(text):
     return {m.group(2): m.group(1) for m in re.finditer(r"^\s*([0-9a-f]{64})\s+(\S+)$", text, re.M)}
 
@@ -36,12 +51,18 @@ class TestVendored(unittest.TestCase):
         self.assertEqual(len(upstream), 12)
         for name, digest in upstream.items():
             if name != "qquadratic.gp":
-                self.assertEqual(sha256((HERE / "vendor" / name).read_bytes()), digest, name)
+                self.assertEqual(sha256(unpatched(name, (HERE / "vendor" / name).read_bytes())), digest, name)
         self.assertEqual(upstream["qquadratic.gp"], UPSTREAM_GP)
         text = (HERE / "vendor" / "qquadratic.gp").read_bytes().decode()
         start = text.index("\\\\ darmonpoints patch")
         end = text.index("\n", text.index('if(type(getenv("DARMONPOINTS_QQUADRATIC_PARI"))')) + 1
         self.assertEqual(sha256((text[:start] + UPSTREAM_LINE + text[end:]).encode()), UPSTREAM_GP)
+
+    def test_patches_are_documented(self):
+        documented = (HERE / "VENDORED.md").read_text()
+        for patch in patches():
+            self.assertIn("`%s`" % patch["id"], documented)
+            self.assertTrue(patch["reason"])
 
     def test_no_absolute_paths(self):
         for path in [*(HERE / "vendor").iterdir(), HERE / "embedding_labels.gp", HERE / "__init__.py"]:

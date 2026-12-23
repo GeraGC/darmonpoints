@@ -28,6 +28,19 @@ error if it is not set; an error if the GP session is not of the PARI version th
 `qquad_library` is first set to a path that does not exist: GP goes on reading a file after an error, and every
 `install()` must then fail, so that no function is defined.
 
+## Patches of the vendored sources (proposals, WP 1e2)
+
+Behavioural defects found by WP 1e2 (`stage1/1e2/REPORT.md`) in upstream 9bf5b42. Each patch is listed in `patches.json`
+(`id`, `file`, the exact `old` and `new` text; `tests/qquadratic/test_vendored.py` undoes them and checks the upstream
+sha256 below) and has a test `tests/qquadratic/test_defect_*.py` that fails on the unpatched library
+(`QQ_TEST_LIB=<library>` runs the tests against another build). They are PROPOSALS: nothing is sent upstream.
+
+- `lat-sign` (`vendor/qq_base.c`): lat_smallvectors with a positive lower bound did not return (mirror about U[1] instead of -U[1]). lat_smallvectors_cholesky mirrored x[1] about U[1] instead of -U[1] when a lower bound C1 > 0 is given: for U[1] > 0 it walked backwards forever.
+
+- `lat-perm` (`vendor/qq_base.c`): lat_smallvectors: wrong vectors in dimension >= 3 (inverse permutation), qa_smallnorm1elts incomplete. lat_smallvectors built Snew with the inverse of the sorting permutation but mapped the solutions back with it as well (and the condition matrix with the other one): wrong vectors in dimension >= 3 for a permutation that is not an involution.
+
+- `sortedembed-guard` (`vendor/qq_quat.c`): qa_sortedembed: clear error instead of a non-terminating loop on D non-fundamental with a level prime dividing D. qa_sortedembed passed a form of discriminant D/g^2 to bqf_isequiv_set, which does not check the discriminant and never terminates on it; raise an error instead (and check the returned index).
+
 ## Checksums
 
 `vendored.sha256` lists the files as vendored (`sha256sum -c vendored.sha256` in this directory). Upstream files at

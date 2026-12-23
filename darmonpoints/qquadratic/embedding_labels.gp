@@ -29,10 +29,36 @@ el_normalizes(Q, ord, w) =
 \\ norm 7 in the box for B = 6, N = 7), so the first one of norm n is not enough.
 el_normelt(Q, ord, n, bd = 6) =
 {
-  my(B = ord[1], v);
+  my(B = ord[1], v, w2);
   forvec(c = vector(4, i, [-bd, bd]), v = (B * c~)~;
-    if (qa_norm(Q, v) == n && (n < 0 || el_normalizes(Q, ord, v)), return(v)));
+    if (qa_norm(Q, v) == n,
+      \\ cheap necessary condition for n > 0: the square of an element of the normalizer of O is n times a unit of O
+      \\ (it does not change which element is returned, only how fast; WP 1e2)
+      if (n > 0, w2 = qa_mul(Q, v, v); if (!qa_isinorder(Q, ord, w2 / n), next));
+      if (n < 0 || el_normalizes(Q, ord, v), return(v))));
   0;
+}
+
+\\ el_normelt in the boxes of increasing size [-6, 6], [-10, 10], [-16, 16], [-24, 24]; 0 if there is none. The first two are
+\\ the former search; the stored levels (6, 13) and (77, 5) needed [-16, 16] (WP 1e2).
+el_findw(Q, ord, n) =
+{
+  my(x = 0);
+  foreach ([6, 10, 16, 24], bd, x = el_normelt(Q, ord, n, bd); if (x != 0, return(x)));
+  0;
+}
+
+\\ The narrow class group of discriminant D as bqf_ncgp_lexic(D), computed once per gp session: bqf_ncgp_lexic chooses its
+\\ generators at random, so two calls can number the classes differently (WP 1e2). Everything that positions classes of
+\\ one D (el_table, qa_sortedembed in el_sorted_located) must use this one.
+el_ncgpcache = Map();
+el_ncgp(D) =
+{
+  my(G);
+  if (mapisdefined(el_ncgpcache, D, &G), return(G));
+  G = bqf_ncgp_lexic(D);
+  mapput(el_ncgpcache, D, G);
+  G;
 }
 
 \\ Permutation (vector of indices) of E induced by e -> f(e), or 0 if some image is not in E.
@@ -55,10 +81,9 @@ el_classpos(q, F) = bqf_isequiv(q / content(q), F);
 \\ - pairclass[i][j] = class position of Q_{E[i], E[j]} when E[i], E[j] have the same orientation, 0 otherwise.
 el_table(Q, ord, P, D, E) =
 {
-  my(n = #E, G = bqf_ncgp_lexic(D), F = G[3], h = #F, mult, W, u, base, labels, rawpos, contents, perms, pc, S, w, q);
+  my(n = #E, G = el_ncgp(D), F = G[3], h = #F, mult, W, u, base, labels, rawpos, contents, perms, pc, S, w, q);
   mult = vector(h, i, vector(h, j, bqf_isequiv(bqf_comp(F[i], F[j]), F)));
-  W = vector(#P, k, my(x = el_normelt(Q, ord, P[k][2])); if (x == 0, x = el_normelt(Q, ord, P[k][2], 10));
-    if (x == 0 || !el_normalizes(Q, ord, x), error("no w_", P[k][1])); [P[k][1], x]);
+  W = vector(#P, k, my(x = el_findw(Q, ord, P[k][2])); if (x == 0 || !el_normalizes(Q, ord, x), error("no w_", P[k][1])); [P[k][1], x]);
   u = el_normelt(Q, ord, -1);
   if (u == 0, u = el_normelt(Q, ord, -1, 10));
   if (u == 0, error("no unit of norm -1"));
@@ -81,7 +106,7 @@ el_table(Q, ord, P, D, E) =
 \\ qa_sortedembed rows located in E: [[S, [indices]]] (indices of E, in the class positions of the row), or 0.
 el_sorted_located(Q, ord, D, E) =
 {
-  my(T = qa_sortedembed(Q, ord, D));
+  my(T = qa_sortedembed(Q, ord, D, 0, el_ncgp(D)));
   if (T == 0, return(0));
   vector(#T[, 1], r, [T[r, 1], vector(#T[r, 2], i, el_locate(Q, ord, E, T[r, 2][i]))]);
 }

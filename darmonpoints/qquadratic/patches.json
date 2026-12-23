@@ -1,0 +1,23 @@
+[
+ {
+  "id": "lat-sign",
+  "file": "vendor/qq_base.c",
+  "old": "if(gcmp(gel(x, 1), gel(U, 1))==-1){",
+  "new": "if(gcmp(gel(x, 1), gneg(gel(U, 1)))==-1){",
+  "reason": "lat_smallvectors_cholesky mirrored x[1] about U[1] instead of -U[1] when a lower bound C1 > 0 is given: for U[1] > 0 it walked backwards forever."
+ },
+ {
+  "id": "lat-perm",
+  "file": "vendor/qq_base.c",
+  "old": "GEN Snew=vecpermute(S, perminv);",
+  "new": "GEN Snew=vecpermute(S, perm);",
+  "reason": "lat_smallvectors built Snew with the inverse of the sorting permutation but mapped the solutions back with it as well (and the condition matrix with the other one): wrong vectors in dimension >= 3 for a permutation that is not an involution."
+ },
+ {
+  "id": "sortedembed-guard",
+  "file": "vendor/qq_quat.c",
+  "old": "\t\tind=itos(bqf_isequiv_set(tempform, gel(ncgp, 3), rootD, signe(D), 0));\r\n\t\tgel(gel(embvecs, or), ind)=gel(gel(emborpairs, i), 1);",
+  "new": "\t\tif(!equalii(bqf_disc(tempform), D)) pari_err(e_MISC, \"qa_sortedembed: the form of two embeddings with the same orientation set does not have discriminant D (D non-fundamental and a prime of the level divides D): not implemented\");//darmonpoints patch: bqf_isequiv_set does not check the discriminant and does not terminate (stack overflow) on a form of another discriminant\r\n\t\tind=itos(bqf_isequiv_set(tempform, gel(ncgp, 3), rootD, signe(D), 0));\r\n\t\tif(ind<1) pari_err(e_MISC, \"qa_sortedembed: a form is not equivalent to any class of the narrow class group\");//darmonpoints patch: ind=-1 would write outside the row\r\n\t\tgel(gel(embvecs, or), ind)=gel(gel(emborpairs, i), 1);",
+  "reason": "qa_sortedembed passed a form of discriminant D/g^2 to bqf_isequiv_set, which does not check the discriminant and never terminates on it; raise an error instead (and check the returned index)."
+ }
+]

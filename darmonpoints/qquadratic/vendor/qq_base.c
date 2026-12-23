@@ -535,7 +535,7 @@ GEN lat_smallvectors(GEN A, GEN C1, GEN C2, GEN condition, int onesign, int isin
   GEN perm=gerepileupto(mid, gen_indexsort(Sprimesizes, NULL, &opp_gcmp));//Sort Sprimesizes from large to small, returns VECSMALL. This is pi in Step 3.
   GEN perminv=perm_inv(perm);//pi^(-1)
   mid=avma;
-  GEN Snew=vecpermute(S, perminv);//S with the columns permuted.
+  GEN Snew=vecpermute(S, perm);//S with the columns permuted.
   GEN SnewtransSnew=gmul(shallowtrans(Snew), Snew);//S^(Tr)*S
   if(isintegral==1) SnewtransSnew=gerepileupto(mid, gdivgs(ground(gmulgs(SnewtransSnew, 2)), 2));//The entries of SnewtransSnew are half integers, so we double it, round (should generally have enough precision that this is correct), and divide by 2 again to make the entries exact.
   GEN chol=mat_choleskydecomp(SnewtransSnew, 1, prec), newcond;//Cholesky on Snew
@@ -649,7 +649,7 @@ GEN lat_smallvectors_cholesky(GEN Q, GEN C1, GEN C2, GEN condition, int onesign,
 	  K=gadd(gsub(C2, gel(T, 1)), gmul(gcoeff(Q, 1, 1), gsqr(gadd(gel(x, 1), gel(U, 1)))));//K=C-T[1]+q[1,1]*(x[1]+U[1])^2;
 	  if(C1isnot0){
 		if(gcmp(C1, K)!=-1){//Result was <C1. Since K is symmetric in x[1] about U[1], we can swap x to the other side.
-		  if(gcmp(gel(x, 1), gel(U, 1))==-1){//-2U[1]-x[1]; i.e. going from -U[1]-V to -U[1]+V.
+		  if(gcmp(gel(x, 1), gneg(gel(U, 1)))==-1){//-2U[1]-x[1]; i.e. going from -U[1]-V to -U[1]+V.
 			temp=gfloor(gsub(gmulgs(gel(U, 1), -2), gel(x, 1)));//We include the if statement to account for rounding errors; don't want an infinite loop if we keep swapping back to the same value of gel(x, 1)!
 			if(gsigne(temp)>=0){
 			  gel(x, 1)=gen_0;
