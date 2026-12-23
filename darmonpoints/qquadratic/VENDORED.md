@@ -39,6 +39,8 @@ sha256 below) and has a test `tests/qquadratic/test_defect_*.py` that fails on t
 
 - `lat-perm` (`vendor/qq_base.c`): lat_smallvectors: wrong vectors in dimension >= 3 (inverse permutation), qa_smallnorm1elts incomplete. lat_smallvectors built Snew with the inverse of the sorting permutation but mapped the solutions back with it as well (and the condition matrix with the other one): wrong vectors in dimension >= 3 for a permutation that is not an involution.
 
+- `sortedembed-guard` (`vendor/qq_quat.c`): qa_sortedembed: clear error instead of a non-terminating loop on D non-fundamental with a level prime dividing D. qa_sortedembed passed a form of discriminant D/g^2 to bqf_isequiv_set, which does not check the discriminant and never terminates on it; raise an error instead (and check the returned index).
+
 ## Checksums
 
 `vendored.sha256` lists the files as vendored (`sha256sum -c vendored.sha256` in this directory). Upstream files at
