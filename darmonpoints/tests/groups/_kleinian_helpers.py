@@ -21,7 +21,7 @@ CACHE_DIR = os.environ.get(
 )
 COUNTS = {}
 SEED = 20261223
-TIMEOUT = 3600  # finite, large enough not to fire in the named cases
+TIMEOUT = 90  # seconds: finite, an order of magnitude above every case (each builds in about a second), small enough to stop a non-terminating mutant
 
 
 def count(name, k=1):

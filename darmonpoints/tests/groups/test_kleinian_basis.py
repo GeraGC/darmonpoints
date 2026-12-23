@@ -20,6 +20,7 @@ from ._kleinian_helpers import (
     KTest,
     CASES,
     SEED,
+    TIMEOUT,
     ambient,
     build_domain,
     canon,
@@ -274,11 +275,11 @@ class NormalizedBasis(KTest):
             gt = "Units" if "GL" in G._grouptype else "NormOne"
             for seed in (SEED, 5):
                 with ambient(53):
-                    ro = self._run(K, od, grouptype=gt, pr=60, period_enum=100, max_time=3600, seed=seed)
+                    ro = self._run(K, od, grouptype=gt, pr=60, period_enum=100, max_time=TIMEOUT, seed=seed)
                 gmpy2.get_context().precision = 53
                 for amb in (53, 2000):
                     with ambient(amb):
-                        rn = self._run(NB, nd, grouptype=gt, pr=60, period_enum=100, max_time=3600, seed=seed)
+                        rn = self._run(NB, nd, grouptype=gt, pr=60, period_enum=100, max_time=TIMEOUT, seed=seed)
                     self.assertEqual(canon_result(ro), canon_result(rn), (case, seed, amb))
                 count("basis.normalized_basis.%s" % case, 2)
                 self.assertGreater(len(ro["faces"]), 0)
@@ -290,6 +291,41 @@ class NormalizedBasis(KTest):
             gmpy2.get_context().precision = 53
             self.assertEqual(canon_result(ro), canon_result(rn), case)
             count("basis.normalized_basis.seed_none.%s" % case)
+
+    def test_enumeration_trace(self):
+        """The sequence of enumerations (number of balls, ``allowsq``, step, elements found) is identical: the final
+        domain is a Dirichlet domain and does not depend on how many elements were enumerated, so equal results alone
+        cannot see a change of ``NbEnum`` or of the number of balls."""
+
+        def traced(M, name, trace):
+            orig = getattr(M, name)
+
+            def f(st, basis, G, allowsq):
+                orig(st, basis, G, allowsq)
+                trace.append((bool(allowsq), repr(st.stepu), repr(st.divadapt), st.totalvect, st.partialgpelt, len(st.enum)))
+
+            setattr(M, name, f)
+            return orig
+
+        for case in working_cases():
+            G, od, nd = datas(case)
+            gt = "Units" if "GL" in G._grouptype else "NormOne"
+            to, tn = [], []
+            for nb_enum in (0, 50):
+                del to[:], tn[:]
+                orig_o = traced(K, "_enumerate_ball", to)
+                orig_n = traced(NB, "enumerate_ball", tn)
+                try:
+                    with ambient(53):
+                        K.normalized_basis(od, grouptype=gt, pr=40, seed=11, max_time=TIMEOUT, nb_enum=nb_enum)
+                    gmpy2.get_context().precision = 53
+                    NB.normalized_basis(nd, grouptype=gt, pr=40, seed=11, max_time=TIMEOUT, nb_enum=nb_enum)
+                finally:
+                    K._enumerate_ball = orig_o
+                    NB.enumerate_ball = orig_n
+                self.assertGreater(len(to), 0)
+                self.assertEqual(to, tn, (case, nb_enum))
+                count("basis.enumeration_trace.%s" % case, len(to))
 
     def test_options(self):
         """Other precisions, ``period_enum``, ``nb_enum``, ``initial_gens``, ``pr_zetas``, ``_index``, grouptype Units."""
@@ -305,14 +341,14 @@ class NormalizedBasis(KTest):
             ]
             for v in variants:
                 with ambient(53):
-                    ro = outcome(K.normalized_basis, od, seed=9, max_time=3600, **v)
+                    ro = outcome(K.normalized_basis, od, seed=9, max_time=TIMEOUT, **v)
                 gmpy2.get_context().precision = 53
                 if ro[0] == "err":
                     continue
                 with ambient(53):
-                    ro = K.normalized_basis(od, seed=9, max_time=3600, **v)
+                    ro = K.normalized_basis(od, seed=9, max_time=TIMEOUT, **v)
                 gmpy2.get_context().precision = 53
-                rn = NB.normalized_basis(nd, seed=9, max_time=3600, **v)
+                rn = NB.normalized_basis(nd, seed=9, max_time=TIMEOUT, **v)
                 self.assertEqual(canon_result(ro), canon_result(rn), (case, v))
                 count("basis.normalized_basis.options")
 
@@ -362,7 +398,7 @@ class Presentation(KTest):
             G, od, nd = datas(case)
             gt = "Units" if "GL" in G._grouptype else "NormOne"
             with ambient(53):
-                res = K.normalized_basis(od, grouptype=gt, pr=60, period_enum=100, max_time=3600, seed=SEED)
+                res = K.normalized_basis(od, grouptype=gt, pr=60, period_enum=100, max_time=TIMEOUT, seed=SEED)
             gmpy2.get_context().precision = 53
             co = res["ctx"]
             cn = new_ctx(co.pr)
@@ -401,7 +437,7 @@ class Presentation(KTest):
         for case in ("qi_l1", "d7"):
             G, od, nd = datas(case)
             with ambient(53):
-                res = K.normalized_basis(od, pr=60, seed=SEED, max_time=3600)
+                res = K.normalized_basis(od, pr=60, seed=SEED, max_time=TIMEOUT)
             gmpy2.get_context().precision = 53
             co = res["ctx"]
             cn = new_ctx(co.pr)
