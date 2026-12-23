@@ -825,5 +825,183 @@ class TestOldDefectsAndEdges(unittest.TestCase):
         self.assertTrue((r - new.log_principal(w)).is_zero())
 
 
+
+# ----------------------------------------------------------------------------------------------------------------
+# Ramified fields with e >= 3 (review fix: the fields above have e <= 2, where log_bound's loop runs at most once at
+# the boundary; a log_bound that stops early was unsound for p = 3, e = 3 and survived the tests above)
+
+RAM_POLYS = (  # (p, Eisenstein polynomial): e = 3, 4, 5 with p = 2, 3, 5; p = 3, e = 3 (x^3 - 3) is the reported case
+    (3, X ** 3 - 3),
+    (3, X ** 3 + 3 * X + 3),
+    (3, X ** 4 - 3),
+    (2, X ** 3 - 2),
+    (2, X ** 4 - 2),
+    (2, X ** 3 + 2 * X + 2),
+    (5, X ** 5 - 5),
+)
+
+
+def ram_field(i, prec):
+    p, P = RAM_POLYS[i]
+    Q = Qp(p, prec)
+    return Q.extension(P.change_ring(Q), names="pi")
+
+
+def pick_ram(rng, i, caps=(10, 20)):
+    """(p, kind, cap, K, Kb) over the fields RAM_POLYS: x^3 - 3 for every third input, the others at random."""
+    j = 0 if i % 3 == 0 else rng.randrange(len(RAM_POLYS))
+    cap = rng.choice(caps)
+    return RAM_POLYS[j][0], "ram%d" % j, cap, ram_field(j, cap), ram_field(j, 4 * cap + 10)
+
+
+def log_bound_brute(p, e, r):
+    """min_{0 <= j <= 40} (p^j r - e j): the definition of log_bound, without its stopping rule."""
+    return min(p ** j * r - e * j for j in range(41))
+
+
+class TestRamifiedLifts(unittest.TestCase):
+    """The lift tests of log_principal, exp_small, principal_part_log, log_series and of the series log and exp over
+    Eisenstein fields with e = 3, 4, 5 (p = 2, 3, 5), and log_bound against its definition."""
+
+    def test_log_bound_brute_force(self):
+        n = 0
+        for p in (2, 3, 5, 7, 11, 13):
+            for e in range(1, 25):
+                for r in range(1, 30):
+                    self.assertEqual(new.log_bound(p, e, r), log_bound_brute(p, e, r), (p, e, r))
+                    n += 1
+        count("ram_log_bound_brute_force", n)
+
+    def test_log_one_plus_O_pi_r(self):
+        """log(1 + O(pi^r)) for small r in each field: every lift is congruent to 0 to the claimed precision, which is
+        log_bound(p, e, r) (= 0 for p = 3, e = 3, r = 1: the term -z^3/3 has valuation 3 - 3 = 0)."""
+        rng = seeded(37001)
+        C = _LiftCounter("ram_log_one_plus_O_pi_r")
+        for j in range(len(RAM_POLYS)):
+            K, Kb = ram_field(j, 20), ram_field(j, 90)
+            p, e = pe(K)
+            for r in range(1, 2 * e + 1):
+                u = K(1).add_bigoh(r)
+                w = new.log_principal(u)
+                self.assertEqual(w.precision_absolute(), log_bound_brute(p, e, r), (j, r))
+                C.answered += 1
+                for _ in range(2 * LIFTS):
+                    C.check(w, _sage_log(random_completion(u, Kb, rng)), Kb, (j, r))
+        C.done(self)
+
+    def test_log_principal(self):
+        rng = seeded(37002)
+        C = _LiftCounter("ram_log_principal")
+        for i in range(N_LIFT):
+            p, kind, cap, K, Kb = pick_ram(rng, i)
+            u = 1 + K.uniformizer() ** rng.randint(1, 4) * random_integral(K, rng)
+            u = inexact(u - 1, rng) + 1 if rng.random() < 0.6 else inexact(u, rng)
+            prec = None if rng.random() < 0.5 else rng.randint(1, int(K.precision_cap()) + 5)
+            w, we = run(new.log_principal, u, prec)
+            if we is not None:
+                self.assertIn(we, (PrecisionError, ValueError))
+                C.raised += 1
+                continue
+            C.answered += 1
+            for _ in range(LIFTS):
+                ul = random_completion(u, Kb, rng)
+                if (ul - 1).valuation() <= 0:
+                    continue
+                C.check(w, _sage_log(ul), Kb, (kind, p, cap, u))
+        C.done(self)
+
+    def test_exp_small(self):
+        rng = seeded(37003)
+        C = _LiftCounter("ram_exp_small")
+        for i in range(N_LIFT):
+            p, kind, cap, K, Kb = pick_ram(rng, i)
+            s = K.uniformizer() ** max(1, kmin_exp(K) + rng.randint(-1, 2)) * random_integral(K, rng)
+            s = inexact(s, rng)
+            prec = None if rng.random() < 0.5 else rng.randint(1, int(K.precision_cap()) + 5)
+            w, we = run(new.exp_small, s, prec)
+            if we is not None:
+                self.assertIn(we, (PrecisionError, ValueError))
+                C.raised += 1
+                continue
+            C.answered += 1
+            for _ in range(LIFTS):
+                C.check(w, _sage_exp(random_completion(s, Kb, rng)), Kb, (kind, p, cap, s))
+        C.done(self)
+
+    def test_principal_part_log(self):
+        rng = seeded(37004)
+        C = _LiftCounter("ram_principal_part_log")
+        for i in range(N_LIFT // 2):
+            p, kind, cap, K, Kb = pick_ram(rng, i)
+            w = inexact(random_integral(K, rng, unit=True), rng)
+            q = K.residue_field().cardinality()
+            r, re = run(new.principal_part_log, w, q)
+            if re is not None:
+                self.assertIn(re, (PrecisionError, ValueError))
+                C.raised += 1
+                continue
+            C.answered += 1
+            for _ in range(LIFTS):
+                wl = random_completion(w, Kb, rng)
+                C.check(r, _sage_log(wl ** (q - 1)) / (q - 1), Kb, (kind, p, cap, w))
+        C.done(self)
+
+    def test_log_series(self):
+        rng = seeded(37005)
+        C = _LiftCounter("ram_log_series")
+        for i in range(N_LIFT // 2):
+            p, kind, cap, K, Kb = pick_ram(rng, i)
+            x = inexact(K.uniformizer() ** rng.randint(1, 3) * random_integral(K, rng), rng)
+            prec = rng.randint(1, 8)
+            f, fe = run(new.log_series, x, prec)
+            if fe is not None:
+                self.assertIs(fe, ValueError)
+                C.raised += 1
+                continue
+            C.answered += 1
+            for _ in range(LIFTS):
+                xl = random_completion(x, Kb, rng)
+                for m in range(1, prec + 1):
+                    C.check(f[m], -(xl ** m) / m, Kb, (kind, p, cap, x, m))
+        C.done(self)
+
+    def _run_series(self, name, make, op, oracle, seed):
+        rng = seeded(seed)
+        C = _LiftCounter("ram_series_" + name)
+        for i in range(N_LIFT // 2):
+            p, kind, cap, K, Kb = pick_ram(rng, i)
+            f = make(K, rng)
+            res, err = run(op, f)
+            if err is not None:
+                self.assertIn(err, (PrecisionError, ValueError), (name, f))
+                C.raised += 1
+                continue
+            C.answered += 1
+            R = PowerSeriesRing(Kb, "t")
+            for _ in range(LIFTS):
+                truth, terr = run(oracle, lift_series(f, Kb, rng, R))
+                if terr is not None:
+                    C.unchecked += 1
+                    continue
+                check_series(C, res, truth, Kb, (kind, p, cap))
+        C.done(self)
+
+    def test_series_log(self):
+        def oracle(f):
+            f0 = f[0]
+            return (f / f0).log() + f0.log()
+
+        mk = lambda K, rng: random_series(K, rng, rng.randint(1, 6), const="principal")
+        self._run_series("log", mk, lambda f: f.log(), oracle, 37006)
+
+    def test_series_exp(self):
+        def oracle(f):
+            f0 = f[0]
+            return (f - f0).exp() * (f0.exp() if f0 != 0 else 1)
+
+        mk = lambda K, rng: random_series(K, rng, rng.randint(1, 6), const=rng.choice(("zero", "small")))
+        self._run_series("exp", mk, lambda f: f.exp(), oracle, 37007)
+
+
 if __name__ == "__main__":
     unittest.main()

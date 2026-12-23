@@ -111,6 +111,12 @@ def log_bound(p, e, r):
         sage: from darmonpoints.padic.truncated import log_bound
         sage: log_bound(5, 1, 3), log_bound(2, 1, 1), log_bound(2, 2, 1), log_bound(2, 2, 2)
         (3, 1, 0, 2)
+
+    Ramified, `e \geq 3`: over `\QQ_3(3^{1/3})`, `\log(1 + O(\pi))` is only `O(\pi^0)` (the term `z^3/3` has
+    valuation `3 - 3 = 0`)::
+
+        sage: log_bound(3, 3, 1), log_bound(3, 3, 2), log_bound(2, 4, 1), log_bound(5, 5, 1)
+        (0, 2, -4, 0)
     """
     if r <= 0:
         raise ValueError("log_bound needs r > 0")
