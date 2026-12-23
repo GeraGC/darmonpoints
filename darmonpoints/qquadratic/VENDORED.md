@@ -35,6 +35,8 @@ Behavioural defects found by WP 1e2 (`stage1/1e2/REPORT.md`) in upstream 9bf5b42
 sha256 below) and has a test `tests/qquadratic/test_defect_*.py` that fails on the unpatched library
 (`QQ_TEST_LIB=<library>` runs the tests against another build). They are PROPOSALS: nothing is sent upstream.
 
+- `lat-sign` (`vendor/qq_base.c`): lat_smallvectors with a positive lower bound did not return (mirror about U[1] instead of -U[1]). lat_smallvectors_cholesky mirrored x[1] about U[1] instead of -U[1] when a lower bound C1 > 0 is given: for U[1] > 0 it walked backwards forever.
+
 ## Checksums
 
 `vendored.sha256` lists the files as vendored (`sha256sum -c vendored.sha256` in this directory). Upstream files at

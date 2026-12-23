@@ -1,1 +1,9 @@
-[]
+[
+ {
+  "id": "lat-sign",
+  "file": "vendor/qq_base.c",
+  "old": "if(gcmp(gel(x, 1), gel(U, 1))==-1){",
+  "new": "if(gcmp(gel(x, 1), gneg(gel(U, 1)))==-1){",
+  "reason": "lat_smallvectors_cholesky mirrored x[1] about U[1] instead of -U[1] when a lower bound C1 > 0 is given: for U[1] > 0 it walked backwards forever."
+ }
+]
