@@ -262,6 +262,30 @@ class TestStoredFuchsian(unittest.TestCase):
             self.assertIs(outcome(GroupElement, G)[1], ValueError)
         count("element_check_groups", 11)
 
+    def test_check_true_other_norms_in_the_order(self):
+        # elements of the order with reduced norm -1, 2, 3, 5, -2 (found among small integral combinations of the
+        # order basis): not of norm one, so check=True must raise ValueError in both (S2 lesson: boundary inputs)
+        found_total = 0
+        for label, data, G in stored_fuchsian():
+            r = rng(len(label) + 3)
+            basis = G._get_O_basis()
+            found = {}
+            for _ in range(4000):
+                x = sum((r.randint(-3, 3) * b for b in basis), basis[0] * 0)
+                if x == 0:
+                    continue
+                nr = x.reduced_norm()
+                if nr in (-1, 2, 3, 5, -2) and nr not in found:
+                    found[nr] = x
+            for nr, x in found.items():
+                o = outcome(G.element_class, G, check=True, quaternion_rep=x)
+                nw = outcome(GroupElement, G, check=True, quaternion_rep=x)
+                self.assertEqual((o[0], o[1]), ("err", ValueError), (label, nr, o))
+                self.assertEqual((nw[0], nw[1]), ("err", ValueError), (label, nr, nw))
+                found_total += 1
+                count("element_check_true_norm_%s" % nr)
+        self.assertGreater(found_total, 5)
+
     def test_check_consistency_accepts_scalar_multiples_like_old(self):
         for label, data, G in stored_fuchsian()[:3]:
             w = [1, 2]
@@ -502,6 +526,46 @@ class TestPadic(unittest.TestCase):
         for label, p, GS in built_padic():
             for name, G in (("Gn", GS.Gn), ("Gpn", GS.Gpn)):
                 self.check_action(p, label + name, G, p * 77 + len(label))
+
+    def test_act_on_infinity_with_and_without_zero_c(self):
+        # The point at infinity. Infinity of the infinity ring: old and new raise NotImplementedError (the ring has no
+        # is_field); an infinite real number (RealField(prec)(oo)) reaches the branch c == 0 (fixed point) and
+        # c != 0 (maps to a/c), on the matrix groups (they have upper triangular elements).
+        zero_c = nonzero_c = 0
+        RR53, RR100 = RealField(53), RealField(100)
+        for label, p, GS in built_padic():
+            if "D=1 " not in label:
+                continue
+            for name, G in (("Gn", GS.Gn), ("Gpn", GS.Gpn)):
+                n = len(G.gens())
+                words = [[i] for i in range(1, n + 1)] + [[-i] for i in range(1, n + 1)]
+                words += [[i, j] for i in range(1, n + 1) for j in range(1, n + 1)] + [[i, -j] for i in range(1, n + 1) for j in range(1, n + 1)]
+                for w in words:
+                    oa, na = make(G, w, "both")
+                    for x in (Infinity, -Infinity, RR53(Infinity), RR100(-Infinity)):
+                        ro, rn = outcome(oa._act_on_, x, True), outcome(na.act, x)
+                        self.assertEqual(ro[0], rn[0], (label, w, x, ro, rn))
+                        if ro[0] == "ok":
+                            self.assertEqual(ro[1], rn[1])
+                            self.assertEqual(repr(ro[1]), repr(rn[1]))
+                            self.assertEqual(type(ro[1]), type(rn[1]))
+                        else:
+                            self.assertIs(ro[1], rn[1])
+                        if x is Infinity:
+                            self.assertIs(rn[1], NotImplementedError)
+                    x = RR53(Infinity)
+                    c = G.get_archimedean_embedding(53)(na.quaternion_rep)[1, 0]
+                    rn = outcome(na.act, x)
+                    if c == 0:
+                        zero_c += 1
+                        self.assertTrue(rn[0] == "ok" and rn[1] is x, (label, w, rn))
+                    else:
+                        nonzero_c += 1
+                        self.assertEqual(rn[0], "ok")
+        self.assertGreater(zero_c, 0)
+        self.assertGreater(nonzero_c, 0)
+        count("element_act_infinity_c_zero", zero_c)
+        count("element_act_infinity_c_nonzero", nonzero_c)
 
     def test_failed_pairs_memo_is_caller_owned(self):
         (p, D, N), GS = stored_sarith()[0]
