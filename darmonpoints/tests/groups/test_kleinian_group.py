@@ -229,10 +229,42 @@ class SameAsOld(KTest):
                 if "P" not in N._grouptype:
                     self.assertEqual(q, 1, (case, r))  # the corrected relators of SL2/GL2 multiply out to 1 exactly
             count("group.relators_central.%s" % case, len(N.get_relation_words()))
-            # abelianization of the Kleinian group: known cases. PSL2(Z[i]) has abelianization Z/2 x Z/2 x Z/2?... recorded only
+            # the generators lie in the order
             for g in N.gens():
                 self.assertIs(type(g), GroupElement)
                 self.assertTrue(N._is_in_order(g.quaternion_rep))
+
+
+@isolated
+class PublicDefaults(KTest):
+    """Constructor arguments that ``new_from_old`` does not exercise, against the old group."""
+
+    def same_presentation(self, G, N, case):
+        self.assertEqual(list(G.Ugens), list(N.Ugens), case)
+        self.assertEqual(G._relation_words, N._relation_words, case)
+        self.assertEqual(G._simplification_iso, N._simplification_iso, case)
+        self.assertEqual(repr(G._center), repr(N._center), case)
+        self.assertEqual(repr(G._fundom_data), repr(N._fundom_data), case)
+
+    def test_default_contains_on_non_maximal_orders(self):
+        """``contains=None``: the membership test derived from ``basis``."""
+        for case in ("qi_l3", "d7_eich3"):
+            G = old_group(case)
+            N = KleinianGroup(
+                G.B, G._get_O_basis(), level=G.level, QA=G._QA, O_mat=G._O_mat,
+                grouptype=G._grouptype, seed=SEED, timeout=TIMEOUT,
+            )
+            self.same_presentation(G, N, case)
+            count("group.default_contains")
+
+    def test_non_default_center(self):
+        center = [QQ(1) / 5, QQ(1) / 7, QQ(2), 0]
+        for case in ("qi_l3", "q3_lsq", "d7_eich3", "d7"):
+            G = build_old(case, center=center)
+            N = new_from_old(G, center=center[:3])
+            self.same_presentation(G, N, case)
+            self.assertNotEqual(repr(N._center), repr(new_group(case)._center), case)
+            count("group.non_default_center")
 
 
 @isolated
@@ -403,9 +435,9 @@ class Timeouts(KTest):
 
 @isolated
 class Independent(KTest):
-    def test_humbert_and_euler_characteristic_data(self):
-        """Independent of the old code: a known presentation invariant. PSL2(Z[i]) (qi_l1): its abelianization is
-        Z/2 x Z/2 (rank 0, as H_1(PSL2(Z[i])) = Z/2 + Z/2); PSL2(Z[w]), w^2+w+1 = 0: Z/3."""
+    def test_known_abelianizations(self):
+        """Independent of the old code: PSL2(Z[i]) (qi_l1) has abelianization Z/2 x Z/2; PSL2(Z[w]), w^2+w+1 = 0,
+        has Z/3."""
         from darmonpoints.groups.relations import relation_matrix
 
         for case, expect in [("qi_l1", [2, 2]), ("q3_l1", [3])]:

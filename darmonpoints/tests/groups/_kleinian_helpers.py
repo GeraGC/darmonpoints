@@ -1,4 +1,4 @@
-"""Shared helpers of the ``test_kleinian_*`` tests (WP 2b): the Magma-free cases, the old oracle, the old-side cache.
+"""Shared helpers of the ``test_kleinian_*`` tests (WP 2b): the Magma-free cases, the old oracle, the per-process cache of old groups.
 
 Cases are named; ``FAST`` are built in the default tier, ``SLOW`` only with ``DARMON_SLOW_TESTS=1``. Every case, old and
 new, gets a finite timeout. The old group is built by ``ArithGroup_nf_kleinian`` itself (the oracle); the random seed of
@@ -6,9 +6,7 @@ new, gets a finite timeout. The old group is built by ``ArithGroup_nf_kleinian``
 ``seed``); the new side receives the same ``seed=``.
 """
 import contextlib
-import hashlib
 import os
-import pickle
 import time
 import unittest
 
@@ -16,9 +14,6 @@ import sage.all  # noqa: F401
 from sage.all import QQ, ZZ, NumberField, polygen
 
 SLOW = os.environ.get("DARMON_SLOW_TESTS") == "1"
-CACHE_DIR = os.environ.get(
-    "KLEINIAN_OLD_CACHE", "/home/ggonzalo/DarmonVonk/darmonpoints_rework_plan/stage2/2b/cache"
-)
 COUNTS = {}
 SEED = 20261223
 TIMEOUT = 90  # seconds: finite, an order of magnitude above every case (each builds in about a second), small enough to stop a non-terminating mutant
@@ -174,14 +169,6 @@ def old_group(case, seed=SEED):
         G._build_seconds = time.time() - t
         _OLD[(case, seed)] = G
     return _OLD[(case, seed)]
-
-
-def file_hash(*paths):
-    h = hashlib.sha256()
-    for p in paths:
-        with open(p, "rb") as f:
-            h.update(f.read())
-    return h.hexdigest()[:16]
 
 
 # ---------------------------------------------------------------------------------------------------------------

@@ -81,10 +81,23 @@ class OrderDataTests(KTest):
             od, center = old_data(G)
             nd = new_data(G, center)
             same_order_data(self, od, nd, rng_of("od" + case))
-            # default center and an explicit non-default one
+            # without ``center`` (the default, which is the center ``old_data`` passes)
             nd2 = NO.order_data(G.B, G._get_O_basis(), G._is_in_order, G.level, QA=G._QA, O_mat=G._O_mat)
             self.assertEqual(nd2.center, od.center)
             count("order.order_data.cases")
+
+    def test_order_data_non_default_center(self):
+        """The center reaches the order data, also that of the maximal order of a non-maximal order."""
+        center = [QQ(1) / 5, QQ(1) / 7, QQ(2)]
+        for case in ("qi_l3", "q3_lsq", "d7_eich3", "qi_l1"):
+            G = old_group(case)
+            od = G._kleinian_order_data(center)
+            nd = new_data(G, center)
+            same_order_data(self, od, nd, rng_of("odc" + case))
+            self.assertEqual(nd.center[:3], center, case)
+            if not nd.is_maximal():
+                self.assertEqual(nd.maximal.center[:3], center, case)
+            count("order.order_data.non_default_center")
 
     def test_maximality_decision(self):
         """QA branch: |det(O_mat)| = 1; M_2 branch: level = (1). The Eichler order of the division algebra is
