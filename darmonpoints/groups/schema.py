@@ -17,7 +17,8 @@ module holds what does not need a group object:
 - :func:`fuchsian_invariants` is ``arithgroup_invariants`` on the protocol only (the abelian invariants come from the
   relation matrix: elementary divisors, the 1s dropped, zeros up to the number of generators);
 - the p-adic matrices and the stored p-adic splitting (:func:`encode_padic_matrix`, :func:`decode_padic_splitting`,
-  a non-strict :func:`~darmonpoints.qalg.splitting.lift_splitting` above the stored precision).
+  a non-strict :func:`~darmonpoints.qalg.splitting.lift_splitting` above the stored precision, which unlike the
+  old lift raises ``PrecisionError`` when the lifted matrices do not reach the requested precision).
 
 ``validate_sarithgroup`` and ``sarithgroup_invariants`` (they need ``local_splitting``, ``embed`` and the
 Bruhat-Tits representatives of a ``BigArithGroup``) and the construction of the groups from a record are not here:
@@ -198,8 +199,13 @@ def decode_padic_splitting(stored, p, prec, a, b):
     r"""
     The matrices I, J (in `M_2(Qp(p, prec))`) of the stored p-adic splitting ``stored`` (``{"p", "prec", "I",
     "J"}``): its entries if ``prec`` is at most the stored precision, and a Hensel lift of them
-    (:func:`~darmonpoints.qalg.splitting.lift_splitting`, not strict, as the old function) otherwise.
+    (:func:`~darmonpoints.qalg.splitting.lift_splitting`, not strict) otherwise.
     ``StoredGroupMismatch`` if the stored splitting is at another prime.
+
+    Differs from the old function above the stored precision: the same Newton steps, but ``lift_splitting``
+    checks the result and raises ``PrecisionError`` if the relations do not hold to ``prec`` digits, where the old
+    lift returned the matrices (over-claiming their precision) or raised a bare ``RuntimeError``. Seen at p = 2
+    and p = 3 for stored matrices that satisfy the relations to fewer digits than the stored ``prec``.
 
     EXAMPLES::
 

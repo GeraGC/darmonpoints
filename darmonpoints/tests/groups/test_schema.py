@@ -4,6 +4,7 @@ The oracle for the data is the 18 stored files (11 Fuchsian, 7 S-arithmetic) of 
 schema-1 files of datasets/arith_groups; old groups are rebuilt without Magma. Counts per function go to ``count``.
 """
 import copy
+import dataclasses
 import glob
 import json
 import os
@@ -539,6 +540,36 @@ class TestValidate(unittest.TestCase):
                 self.assertEqual(V.is_in_order(x * 2), True)
             count("validate_membership")
 
+    def test_splitting_tolerance_threshold(self):
+        """The splitting at infinity is accepted just below the tolerance 2^-(prec - 40) * size and refused just
+        above it, by old and new alike (K is perturbed: it enters only the relations IJ = K, JI = -K)."""
+        k = 0
+        for label, d, G in stored_fuchsian()[:3]:
+            r = read_record(d)
+            prec = r.splitting_prec
+            self.assertGreater(prec, 100)  # else prec // 2 would not differ from prec - 40
+            II, JJ, KK = r.splitting_I, r.splitting_J, r.splitting_K
+            size = max([1] + [abs(c) for c in KK.list()])
+            tol = KK.base_ring()(2) ** (-(prec - 40)) * size
+            for factor, accepted in ((0.5, True), (2, False)):
+                K2 = copy.copy(KK)
+                K2[0, 0] += KK.base_ring()(factor) * tol
+                self.assertNotEqual(K2, KK)
+                rec = dataclasses.replace(r, splitting_K=K2)
+                G._splitting_at_infinity = lambda prec_, K2=K2: (None, II, JJ, K2)
+                try:
+                    results = [
+                        outcome(store.validate_arithgroup, G),
+                        outcome(schema.validate_fuchsian, G),
+                        outcome(schema.validate_fuchsian, rec),
+                    ]
+                finally:
+                    del G._splitting_at_infinity
+                expected = ("ok", True) if accepted else ("err", StoredGroupMismatch)
+                self.assertEqual(results, [expected] * 3, (label, factor))
+                k += 1
+        count("validate_splitting_tolerance", k)
+
 
 def _can_adapt(rec):
     return True
@@ -637,6 +668,24 @@ class TestPadicSplitting(unittest.TestCase):
                     self.assertEqual(n, ("err", StoredGroupMismatch))
                     k += 1
         count("padic_decode_stored", k)
+
+    def test_new_raises_where_old_overclaims(self):
+        """Named deviation: above the stored precision, for a stored splitting that is good to fewer digits than it
+        claims, old returns matrices that do not reach the requested precision and new raises PrecisionError."""
+        from darmonpoints.core.errors import PrecisionError
+
+        cases = (  # (p, a, b, stored, prec); p = 2 and 3 by name
+            (2, -1, -7, {"p": 2, "prec": 4, "I": ["8", "15", "17", "248"], "J": ["20", "13", "13", "108"]}, 5),
+            (2, 7, 2, {"p": 2, "prec": 6, "I": ["235", "23", "226", "21"], "J": ["168", "17", "34", "1880"]}, 7),
+            (3, -9, -13, {"p": 3, "prec": 3, "I": ["0", "234", "1", "0"], "J": ["16", "3", "1/3", "11"]}, 4),
+        )
+        for p, a, b, stored, prec in cases:
+            II, JJ = store.decode_padic_splitting(stored, p, prec, a, b)
+            self.assertEqual(II.base_ring().precision_cap(), prec)
+            self.assertEqual(self.residuals(a, b, II, JJ), prec - 1, (p, a, b))  # old over-claims by one digit
+            with self.assertRaises(PrecisionError, msg=(p, a, b)):
+                schema.decode_padic_splitting(stored, p, prec, a, b)
+            count("padic_decode_old_overclaims_new_raises")
 
     def test_synthetic_splittings_p2_p3(self):
         from sage.all import hilbert_symbol

@@ -929,6 +929,7 @@ class TestEmbedOrderNorms(unittest.TestCase):
         self.assertGreater(n_ok, 50)
         self.assertGreater(n_ec, 20)
         count("embed_order_extra_conductor_ok", n_ok)
+        count("embed_order_extra_conductor_gt1_ok", n_ec)
 
     def test_padic_field_argument(self):
         from sage.all import PolynomialRing, Qp
