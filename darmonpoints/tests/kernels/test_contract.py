@@ -129,6 +129,27 @@ class TestAccumulateUnaligned(unittest.TestCase):
                 self.assertEqual(U1, U2)
                 count("accumulate:unaligned")
 
+    def test_aligned_rows_unaligned_columns(self):
+        # review 1b2: the lock mode must follow the column offsets alone. Rows at multiples of depth and columns at
+        # unaligned offsets in two different column blocks (depth - 3 and depth + 1) that overlap: with per-block locks
+        # (the mode for aligned columns) two threads add to the same entries
+        rng = random.Random(12)
+        p, n, depth = 5, 20, 21
+        N = p ** n
+        for trial in range(10):
+            prods = [(p * rng.randrange(N), rng.randrange(N), p * rng.randrange(N), unit(rng, p, N),
+                      [(depth * rng.randrange(0, 2), rng.choice((depth - 3, depth + 1)), rng.randrange(-99, 99))
+                       for _ in range(4)]) for _ in range(200)]
+            U1 = matrix(ZZ, 2 * depth, 3 * depth)
+            old.set_num_threads(1)
+            old.moebius_moment_accumulate_scaled_many(U1, prods, p, n, depth)
+            old.set_num_threads(None)
+            for t in (1, 4, 8):
+                U2 = matrix(ZZ, 2 * depth, 3 * depth)
+                adapters.moebius_moment_accumulate_scaled_many(U2, prods, p, n, depth, ctx=KernelContext(t))
+                self.assertEqual(U1, U2, "trial %d, %d threads" % (trial, t))
+                count("accumulate:aligned-rows")
+
 
 class TestOKArith(unittest.TestCase):
     def test_against_quotient_ring(self):
