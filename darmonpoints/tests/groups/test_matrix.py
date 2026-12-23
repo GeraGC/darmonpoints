@@ -964,13 +964,19 @@ class TestEmbedOrderNorms(unittest.TestCase):
         (a, b), _ = self.call_both(o, n, 5, 12, 15)
         self.assertEqual(a, ("err", AssertionError))
         self.assertEqual(b, ("err", MatrixGroupError))
-        # D < 0: the old code always fails (IndexError / TypeError); the new one raises too (named deviation)
-        for D in (-1, -3, -5, -7, -15, -23):
-            for um in (True, False):
-                (a, b), _ = self.call_both(o, n, 3, D, 15, use_magma=um)
-                self.assertEqual(a[0], "err", (D, um))
-                self.assertEqual(b[0], "err", (D, um))
-                count("embed_order_negative_D")
+        # D < 0: the old code always fails (IndexError from F.units(), NotImplementedError from the class group of
+        # an imaginary field with the old limits code, or TypeError from a float 1 / 2); the new code raises too. Where
+        # the class differs it is recorded (named deviation); it is the same class on every input tried here.
+        differ = 0
+        for p in (2, 3, 5, 7):
+            for D in (-1, -2, -3, -5, -7, -11, -15, -23, -47):
+                for um in (True, False):
+                    (a, b), _ = self.call_both(o, n, p, D, 15, use_magma=um)
+                    self.assertEqual(a[0], "err", (p, D, um))
+                    self.assertEqual(b[0], "err", (p, D, um))
+                    differ += a[1] is not b[1]
+                    count("embed_order_negative_D")
+        count("embed_order_negative_D_class_differs", differ)
 
 
 class TestNorms(unittest.TestCase):
