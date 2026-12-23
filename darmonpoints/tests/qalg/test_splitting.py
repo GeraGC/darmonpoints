@@ -7,7 +7,7 @@ import sage.all  # noqa: F401
 from sage.all import QQ, ZZ, NumberField, PolynomialRing, Qp, QuaternionAlgebra, matrix
 
 from darmonpoints import util
-from darmonpoints.core.errors import PrecisionError
+from darmonpoints.core.errors import OrderMismatchError, PrecisionError
 from darmonpoints.groups.store import decode_rational
 from darmonpoints.qalg.algebra import QuaternionAlgebra as NewQA
 from darmonpoints.qalg.orders import eichler_order, order_from_basis
@@ -421,6 +421,92 @@ class TestLiftNegativeValuationInput(unittest.TestCase):
                         continue
                     if sp._relations_valuation(R(a), R(b), *old) < prec:
                         count("lift_input_negval_old_overclaims_p%s" % p)
+
+
+def contained_at(QA, order, p):
+    """Exact oracle: every basis element of ``order`` has p-integral coordinates in the stored maximal order basis."""
+    return all(c == 0 or QQ(c).valuation(p) >= 0 for o in order.basis() for c in QA.to_basis(o))
+
+
+class TestOrderMismatch(unittest.TestCase):
+    """Verify-fix round (nit): an order that the certified images show not to be inside the stored maximal order is
+    reported as ``core.errors.OrderMismatchError`` (a ``ValueError``), not as the builtin ``ArithmeticError``; the old
+    ``QuaternionAlgebraPari.local_splitting`` returns its splitting unchecked there."""
+
+    def _conjugate(self, QA, O, x):
+        xi = x**-1
+        return order_from_basis(QA, [x * o * xi for o in O.basis()])
+
+    def test_conjugate_maximal_order(self):
+        # O' = x Omax x^-1 with nrd(x) = p (p = 2, 3 explicit, and 7): O' is not inside Omax at p
+        from darmonpoints.qalg.orders import maximal_order
+        from darmonpoints.qalg.search import element_of_norm
+
+        for p, (a, b) in ((7, (6, 5)), (2, algebras_split_at(2, 1, 12)[0]), (3, algebras_split_at(3, 1, 13)[0])):
+            QA, QO = pair(QQ, a, b)
+            Om = maximal_order(QA)
+            Oc = self._conjugate(QA, Om, element_of_norm(Om, p))
+            self.assertFalse(contained_at(QA, Oc, p))
+            for e in (0, 1):
+                with self.assertRaisesRegex(OrderMismatchError, "not contained in the stored maximal order at %s" % p):
+                    sp.local_splitting(Oc, p, e, 20)
+                try:
+                    QO.local_splitting(Oc.matrix, p, e, 20)
+                    count("order_mismatch_old_returns_unchecked_p%s" % p)
+                except RuntimeError:
+                    count("order_mismatch_old_runtime_error_p%s" % p)
+                count("order_mismatch_conjugate_p%s" % p)
+
+    def test_random_conjugates_oracle(self):
+        """Random lift / oracle audit of the touched path: O' = x O x^-1 for O Eichler of level p^e and random x in
+        the maximal order (p = 2, 3 explicit, 5, 7). A splitting is returned only if O' is inside the maximal order
+        at p (exact oracle), is then sound for random completions and equals the old one bit for bit;
+        OrderMismatchError only if O' is not inside it; a RuntimeError (no unique stable line) exactly when the old
+        code raises it too."""
+        rng = random.Random(77)
+        seen = {}
+        for p in (2, 3, 5, 7):
+            for a, b in algebras_split_at(p, 3, 80 + p):
+                QA, QO = pair(QQ, a, b)
+                for e in (0, 1, 2):
+                    O = eichler_order(QA, p**e if e else 1, seed=3)
+                    for _ in range(6):
+                        while True:
+                            x = QA.from_basis([rng.randint(-3, 3) for _ in range(4)])
+                            if x.reduced_norm() != 0:
+                                break
+                        Oc = self._conjugate(QA, O, x)
+                        inside = contained_at(QA, Oc, p)
+                        for prec in (5, 20):
+                            try:
+                                old = QO.local_splitting(Oc.matrix, p, e, prec)
+                            except RuntimeError:
+                                old = RuntimeError
+                            try:
+                                IJK, phi = sp.local_splitting(Oc, p, e, prec)
+                            except OrderMismatchError:
+                                self.assertFalse(inside, (p, a, b, e, x))
+                                outcome = "mismatch"
+                            except PrecisionError:
+                                outcome = "precision"
+                            except RuntimeError:
+                                self.assertIs(old, RuntimeError, (p, a, b, e, x))
+                                outcome = "runtime"
+                            else:
+                                self.assertTrue(inside, (p, a, b, e, x))
+                                self.assertIsNot(old, RuntimeError)
+                                for m_new, m_old in zip(IJK, old[0]):
+                                    self.assertEqual(digits(m_new), digits(m_old))
+                                completion_check(self, QA, IJK, phi, Oc, e, prec, rng, n=5)
+                                outcome = "ok"
+                            if old is RuntimeError:
+                                self.assertEqual(outcome, "runtime", (p, a, b, e, x))
+                            key = "random_conjugate_%s_%s_p%s" % ("inside" if inside else "outside", outcome, p)
+                            count(key)
+                            seen[key] = seen.get(key, 0) + 1
+        for p in (2, 3):
+            self.assertGreater(seen.get("random_conjugate_outside_mismatch_p%s" % p, 0), 0, p)
+            self.assertGreater(seen.get("random_conjugate_inside_ok_p%s" % p, 0), 0, p)
 
 
 if __name__ == "__main__":

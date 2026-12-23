@@ -36,7 +36,7 @@ from sage.rings.padics.factory import Qp
 from sage.rings.padics.precision_error import PrecisionError as _SagePrecisionError
 from sage.rings.rational_field import QQ
 
-from ..core.errors import PrecisionError
+from ..core.errors import OrderMismatchError, PrecisionError
 from ..padic.roots import polynomial_roots
 
 __all__ = [
@@ -168,7 +168,10 @@ def local_splitting(order, P, e, prec, extra_prec=20):
     returned in ``Qp(p, prec)``; ``PrecisionError`` if some entry has fewer than ``prec`` digits left, if
     ``prec < e``, or if the returned matrices do not certify the conditions (every basis element of ``order`` maps to
     a matrix whose entries are known to be integral and whose lower left entry is known to vanish modulo `p^e`; at
-    `p = 2` denominators in the order basis can cost digits).
+    `p = 2` denominators in the order basis can cost digits). ``OrderMismatchError`` (``core.errors``) if the
+    certified images show that ``order`` is not inside the stored maximal order at `p` or not upper triangular
+    modulo `p^e` (where the old ``QuaternionAlgebraPari.local_splitting`` returned the splitting unchecked); a
+    ``RuntimeError`` from :func:`stable_line_matrix` (as before) if no unique stable line exists.
 
     EXAMPLES::
 
@@ -233,8 +236,15 @@ def local_splitting(order, P, e, prec, extra_prec=20):
                 "local splitting at %s: with prec = %s the image of the order is not known to be integral and upper "
                 "triangular modulo %s^%s; raise prec" % (p, prec, p, e)
             )
-        if min(t.valuation() for t in m.list()) < 0 or low.valuation() < e:
-            raise ArithmeticError("local splitting at %s: the order does not map to the Eichler order of level %s^%s" % (p, p, e))
+        if min(t.valuation() for t in m.list()) < 0:
+            raise OrderMismatchError(
+                "local splitting at %s: the order is not contained in the stored maximal order at %s" % (p, p)
+            )
+        if low.valuation() < e:
+            raise OrderMismatchError(
+                "local splitting at %s: the order is not upper triangular modulo %s^%s in the stored maximal order"
+                % (p, p, e)
+            )
     return (I, J, K), phi0
 
 

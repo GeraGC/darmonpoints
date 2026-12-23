@@ -26,6 +26,7 @@ __all__ = [
     "FieldMismatchError",
     "NoSuchElementError",
     "SearchExhaustedError",
+    "OrderMismatchError",
 ]
 
 
@@ -130,6 +131,21 @@ class SearchExhaustedError(RuntimeError):
 
         sage: from darmonpoints.core.errors import SearchExhaustedError
         sage: issubclass(SearchExhaustedError, RuntimeError)
+        True
+    """
+
+
+class OrderMismatchError(ValueError):
+    r"""
+    An order does not have the local structure the caller stated: for example it is not contained in the stored
+    maximal order at a prime, or it is not an Eichler order of the stated level there (WP 1d).
+
+    It is a ``ValueError``: the argument does not meet the documented precondition.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.core.errors import OrderMismatchError
+        sage: issubclass(OrderMismatchError, ValueError)
         True
     """
 

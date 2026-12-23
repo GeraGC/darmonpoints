@@ -51,6 +51,10 @@ and a unit elsewhere, hence normalizes the order.
   level-`p^e` condition (also possible with `prec >= e` when the order basis costs digits, e.g. denominators). New
   `local_splitting`: `PrecisionError` for `prec < e` and whenever the images of the order basis are not known
   integral and upper triangular modulo `p^e` from the returned digits (review 2026-12-23).
+  An order that the certified images show not to lie in the stored maximal order at `p` (the old code returns
+  its splitting unchecked) raises `core.errors.OrderMismatchError` (a `ValueError`; verify-fix round
+  2026-12-23). An order inside the maximal order at `p` for which no unique stable line modulo `p^e` exists still
+  raises the old `RuntimeError` of `stable_line_matrix` (same cases as the old code, tested).
 - `_initial_padic_splitting` raises "not split" (`RuntimeError`) also for a split algebra known to too few
   digits. New `initial_padic_splitting`: `ValueError` only when the Hilbert symbol is `-1` and decided by the
   known digits (relative precision >= 1, >= 3 at `p = 2`), `PrecisionError` otherwise.
