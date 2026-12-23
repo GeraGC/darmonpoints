@@ -53,13 +53,11 @@ EXAMPLES (a stub parent: the free group on two matrices)::
     ....:         return []
     sage: P = Stub()
     sage: g = GroupElement(P, word_rep=[1, 2]); h = GroupElement(P, word_rep=[-2])
-    sage: g.has_quaternion_rep, g.quaternion_rep
-    (False, [2 1]
-    [1 1])
+    sage: g.has_quaternion_rep, g.quaternion_rep.list()
+    (False, [2, 1, 1, 1])
     sage: x = g * h
-    sage: x.has_word_rep, x.quaternion_rep
-    (False, [1 1]
-    [0 1])
+    sage: x.has_word_rep, x.quaternion_rep.list()
+    (False, [1, 1, 0, 1])
     sage: (~g).word_rep, (g**2).has_word_rep, (g**-1 == ~g), g**0 == GroupElement.identity(P)
     ([-2, -1], False, True, True)
 """
