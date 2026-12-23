@@ -28,6 +28,13 @@ error if it is not set; an error if the GP session is not of the PARI version th
 `qquad_library` is first set to a path that does not exist: GP goes on reading a file after an error, and every
 `install()` must then fail, so that no function is defined.
 
+## Patches of the vendored sources (proposals, WP 1e2)
+
+Behavioural defects found by WP 1e2 (`stage1/1e2/REPORT.md`) in upstream 9bf5b42. Each patch is listed in `patches.json`
+(`id`, `file`, the exact `old` and `new` text; `tests/qquadratic/test_vendored.py` undoes them and checks the upstream
+sha256 below) and has a test `tests/qquadratic/test_defect_*.py` that fails on the unpatched library
+(`QQ_TEST_LIB=<library>` runs the tests against another build). They are PROPOSALS: nothing is sent upstream.
+
 ## Checksums
 
 `vendored.sha256` lists the files as vendored (`sha256sum -c vendored.sha256` in this directory). Upstream files at
