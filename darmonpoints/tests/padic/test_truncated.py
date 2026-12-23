@@ -47,6 +47,10 @@ LIFTS = 4  # lifts per inexact input
 
 
 def tearDownModule():
+    from darmonpoints.tests.padic import _helpers
+
+    for k in list(_helpers.COUNTS):  # Sage integers (valuations) are not JSON-serialisable
+        _helpers.COUNTS[k] = int(_helpers.COUNTS[k])
     dump_counts("test_truncated")
 
 
