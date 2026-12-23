@@ -345,6 +345,29 @@ class NormalizedBasis(KTest):
                 self.assertEqual(to, tn, (case, nb_enum))
                 count("basis.enumeration_trace.%s" % case, len(to))
 
+    def test_pari_realprecision_dependence_ported(self):
+        """Old defect, ported: the Gram matrix reaches PARI as decimal strings, so ``qfminim`` computes at the caller's
+        ``realprecision`` and the result of ``normalized_basis`` can depend on it (found for M_2(Z[i]): 15 digits give
+        another domain than 38 or 100). Old and new agree at every setting; the setting is unchanged afterwards."""
+        from sage.libs.pari import pari
+
+        G, od, nd = datas("qi_l1")
+        outs = {}
+        for rp in (15, 38, 100):
+            pari.set_real_precision(rp)
+            try:
+                with ambient(53):
+                    ro = K.normalized_basis(od, pr=60, seed=SEED, max_time=TIMEOUT)
+                gmpy2.get_context().precision = 53
+                rn = NB.normalized_basis(nd, pr=60, seed=SEED, max_time=TIMEOUT)
+                self.assertEqual(pari.default("realprecision"), rp)
+            finally:
+                pari.set_real_precision(38)
+            self.assertEqual(canon_result(ro), canon_result(rn), rp)
+            outs[rp] = canon_result(rn)
+            count("basis.pari_realprecision")
+        self.assertNotEqual(outs[15], outs[38])  # the dependence itself (old behaviour)
+
     def test_options(self):
         """Other precisions, ``period_enum``, ``nb_enum``, ``initial_gens``, ``pr_zetas``, ``_index``, grouptype Units."""
         for case in ("qi_l1", "d7_eich3"):
