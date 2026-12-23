@@ -387,7 +387,7 @@ class TestScalarLifts(unittest.TestCase):
 # TruncatedSeries
 
 
-def random_series(K, rng, n, const="any", lin=None, inexact_rate=0.4, zero_rate=0.1):
+def random_series(K, rng, n, const="any", lin=None, inexact_rate=0.4, zero_rate=0.1, low=-1):
     """A random TruncatedSeries over K with n coefficients: some inexact, some structural zeros. ``const``: 'any',
     'unit', 'principal', 'zero' (structural), 'small' (in the domain of exp); ``lin``: 'unit' for a unit a_1."""
     p, e = pe(K)
@@ -412,7 +412,7 @@ def random_series(K, rng, n, const="any", lin=None, inexact_rate=0.4, zero_rate=
             coeffs.append(K(0))
             continue
         else:
-            a = random_integral(K, rng) * pi ** rng.randint(-1, 2)
+            a = random_integral(K, rng) * pi ** rng.randint(low, 2)
         if rng.random() < inexact_rate:
             if const in ("principal", "principal_small") and k == 0:
                 a = inexact(a - 1, rng) + 1
@@ -594,7 +594,7 @@ class TestIdentities(unittest.TestCase):
                 worst = max(worst, K.precision_cap() - d.precision_absolute())
             n += 1
         count("identity_scalar_log_exp", n)
-        count("identity_scalar_max_loss_full_precision", worst)
+        count("identity_scalar_max_loss_full_precision", int(worst))
 
     def _series_identity(self, name, make, ident, seed, full=False):
         rng = seeded(seed)
@@ -610,17 +610,24 @@ class TestIdentities(unittest.TestCase):
             for k, (c, A) in enumerate(zip(res.coefficients(), res.precisions())):
                 self.assertTrue(c.is_zero(), (name, kind, p, k, f, res))
                 if A != Infinity:
-                    losses.append(K.precision_cap() - A)
+                    # expected loss of the divisions: e v_p(k!) in exp, e v_p(k) in log (k < n), twice, + 4
+                    pp, ee = pe(K)
+                    nn = f.prec()
+                    vb = ee * (ZZ(nn - 1).factorial().valuation(pp) + (int(ZZ(nn - 1).exact_log(pp)) if nn > 1 else 0))
+                    losses.append((int(K.precision_cap() - A), int(K.precision_cap()), 2 * vb + 4))
             n += 1
         count("identity_series_%s" % name, n)
         if losses:
-            count("identity_series_%s_max_loss" % name, max(losses))
+            count("identity_series_%s_max_loss" % name, max(l for l, _, _ in losses))
+            count("identity_series_%s_max_loss_minus_division_bound" % name, max(l - b for l, _, b in losses))
         return losses
 
     def _mk(self, const, lin=None):
         def mk(K, rng, full):
+            # full: inputs known to the cap with integral coefficients (coefficients of negative valuation make the
+            # intermediate terms of log/exp very negative, whose absolute precision is then far below the cap)
             return random_series(K, rng, rng.randint(2, 7), const=const, lin=lin, inexact_rate=0.0 if full else 0.4,
-                                 zero_rate=0.1)
+                                 zero_rate=0.1, low=0 if full else -1)
         return mk
 
     def test_exp_log(self):
@@ -629,14 +636,14 @@ class TestIdentities(unittest.TestCase):
         # exp(log u) = u needs v(u - 1) > e/(p-1) (otherwise exp(log u) = u zeta, e.g. zeta_3 in Q_3(sqrt 6))
         self._series_identity("exp_log", self._mk("principal_small"), ident, 34002)
         losses = self._series_identity("exp_log_full", self._mk("principal_small"), ident, 34003, full=True)
-        self.assertLessEqual(max(losses), 12)
+        self.assertLessEqual(max(l - b for l, _, b in losses), 0)  # the certified precision is not vacuous
 
     def test_log_exp(self):
         def ident(f):
             return f.exp().log() - f
         self._series_identity("log_exp", self._mk("zero"), ident, 34004)
         losses = self._series_identity("log_exp_full", self._mk("zero"), ident, 34005, full=True)
-        self.assertLessEqual(max(losses), 12)
+        self.assertLessEqual(max(l - b for l, _, b in losses), 0)  # the certified precision is not vacuous
 
     def test_revert(self):
         def t_series(f):
@@ -652,7 +659,7 @@ class TestIdentities(unittest.TestCase):
         for nm, ident, seed in (("revert_left", ident1, 34006), ("revert_right", ident2, 34007)):
             self._series_identity(nm, self._mk("zero", lin="unit"), ident, seed)
             losses = self._series_identity(nm + "_full", self._mk("zero", lin="unit"), ident, seed + 10, full=True)
-            self.assertLessEqual(max(losses), 6)
+            self.assertLessEqual(max(l for l, _, _ in losses), 6)
 
 
 class TestBookkeeping(unittest.TestCase):
@@ -678,7 +685,9 @@ class TestBookkeeping(unittest.TestCase):
             beyond_cap = pr.is_zero() and cp.prec == K.precision_cap() and P > cp.prec
             if beyond_cap:
                 count("bookkeeping_zero_product_beyond_cap")
-                self.assertEqual(P, Ar + Br)
+                va = Ar if a.is_zero() else int(a.valuation())
+                vb = Br if b.is_zero() else int(b.valuation())
+                self.assertEqual(P, min(va + Br, vb + Ar, Ar + Br))
             if (P != cp.prec and not beyond_cap) or S != cs.prec or not (
                     pr.add_bigoh(min(P, cp.prec)) - cp.element()).is_zero() or not (sr.add_bigoh(S) - cs.element()).is_zero():
                 bad += 1

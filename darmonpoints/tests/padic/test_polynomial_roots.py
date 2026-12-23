@@ -226,6 +226,27 @@ class TestInexactLifts(unittest.TestCase):
         self.assertGreater(st["legacy_unsound"], 0)  # the lift check detects the uncertified behaviour
 
 
+class TestIsolate(unittest.TestCase):
+    """The Newton-polygon test at its boundary: g(r + y) = y^2 + p y + p^2 has two roots of valuation 1 (p = 7: both in
+    Q_7), so the disc v(y) >= 1 = v(b_0) - v(b_1) contains two roots and must not be certified; y^2 + p y + p^3 has one
+    root of valuation 2 and one of valuation 1, the disc v(y) >= 2 is isolated."""
+
+    def test_boundary(self):
+        from sage.all import Infinity
+
+        K = Qp(7, 20)
+        E = [Infinity] * 3
+        self.assertIsNone(new._isolate([K(49), K(7), K(1)], E))
+        self.assertEqual(new._isolate([K(343), K(7), K(1)], E), (2, False))
+        # p-adic coefficients: an error of b_2 that can lower v(b_2) to -1 reaches the boundary (b_2 = 1/7: the roots of
+        # y^2/7 + 7 y + 343 both have valuation 2); down to 0 it cannot
+        self.assertIsNone(new._isolate([K(343), K(7), K(7)], [Infinity, Infinity, -1]))
+        self.assertEqual(new._isolate([K(343), K(7), K(7)], [Infinity, Infinity, 0]), (2, False))
+        # v(b_1) not determined by the coefficients: no certificate
+        self.assertIsNone(new._isolate([K(343), K(7), K(1)], [Infinity, 1, Infinity]))
+        self.assertEqual(len(new.polynomial_roots(x ** 2 + 7 * x + 49, K)), 2)
+
+
 class TestExamples(unittest.TestCase):
     def _check(self, f, K, true_exact, n_expected=None):
         Kb = K.change(prec=4 * K.precision_cap() + 10) if K.absolute_e() == 1 else None
