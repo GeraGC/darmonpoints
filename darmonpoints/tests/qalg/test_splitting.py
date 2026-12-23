@@ -260,5 +260,75 @@ class TestLiftSplitting(unittest.TestCase):
                     self._lift_case(a, b, p, k, prec, rng)
 
 
+class TestPrecisionGuards(unittest.TestCase):
+    """Review fix (3d): ``local_splitting`` must not return a splitting whose stored precision cannot certify the
+    level-``p^e`` condition, and a failed search for a split algebra is a ``PrecisionError``, not "not split"."""
+
+    def test_prec_below_level_raises(self):
+        # the reviewer's case: p = 2, (5, -17), e = 2, prec = 1, extra_prec = 20 returned an order that is not upper
+        # triangular modulo 4 for some completions of the digits
+        QA = NewQA(QQ, 5, -17)
+        O = eichler_order(QA, 4, seed=3)
+        with self.assertRaises(PrecisionError):
+            sp.local_splitting(O, 2, 2, 1, extra_prec=20)
+        IJK, phi = sp.local_splitting(O, 2, 2, 12)
+        completion_check(self, QA, IJK, phi, O, 2, 12, random.Random(4), n=20)
+
+    def test_random_completions_sound(self):
+        """Random levels p^e (e <= 4), prec and extra_prec, 20 random completions each: either PrecisionError or a
+        splitting that is sound for every completion; never ValueError for a split algebra."""
+        rng = random.Random(31)
+        cases = 0
+        for p in (2, 3, 5, 7):
+            for a, b in algebras_split_at(p, 3, 40 + p):
+                QA = NewQA(QQ, a, b)
+                for e in (0, 1, 2, 3, 4):
+                    O = eichler_order(QA, p**e, seed=3) if e else eichler_order(QA, 1, seed=3)
+                    for prec, extra in rng.sample([(pr, ex) for pr in (1, 2, 3, 5, 12) for ex in (0, 1, 3, 20)], 3):
+                        try:
+                            IJK, phi = sp.local_splitting(O, p, e, prec, extra_prec=extra)
+                        except PrecisionError:
+                            count("local_splitting_guard_precision_error_p%s" % p)
+                            continue
+                        self.assertGreaterEqual(prec, e)
+                        completion_check(self, QA, IJK, phi, O, e, prec, rng, n=20)
+                        count("local_splitting_guard_sound_p%s" % p)
+                        cases += 1
+        self.assertGreater(cases, 50)
+
+    def test_initial_splitting_errors(self):
+        # split at 3, but one digit is not enough for the search: PrecisionError (before: "not split")
+        R = Qp(3, 1)
+        with self.assertRaises(PrecisionError):
+            sp.initial_padic_splitting(R(-15), R(6))
+        rng = random.Random(5)
+        for p in (2, 3, 5, 7):
+            for a, b in random_pairs(rng, 25):
+                split = QuaternionAlgebra(QQ, a, b).discriminant() % p != 0
+                for k in (1, 2, 3, 4, 6):
+                    R = Qp(p, k)
+                    try:
+                        I, J = sp.initial_padic_splitting(R(a), R(b))
+                    except PrecisionError:
+                        count("initial_splitting_precision_error_p%s" % p)
+                        continue
+                    except ValueError:
+                        # "not split" only for an algebra that is not split at p
+                        self.assertFalse(split, (p, a, b, k))
+                        count("initial_splitting_not_split_p%s" % p)
+                        continue
+                    self.assertTrue(split, (p, a, b, k))
+                    count("initial_splitting_ok_p%s" % p)
+
+
+def random_pairs(rng, n):
+    out = []
+    while len(out) < n:
+        a, b = rng.randint(-40, 40), rng.randint(-40, 40)
+        if a != 0 and b != 0 and not ZZ(a).is_square():
+            out.append((QQ(a), QQ(b)))
+    return out
+
+
 if __name__ == "__main__":
     unittest.main()

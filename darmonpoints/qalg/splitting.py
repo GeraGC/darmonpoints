@@ -27,11 +27,13 @@ EXAMPLES::
     True
 """
 
+from sage.arith.misc import hilbert_symbol
 from sage.matrix.constructor import Matrix as matrix
 from sage.matrix.matrix_space import MatrixSpace
 from sage.modules.free_module_element import free_module_element as vector
 from sage.rings.integer_ring import ZZ
 from sage.rings.padics.factory import Qp
+from sage.rings.padics.precision_error import PrecisionError as _SagePrecisionError
 from sage.rings.rational_field import QQ
 
 from ..core.errors import PrecisionError
@@ -77,13 +79,31 @@ def initial_padic_splitting(a, b):
         Traceback (most recent call last):
         ...
         ValueError: the algebra is not split at 3
+
+    If the search fails for an algebra that is split at `p` (too few digits of ``a``, ``b`` to decide the squares),
+    or if ``a``, ``b`` are known to too few digits to decide the Hilbert symbol, ``PrecisionError``::
+
+        sage: initial_padic_splitting(Qp(2, 2)(19), Qp(2, 2)(-9))
+        Traceback (most recent call last):
+        ...
+        PrecisionError: cannot decide whether the algebra splits at 2: a, b known to relative precision 2, 2 (3 needed)
+        sage: initial_padic_splitting(Qp(2, 3)(19), Qp(2, 3)(-9))
+        Traceback (most recent call last):
+        ...
+        ValueError: the algebra is not split at 2
+        sage: initial_padic_splitting(Qp(3, 1)(-15), Qp(3, 1)(6))
+        Traceback (most recent call last):
+        ...
+        PrecisionError: the algebra is split at 3 but no splitting was found with 1 digits; raise the precision
+        sage: I, J = initial_padic_splitting(Qp(3, 5)(-15), Qp(3, 5)(6)); I^2 == -15 and J^2 == 6 and I * J == -J * I
+        True
     """
     R = a.parent()
     p = R.prime()
-    if a.is_square():
+    if _is_square(a):
         r = a.sqrt()
         return matrix(R, 2, 2, [r, 0, 0, -r]), matrix(R, 2, 2, [0, b, 1, 0])
-    if b.is_square():
+    if _is_square(b):
         s = b.sqrt()
         return matrix(R, 2, 2, [0, a, 1, 0]), matrix(R, 2, 2, [s, 0, 0, -s])
     # u, v with u^2 - a v^2 = b
@@ -91,9 +111,36 @@ def initial_padic_splitting(a, b):
         for k in range(1, p**2 + 1):
             v = R(k) * R(p) ** j
             t = b + a * v**2
-            if not t.is_zero() and t.is_square():
+            if not t.is_zero() and _is_square(t):
                 u = t.sqrt()
                 return matrix(R, 2, 2, [0, a, 1, 0]), matrix(R, 2, 2, [u, -a * v, v, -u])
+    _raise_not_split(a, b, p)
+
+
+def _is_square(t):
+    # an element whose square class is not determined by its digits is not used (Sage raises PrecisionError);
+    # if the whole search fails, _raise_not_split tells "not split" from "too few digits"
+    try:
+        return t.is_square()
+    except _SagePrecisionError:
+        return False
+
+
+def _raise_not_split(a, b, p):
+    # the search above failed: ValueError only if the Hilbert symbol (a, b)_p = -1 is decided by the known digits
+    # (relative precision >= 1, and >= 3 at p = 2: the square class of a unit), PrecisionError otherwise
+    need = 3 if p == 2 else 1
+    if a.precision_relative() < need or b.precision_relative() < need:
+        raise PrecisionError(
+            "cannot decide whether the algebra splits at %s: a, b known to relative precision %s, %s (%s needed)"
+            % (p, a.precision_relative(), b.precision_relative(), need)
+        )
+    a0, b0 = QQ(a.lift()), QQ(b.lift())
+    if hilbert_symbol(a0.numerator() * a0.denominator(), b0.numerator() * b0.denominator(), p) == 1:
+        raise PrecisionError(
+            "the algebra is split at %s but no splitting was found with %s digits; raise the precision"
+            % (p, a.parent().precision_cap())
+        )
     raise ValueError("the algebra is not split at %s" % p)
 
 
@@ -118,7 +165,10 @@ def local_splitting(order, P, e, prec, extra_prec=20):
     stored maximal order) to matrices in `M_2(\ZZ_p)` that are upper triangular modulo `p^e`.
 
     ``P`` must be a prime of degree one. The computation is done with ``extra_prec`` more digits and the result
-    returned in ``Qp(p, prec)``; ``PrecisionError`` if some entry has fewer than ``prec`` digits left.
+    returned in ``Qp(p, prec)``; ``PrecisionError`` if some entry has fewer than ``prec`` digits left, if
+    ``prec < e``, or if the returned matrices do not certify the conditions (every basis element of ``order`` maps to
+    a matrix whose entries are known to be integral and whose lower left entry is known to vanish modulo `p^e`; at
+    `p = 2` denominators in the order basis can cost digits).
 
     EXAMPLES::
 
@@ -129,10 +179,19 @@ def local_splitting(order, P, e, prec, extra_prec=20):
         sage: (I, J, K), phi = local_splitting(eichler_order(QA, 35), 7, 1, 10)
         sage: I.base_ring(), I^2 == 6
         (7-adic Field with capped relative precision 10, True)
+        sage: local_splitting(eichler_order(QA, 7**2 * 5), 7, 2, 1)
+        Traceback (most recent call last):
+        ...
+        PrecisionError: local splitting at 7: prec = 1 digits cannot certify the order modulo 7^2; use prec >= 2
     """
     QA = order.algebra
     F = QA.F
     p = ZZ(P) if F is QQ else F.ideal(P).smallest_integer()
+    if prec < e:
+        raise PrecisionError(
+            "local splitting at %s: prec = %s digits cannot certify the order modulo %s^%s; use prec >= %s"
+            % (p, prec, p, e, e)
+        )
     R = Qp(p, prec + extra_prec)
     phi = _base_field_embedding(F, P, R)
     a, b = (phi(o) for o in QA.invariants())
@@ -164,7 +223,19 @@ def local_splitting(order, P, e, prec, extra_prec=20):
     I = I.change_ring(R0)
     J = J.change_ring(R0)
     phi0 = QQ.hom([R0.one()]) if F is QQ else F.hom([R0(phi(F.gen()))], check=False)
-    return (I, J, I * J), phi0
+    K = I * J
+    for o in order.basis():
+        c = [phi0(t) for t in o.coefficient_tuple()]
+        m = c[0] + c[1] * I + c[2] * J + c[3] * K
+        low = m[1, 0]
+        if any(t.precision_absolute() < 0 for t in m.list()) or (e > 0 and low.precision_absolute() < e):
+            raise PrecisionError(
+                "local splitting at %s: with prec = %s the image of the order is not known to be integral and upper "
+                "triangular modulo %s^%s; raise prec" % (p, prec, p, e)
+            )
+        if min(t.valuation() for t in m.list()) < 0 or low.valuation() < e:
+            raise ArithmeticError("local splitting at %s: the order does not map to the Eichler order of level %s^%s" % (p, p, e))
+    return (I, J, K), phi0
 
 
 def stable_line_matrix(mats, p, e, R):
