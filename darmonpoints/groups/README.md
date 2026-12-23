@@ -31,3 +31,27 @@ four modules below. New modules import only Sage, cypari2 and the new packages (
 
 ## Old defects found (ported, not fixed)
 See `PLAN/stage2/2a1/REPORT.md` for the list with the tests that pin them.
+
+## WP 2a3: `matrix` and `schema` (the matrix groups and the data layer of the store)
+
+| module | successor of | contract |
+|---|---|---|
+| `matrix` | `arithgroup.ArithGroup_rationalmatrix`, `arithgroup_generic.ArithGroup_matrix_generic` (cusps, `_compute_padic_splitting`) | `MatrixGroup(level, grouptype=...)`: the same generators in the same order, relation words, `minus_one_long`, word problem (Sage `FareySymbol`), `mat_list` (same random call sequence under the same seed), `wp_candidates` (the old random sequence), `embed_order` (`use_magma=True` selects the reduced-forms branch), `element_of_norm`, `non_positive_unit`. Elements are `GroupElement`; actions are left actions (`g.act(x)`). The cusp algorithms are module functions taking the `P1List` object (`find_matrix_from_cusp(cusp, P, reduction_table)`, `compute_cusp_stabiliser(cusp_matrix, P)`, `cusp_reduction_table(P, lift_to_sl2=None)`); a number-field level needs `lift_to_sl2` and a `P1NFList` (nobody's WP), `get_P1List` raises `NotImplementedError` for it. Standalone class: the block "to move to groups.base" (`base_ring`, `quaternion_algebra`, `one`, `__call__`, `relation_matrix`/`get_relation_matrix`, `check_word`, `enumerate_elements`) is what `groups.base` will provide |
+| `schema` | `store.{encode_*/decode_* (p-adic part), make_header, payload, _check_kind, _ideal_generator, export_arithgroup, export_sarithgroup, validate_arithgroup, arithgroup_invariants}` | `read_record(data)` gives a frozen `FuchsianRecord` / `SArithRecord` (decoded exact objects; `to_data()` gives back the data, schema 1 and 2, keys in the order of the file); `fuchsian_data(G)`, `sarith_data(S)` export any object with the attributes below; `validate_fuchsian(G or record)`; `fuchsian_invariants(G)`. No import of `store.py`, no Magma. `validate_sarithgroup` / `sarithgroup_invariants` are WP 2c (`sgroups.store`) |
+| `store` (additions) | `level_computations.arith_group_store` | `Store(roots, write_root=None, order_basis=None).{find, load, verify, save}` and `Store.first_difference`; the functions of `store.py` are unchanged |
+
+**Attribute contract of `schema`** (the names of the old classes; WP 2a2 `from_store` and WP 2c `sgroups.store` implement it).
+`fuchsian_data(G)`: `B`, `discriminant`, `level`, `_grouptype`, `_get_O_basis()`, `_stored_Omax_basis`, `order_discriminant()`,
+`Ugens`, `Uside`, `F_unit_offset`, `ngquats`, `gquats` (`gquats[0]` a placeholder), `findex`, `fdargs`, `_fundamental_domain`,
+`minus_one_long`, `translate` (`translate[0]` a placeholder), `_relation_words`, `_prec_inf`, `_splitting_at_infinity(prec)`
+returning `(_, I, J, K)`; optional `_compute_presentation`, `_backend`, `_stored_data`. `validate_fuchsian(G)` also needs `O` and
+`_is_in_order(q)`. `sarith_data(S)`: `F`, `use_shapiro()`, `large_group()`/`Gn`, `small_group()`, `p`, `discriminant`, `level`,
+`wp()`, `get_BT_reps()`, and `Gpn._stored_padic_splitting` or `_prec` and `local_splitting(prec)`. `fuchsian_invariants(G)`:
+`gens()`, `B`, `get_word_rep(q)`, `get_relation_matrix()`. `schema._AttributeGroup(record)` is a plain object with exactly these
+attributes (the reference adapter used by the tests).
+
+Old defects of the matrix groups ported as they are: `quaternion_to_matrix` returns a vector (it zips the *rows* of the matrix
+with the four matrix units); `find_fundom_rep` and `mat_list` do not terminate on some inputs (the comparison `Re > 0.5` is done
+at 53 bits for higher precision points; points of the unit circle rounded to norm < 1 are sent to norm > 1 and back);
+`G(0)` raises `AttributeError` (no `zero()`); `PSL2` keeps `-1` as a non-trivial element, so the abelian invariants are those of
+`Gamma_0(N)` containing `-1`. See `PLAN/stage2/2a3/REPORT.md`.

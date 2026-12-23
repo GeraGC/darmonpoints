@@ -636,11 +636,13 @@ def embed_order(order, p, D, prec, iota_p, quadratic_embedding=None, padic_field
 # optimal embeddings into M_2(Z) (limits.py)
 
 
-def optimal_embeddings(F, extra_conductor=1):
+def optimal_embeddings(F, extra_conductor=1, use_reduced_forms=False):
     r"""
     Matrices giving optimal embeddings of the order of conductor ``extra_conductor`` of the quadratic field ``F``
     into `M_2(\ZZ)`, one per (narrow) class (``limits.find_optimal_embeddings``; its ``use_magma=True`` gave the
-    reduced-forms branch, which is the one used here whenever ``extra_conductor != 1``). For imaginary fields of class
+    reduced-forms branch, which is the one used here whenever ``extra_conductor != 1`` or ``use_reduced_forms`` is true:
+    ``limits.find_optimal_embeddings(use_magma=True)`` is ``use_reduced_forms=True``, also for ``extra_conductor = 1``;
+    the default is the old ``use_magma=False``). For imaginary fields of class
     number > 1 the old function failed (``TypeError``: a float ``1 / 2``); here the factor is exact.
 
     EXAMPLES::
@@ -653,7 +655,7 @@ def optimal_embeddings(F, extra_conductor=1):
     """
     w = F.maximal_order().ring_generators()[0]
     D = F.discriminant()
-    if extra_conductor != 1:
+    if use_reduced_forms or extra_conductor != 1:
         G = [list(f) for f in reduced_forms(D * extra_conductor**2)]
     elif F.class_number() == 1:
         return [matrix(QQ, 2, 2, [w.trace(), -w.norm(), 1, 0])]

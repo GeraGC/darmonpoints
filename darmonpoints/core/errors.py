@@ -192,5 +192,31 @@ class MissingRepresentationError(AssertionError):
     """
 
 
+class MatrixGroupError(AssertionError):
+    r"""
+    A bare ``assert`` of the old matrix groups (``ArithGroup_rationalmatrix``: a bad group type, a relation that does
+    not multiply out to the identity, an embedding that cannot be built; ``groups.matrix``).
+
+    EXAMPLES::
+
+        sage: from darmonpoints.core.errors import MatrixGroupError
+        sage: issubclass(MatrixGroupError, AssertionError)
+        True
+    """
+
+
+class WordProblemError(AssertionError):
+    r"""
+    The word problem of a matrix group has no solution for an element (the old ``get_word_rep`` printed the
+    element and failed with ``assert 0``; ``groups.matrix``).
+
+    EXAMPLES::
+
+        sage: from darmonpoints.core.errors import WordProblemError
+        sage: issubclass(WordProblemError, AssertionError)
+        True
+    """
+
+
 # The names printed by tracebacks (and matched by doctests) and used by pickle: see the module docstring.
 StoredGroupMismatch.__module__ = MagmaForbiddenError.__module__ = "darmonpoints.groups.store"

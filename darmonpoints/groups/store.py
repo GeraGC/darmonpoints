@@ -1206,3 +1206,102 @@ def compare_stores(v1_root, v2_root, order_basis=None):
                 raise StoredGroupMismatch("%s: invariants of the rebuilt groups differ (%s)" % (rel, d))
             report.append((rel, (1, 2), "rebuilt groups: verify_stored_group and invariants equal"))
     return report
+
+
+#########################################
+# The store as an object (WP 2a3)       #
+#########################################
+
+
+class Store:
+    r"""
+    A store of groups: the directories ``roots`` it reads from (searched in order), the directory ``write_root`` it
+    writes to (default: none, the store is read-only) and the callback ``order_basis(D, M)`` that gives the expected
+    basis of the Eichler order ``EO_<D>_<M>`` (``None`` to skip the check). The successor of the module-level
+    functions of ``level_computations.arith_group_store`` (``read_roots``, ``write_root``, ``find``,
+    ``load_arith_group``, ``save_arith_group``, ``_order_basis``), whose roots and Eichler orders are arguments here.
+    The methods call :func:`load_group`, :func:`verify_stored_group` and :func:`save_group`, which are unchanged.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.groups.store import Store
+        sage: S = Store(["/nonexistent"])
+        sage: S.find("fuchsian/EO_6_1/PSL2.json.gz") is None, S.load(5, 6, 1) is None
+        (True, True)
+        sage: S.write_root is None
+        True
+    """
+
+    def __init__(self, roots, write_root=None, order_basis=None):
+        self.roots = [Path(r) for r in roots]
+        self.write_root = None if write_root is None else Path(write_root)
+        self.order_basis = order_basis
+
+    first_difference = staticmethod(first_difference)
+
+    def find(self, relpath):
+        r"""
+        The first existing file ``root/relpath`` among the roots, or None.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.store import Store
+            sage: Store([]).find("x") is None
+            True
+        """
+        return find(relpath, self.roots)
+
+    def load(self, p, D, N, grouptype="PSL2", magma=None, check_orders=True):
+        r"""
+        The stored S-arithmetic group of ``(p, D, N)``, rebuilt without Magma, or None if it is not stored (see
+        :func:`load_group`). With ``check_orders`` the stored orders must be those of the ``order_basis``
+        callback.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.store import Store
+            sage: Store(["/nonexistent"]).load(7, 6, 5) is None
+            True
+        """
+        return load_group(
+            p, D, N, self.roots, grouptype, magma=magma, order_basis=self.order_basis if check_orders else None
+        )
+
+    def verify(self, G):
+        r"""
+        The list of what was checked on the rebuilt group ``G`` (see :func:`verify_stored_group`); raises
+        ``StoredGroupMismatch`` if it does not reproduce the stored data.
+        """
+        return verify_stored_group(G)
+
+    def save(self, G, D, seed=None, grouptype="PSL2", root=None, verify=True, hecke_reps=None):
+        r"""
+        Store the S-arithmetic group ``G`` of ``(p, D, N)`` under ``root`` (default: ``write_root``) and return it
+        rebuilt from the store (see :func:`save_group`; the first writer wins, a failed verification removes the
+        files written). ``ValueError`` if there is nowhere to write.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.store import Store
+            sage: Store([]).save(None, 6)
+            Traceback (most recent call last):
+            ...
+            ValueError: This store has no write_root and no root was given
+        """
+        root = root if root is not None else self.write_root
+        if root is None:
+            raise ValueError("This store has no write_root and no root was given")
+        root = Path(root)
+        roots = [root] + [r for r in self.roots if r != root]
+        return save_group(
+            G,
+            D,
+            root,
+            roots,
+            magma=G.magma,
+            seed=seed,
+            grouptype=grouptype,
+            verify=verify,
+            order_basis=self.order_basis,
+            hecke_reps=hecke_reps,
+        )
