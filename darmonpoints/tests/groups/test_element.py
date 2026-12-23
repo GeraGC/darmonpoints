@@ -286,6 +286,34 @@ class TestStoredFuchsian(unittest.TestCase):
                 count("element_check_true_norm_%s" % nr)
         self.assertGreater(found_total, 5)
 
+    def test_check_true_not_in_the_order_with_norm_one(self):
+        # norm one but not in the order (conjugates of order elements by algebra elements outside the normalizer): only
+        # the order test can reject them. S2 lesson: each branch of check=True needs an input that only it rejects.
+        found_total = 0
+        for label, data, G in stored_fuchsian():
+            r = rng(len(label) + 9)
+            n = len(G.gens())
+            B = G.B
+            found = 0
+            for _ in range(300):
+                w = B([QQ(r.randint(-3, 3)) / r.randint(1, 3) for _ in range(4)])
+                if w == 0 or w.reduced_norm() == 0:
+                    continue
+                q = G.gen(r.randint(0, n - 1)).quaternion_rep
+                y = w**-1 * q * w
+                if y.reduced_norm() != 1 or G._is_in_order(y):
+                    continue
+                o = outcome(G.element_class, G, check=True, quaternion_rep=y)
+                nw = outcome(GroupElement, G, check=True, quaternion_rep=y)
+                self.assertEqual((o[0], o[1]), ("err", ValueError), (label, y, o))
+                self.assertEqual((nw[0], nw[1]), ("err", ValueError), (label, y, nw))
+                found += 1
+                if found >= 3:
+                    break
+            found_total += found
+        self.assertGreater(found_total, 10)
+        count("element_check_true_not_in_order_norm_one", found_total)
+
     def test_check_consistency_accepts_scalar_multiples_like_old(self):
         for label, data, G in stored_fuchsian()[:3]:
             w = [1, 2]
