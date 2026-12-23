@@ -448,12 +448,15 @@ class GroupElement:
         # the i-th generator as an element of our own class: from the parent only the quaternion is read
         return type(self)(self._parent, word_rep=[i + 1], quaternion_rep=self._parent.gen(i).quaternion_rep, check=False)
 
-    def is_trivial_in_abelianization(self):
+    def is_trivial_in_abelianization(self, lattice=None):
         r"""
         Whether the element is trivial in the abelianization of the parent: its weight vector lies in the row
         lattice of the relation matrix (a free group, with no relators, has only the weight 0 trivial).
+
+        ``lattice`` (optional): a :class:`~darmonpoints.groups.relations.RelationLattice` of the parent, built once
+        and reused (otherwise it is rebuilt at every call).
         """
         from .relations import weight_in_relation_lattice
 
-        return weight_in_relation_lattice(self._parent, self.word_rep)
+        return weight_in_relation_lattice(self._parent if lattice is None else lattice, self.word_rep)
 

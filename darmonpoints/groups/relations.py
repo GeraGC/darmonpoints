@@ -28,6 +28,7 @@ from .element import GroupElement
 from .words import get_weight_vector, multiply_out
 
 __all__ = [
+    "RelationLattice",
     "relation_words",
     "relation_matrix",
     "weight_in_relation_lattice",
@@ -43,14 +44,64 @@ def _presentation(rels, ngens=None):
     r"""
     ``(relation words, number of generators)`` of a parent or of a list of relation words.
     """
+    if isinstance(rels, RelationLattice):
+        return rels.rel_words, rels.ngens
     if hasattr(rels, "get_relation_words"):
         return rels.get_relation_words(), (len(rels.gens()) if ngens is None else ngens)
     return rels, ngens
 
 
+def _lattice(rels, ngens=None):
+    if isinstance(rels, RelationLattice):
+        return rels
+    rel_words, ngens = _presentation(rels, ngens)
+    _need_ngens(ngens)
+    return RelationLattice(rel_words, ngens)
+
+
 def _need_ngens(ngens):
     if ngens is None:
         raise ValueError("the number of generators is needed when the relators are given as a list of words")
+
+
+class RelationLattice:
+    r"""
+    The row lattice of the relation matrix of a presentation, built once: ``contains(wt)`` is membership of a weight
+    vector, ``express(wt)`` the coefficients of the relators (``ValueError`` if ``wt`` is not in the lattice). All
+    the functions of this module also take a :class:`RelationLattice` where they take ``rels``; reusing one avoids
+    recomputing the relation matrix and its lattice at every call (the old group class cached them).
+
+    EXAMPLES::
+
+        sage: from darmonpoints.groups.relations import RelationLattice
+        sage: L = RelationLattice([[1, 1], [2, 2, 2]], 2)
+        sage: L.contains([4, 3]), L.contains([1, 0]), L.ngens
+        (True, False, 2)
+    """
+
+    def __init__(self, rel_words, ngens):
+        self.rel_words = [list(r) for r in rel_words]
+        self.ngens = ngens
+        self.matrix = relation_matrix(self.rel_words, ngens)
+        self._submodule = None
+        self._hom = None
+
+    def contains(self, wt):
+        if len(self.rel_words) == 0:
+            return not any(wt)
+        if self._submodule is None:
+            self._submodule = (ZZ**self.ngens).submodule(self.matrix.rows())
+        return vector(ZZ, wt) in self._submodule
+
+    def express(self, wt):
+        if self._hom is None:
+            self._hom = (ZZ ** len(self.rel_words)).hom(self.matrix.rows())
+        try:
+            return self._hom.lift(wt)
+        except ValueError:
+            raise ValueError(
+                "The weight vector %s is not in the lattice spanned by the relations (relation matrix = %s)" % (wt, self.matrix)
+            )
 
 
 def relation_words(parent):
@@ -108,12 +159,8 @@ def weight_in_relation_lattice(rels, word, ngens=None):
         sage: weight_in_relation_lattice([], [1], 2), weight_in_relation_lattice([], [1, -1], 2)
         (False, True)
     """
-    rel_words, ngens = _presentation(rels, ngens)
-    wt = vector(ZZ, get_weight_vector(word, ngens))
-    if len(rel_words) == 0:
-        return wt.is_zero()
-    relmat = relation_matrix(rel_words, ngens)
-    return wt in (ZZ**ngens).submodule(relmat.rows())
+    L = _lattice(rels, ngens)
+    return L.contains(get_weight_vector(word, L.ngens))
 
 
 def check_word(parent, delta, wd):
@@ -162,21 +209,13 @@ def calculate_relation(rels, wt, separated=False, ngens=None):
         sage: calculate_relation(rels, [2, 2], separated=True)
         [(1, [-1, -1]), (1, [1, -2, -1, -2])]
     """
-    rel_words, ngens = _presentation(rels, ngens)
-    if ngens is None:
+    if ngens is None and not isinstance(rels, (RelationLattice,)) and not hasattr(rels, "get_relation_words"):
         ngens = len(wt)
-    relmat = relation_matrix(rel_words, ngens)
-    relwords = rel_words
-    num_rels = len(relwords)
-    if num_rels == 0:
+    L = _lattice(rels, ngens)
+    relwords = L.rel_words
+    if len(relwords) == 0:
         return []
-    f = (ZZ**num_rels).hom(relmat.rows())
-    try:
-        linear_combination = f.lift(wt)
-    except ValueError:
-        raise ValueError(
-            "The weight vector %s is not in the lattice spanned by the relations (relation matrix = %s)" % (wt, relmat)
-        )
+    linear_combination = L.express(wt)
     ans = []
     for i, lam in enumerate(linear_combination):
         relation = relwords[i]
@@ -196,7 +235,7 @@ def calculate_relation(rels, wt, separated=False, ngens=None):
     return ans
 
 
-def calculate_weight_zero_word(parent, xlist, separated=False):
+def calculate_weight_zero_word(parent, xlist, separated=False, lattice=None):
     r"""
     Write the formal combination ``xlist`` (pairs ``(element, multiplicity)`` of
     :class:`~darmonpoints.groups.element.GroupElement`) as a word of weight zero, by appending the relations needed
@@ -204,16 +243,16 @@ def calculate_weight_zero_word(parent, xlist, separated=False):
     empty ``xlist`` (as the old code).
 
     With ``separated=True`` the answer is a list of ``(multiplicity, word)`` pairs; otherwise a single word.
+    ``lattice`` (optional) is a :class:`RelationLattice` of ``parent``, to reuse across calls.
     """
     if len(xlist) == 0:
         # the old code fails here (vector(0)): kept, as a TypeError
         raise TypeError("the combination xlist is empty")
-    ngens = len(parent.gens())
-    rel_words = parent.get_relation_words()
-    weight_vector = sum(n * vector(ZZ, get_weight_vector(x.word_rep, ngens)) for x, n in xlist)
-    if not _weight_is_trivial(rel_words, ngens, weight_vector):
+    L = lattice if lattice is not None else RelationLattice(parent.get_relation_words(), len(parent.gens()))
+    weight_vector = sum(n * vector(ZZ, get_weight_vector(x.word_rep, L.ngens)) for x, n in xlist)
+    if not L.contains(weight_vector):
         raise ValueError("Must yield trivial element in the abelianization (%s)" % (weight_vector,))
-    rel = calculate_relation(rel_words, weight_vector, separated=separated, ngens=ngens)
+    rel = calculate_relation(L, weight_vector, separated=separated)
     if separated:
         return [(n, x.word_rep[:]) for x, n in xlist] + rel
     # Here the answer is a single word, so the words of xlist have to be concatenated (inverting them when the
@@ -228,19 +267,13 @@ def calculate_weight_zero_word(parent, xlist, separated=False):
     return oldword + rel
 
 
-def _weight_is_trivial(rel_words, ngens, wt):
-    if len(rel_words) == 0:
-        return not any(wt)
-    return vector(ZZ, wt) in (ZZ**ngens).submodule(relation_matrix(rel_words, ngens).rows())
-
-
-def decompose_into_commutators(parent, gamma, n=1):
+def decompose_into_commutators(parent, gamma, n=1, lattice=None):
     r"""
     Write ``gamma ** n`` (``gamma`` a :class:`~darmonpoints.groups.element.GroupElement`) as a product of
     commutators: returns the list of pairs ``(g, w)`` of elements (words of length one and the word between) whose
     commutators are used, as the old method.
     """
-    oldword = calculate_weight_zero_word(parent, [(gamma, n)])
+    oldword = calculate_weight_zero_word(parent, [(gamma, n)], lattice=lattice)
     # At this point oldword has weight vector 0
     # We use the identity:
     # C W0 g^a W1 = C [W0,g^a] g^a W0 W1

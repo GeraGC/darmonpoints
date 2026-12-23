@@ -147,6 +147,40 @@ class TestCalculate(unittest.TestCase):
             if rels:
                 self.assertGreaterEqual(ok, 50, label)
 
+    def test_relation_lattice_reuse_and_list_form(self):
+        for label, G in all_groups():
+            n = len(G.gens())
+            L = R.RelationLattice(G.get_relation_words(), n)
+            self.assertEqual(L.matrix, G.get_relation_matrix())
+            r = rng(5 + len(label))
+            rels = G.get_relation_words()
+            for _ in range(25):
+                w = rand_word(r, n, 5)
+                if rels and r.random() < 0.5:
+                    w = w + list(r.choice(rels))
+                self.assertEqual(L.contains(get_weight_vector(w, n)), R.weight_in_relation_lattice(G, w))
+                self.assertEqual(R.weight_in_relation_lattice(L, w), R.weight_in_relation_lattice(G, w))
+                self.assertEqual(GroupElement(G, word_rep=list(w)).is_trivial_in_abelianization(lattice=L),
+                                 G.element_class(G, word_rep=list(w)).is_trivial_in_abelianization())
+                if rels:
+                    wt = sum((r.randint(-2, 2) * v for v in G.get_relation_matrix().rows()), vector(ZZ, [0] * n))
+                    for sep in (False, True):
+                        self.assertEqual(R.calculate_relation(L, wt, separated=sep), G._calculate_relation(wt, separated=sep))
+                        # the list form without ngens takes it from the weight vector
+                        self.assertEqual(R.calculate_relation(rels, wt, separated=sep), G._calculate_relation(wt, separated=sep))
+                count("relations_lattice_reuse")
+            xl = [(GroupElement(G, word_rep=[1]), 2), (GroupElement(G, word_rep=[1]), -2)]
+            oxl = [(G.element_class(G, word_rep=[1]), 2), (G.element_class(G, word_rep=[1]), -2)]
+            self.assertEqual(R.calculate_weight_zero_word(G, xl, lattice=L), G.calculate_weight_zero_word(oxl))
+            if rels:
+                self.assertTrue(L.matrix.is_immutable())
+                for i in range(n):
+                    e = vector(ZZ, [1 if j == i else 0 for j in range(n)])
+                    if not L.contains(e):
+                        with self.assertRaises(ValueError):
+                            L.express(e)
+                        break
+
     def test_calculate_relation_certifies_itself(self):
         # independent of the old code: the word returned has the requested weight (when non-separated)
         for label, G in all_groups():
