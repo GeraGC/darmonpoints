@@ -28,6 +28,7 @@ from ._kleinian_helpers import (
     case_elements,
     count,
     dump_counts,
+    release_caches,
     fixed_seed,
     old_group,
     outcome,
@@ -38,6 +39,7 @@ from ._kleinian_helpers import (
 
 def tearDownModule():
     dump_counts("test_kleinian_group")
+    release_caches()
 
 
 def new_from_old(G, seed=SEED, timeout=TIMEOUT, **kw):

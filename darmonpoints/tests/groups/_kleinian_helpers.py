@@ -28,6 +28,27 @@ def count(name, k=1):
     COUNTS[name] = COUNTS.get(name, 0) + k
 
 
+def release_caches():
+    """Drop the per-process caches of old/new groups and recorded calls (memory: the old code and the port leak C-level
+    memory per ``normalized_basis`` call, see the report)."""
+    import gc
+
+    _OLD.clear()
+    try:
+        from . import test_kleinian_group as g
+
+        g._NEW.clear()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from . import test_kleinian_geometry as t
+
+        t.RECORDED.clear()
+    except Exception:  # noqa: BLE001
+        pass
+    gc.collect()
+
+
 def dump_counts(module):
     import json
 

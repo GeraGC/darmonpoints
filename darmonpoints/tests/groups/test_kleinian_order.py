@@ -22,6 +22,7 @@ from ._kleinian_helpers import (
     case_elements,
     count,
     dump_counts,
+    release_caches,
     new_ctx,
     old_ctx,
     old_group,
@@ -36,6 +37,7 @@ K = old_module()
 
 def tearDownModule():
     dump_counts("test_kleinian_order")
+    release_caches()
 
 
 def old_data(G):

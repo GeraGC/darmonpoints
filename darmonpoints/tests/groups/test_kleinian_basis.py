@@ -28,6 +28,7 @@ from ._kleinian_helpers import (
     case_elements,
     count,
     dump_counts,
+    release_caches,
     fixed_seed,
     new_ctx,
     old_ctx,
@@ -45,6 +46,7 @@ CENTER = [QQ(1) / 3, QQ(-1) / 2, QQ(17) / 5]
 
 def tearDownModule():
     dump_counts("test_kleinian_basis")
+    release_caches()
 
 
 def datas(case):

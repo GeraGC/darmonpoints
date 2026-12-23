@@ -24,6 +24,7 @@ from ._kleinian_helpers import (
     canon,
     count,
     dump_counts,
+    release_caches,
     new_ctx,
     old_ctx,
     old_module,
@@ -41,6 +42,7 @@ NQ = 10000  # inputs per quaternion function and precision
 
 def tearDownModule():
     dump_counts("test_kleinian_geometry")
+    release_caches()
 
 
 def both(nfn, ofn, args_new, args_old=None, bits=None, name=None):
@@ -426,7 +428,9 @@ class Intervals(KTest):
 # ---------------------------------------------------------------------------------------------------------------
 
 RECORDED = {}
-CAP = 2000
+CAP = 2000  # per function; the functions that carry a whole domain are capped at CAP_DOMAIN (memory)
+CAP_DOMAIN = 400
+DOMAIN_CARRYING = ("update_exterior_domain", "_eat_edges", "_new_edges", "_eliminate_multiple_edges", "_eliminate_faces")
 
 
 def _sdata(S):
@@ -497,12 +501,13 @@ class Recorder:
             n = self.seen[name]
             lst = self.calls[name]
             slot = None
-            if len(lst) < CAP:
+            cap = CAP_DOMAIN if name in DOMAIN_CARRYING else CAP
+            if len(lst) < cap:
                 slot = len(lst)
                 lst.append(None)
             else:
                 j = self.rng.randrange(n)
-                if j < CAP:
+                if j < cap:
                     slot = j
             if slot is not None:
                 lst[slot] = (self.snapshot(name, args), gmpy2.get_context().precision)
