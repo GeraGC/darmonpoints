@@ -270,6 +270,75 @@ class TestTietze(unittest.TestCase):
             check_output(self, ng, rels, out)
         count("tietze_image_bound", 202)
 
+    def test_image_length_bound_new_image(self):
+        # no earlier image involved: the image x = s of the eliminated generator itself is what the bound limits
+        rels = [[1, 2, 3, 4, 5, 6]]
+        out = R._tietze_simplify(6, rels, 4)
+        self.assertEqual(out[0], rels)  # every elimination would give an image of 5 letters
+        self.assertEqual(out[1], [[g] for g in range(1, 7)])
+        check_output(self, 6, rels, out)
+        out = R._tietze_simplify(6, rels, 5)
+        self.assertEqual(max(len(w) for w in out[1]), 5)
+        self.assertEqual(len(out[2]), 5)
+        check_output(self, 6, rels, out)
+        count("tietze_image_bound_new_image", 2)
+
+    def test_image_length_bound_finite_quotients_p2_p3(self):
+        # relators that hold for random generators of SL2(F_p): the output maps must hold there too
+        for p in (2, 3):
+            r = rng(1000 + p)
+            one = (1, 0, 0, 1)
+
+            def mul(a, b):
+                return (
+                    (a[0] * b[0] + a[1] * b[2]) % p,
+                    (a[0] * b[1] + a[1] * b[3]) % p,
+                    (a[2] * b[0] + a[3] * b[2]) % p,
+                    (a[2] * b[1] + a[3] * b[3]) % p,
+                )
+
+            def inverse(a):
+                return (a[3], -a[1] % p, -a[2] % p, a[0])
+
+            def val(w, gens):
+                x = one
+                for a in w:
+                    x = mul(x, gens[a - 1] if a > 0 else inverse(gens[-a - 1]))
+                return x
+
+            group = [(a, b, c, d) for a in range(p) for b in range(p) for c in range(p) for d in range(p) if (a * d - b * c) % p == 1]
+            eliminated = 0
+            for _ in range(150):
+                ng = r.randint(2, 8)
+                gens = [r.choice(group) for _ in range(ng)]
+                letters = [s * (i + 1) for i in range(ng) for s in (1, -1)]
+                r.shuffle(letters)
+                words = {one: []}  # a shortest word for every element of the generated subgroup
+                queue = [one]
+                for x in queue:
+                    for a in letters:
+                        y = mul(x, val([a], gens))
+                        if y not in words:
+                            words[y] = words[x] + [a]
+                            queue.append(y)
+                rels = []
+                for _ in range(r.randint(1, 8)):
+                    w = [r.choice(letters) for _ in range(r.randint(1, 9))]
+                    rels.append(w + words[inverse(val(w, gens))])
+                for bound in (1, 2, 4, 10, 10**5):
+                    out = R._tietze_simplify(ng, rels, bound)
+                    new_rels, images, preimages = out[:3]
+                    self.assertLessEqual(max(len(w) for w in images), bound)
+                    new_gens = [val(w, gens) for w in preimages]
+                    for w in new_rels:
+                        self.assertEqual(val(w, new_gens), one, (p, ng, rels, bound))
+                    for i in range(ng):
+                        self.assertEqual(val(images[i], new_gens), gens[i], (p, ng, rels, bound))
+                    check_output(self, ng, rels, out)
+                    eliminated += ng - len(preimages)
+                    count("tietze_finite_quotient_p%d" % p)
+            self.assertGreater(eliminated, 500)
+
     def test_trivial_free_and_edge_cases(self):
         self.assertEqual(R.simplify_presentation(1, [[1]]), ([], [[]], []))
         self.assertEqual(R.simplify_presentation(0, []), ([], [], []))

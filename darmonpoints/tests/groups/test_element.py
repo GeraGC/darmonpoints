@@ -502,6 +502,42 @@ class TestPadic(unittest.TestCase):
                     count("element_embed_high_then_low")
                 self.assertIs(na.embed(90), high)
 
+    def test_embed_and_action_random_lifts_p2_p3(self):
+        # oracles independent of the old element: the embedding is multiplicative on random lifts (words), a low
+        # precision asked after a high one agrees with it, and the action is the Moebius action of the matrix
+        groups = [(label, p, GS) for label, p, GS in built_padic() if p in (2, 3)]
+        self.assertEqual(sorted({p for _, p, _ in groups}), [2, 3])
+        for label, p, GS in groups:
+            K = Qp(p, 60)
+            for G in (GS.Gn, GS.Gpn):
+                r = rng(seed_of(label))
+                n = len(G.gens())
+                for _ in range(12):
+                    w1, w2 = rand_word(r, n, 4), rand_word(r, n, 4)
+                    g = GroupElement(G, word_rep=list(w1))
+                    h = GroupElement(G, word_rep=list(w2))
+                    g.quaternion_rep, h.quaternion_rep
+                    gh = g * h
+                    high = gh.embed(60)
+                    low = gh.embed(20)
+                    self.assertEqual(low.base_ring().precision_cap(), G.embed(gh.quaternion_rep, 20).base_ring().precision_cap())
+                    prod_ = g.embed(60) * h.embed(60)
+                    for a, b, c in zip(high.list(), prod_.list(), low.list()):
+                        self.assertGreaterEqual((a - b).valuation(), 40)
+                        self.assertGreaterEqual((a - c).valuation(), 15)
+                        self.assertLessEqual(c.precision_absolute(), a.precision_absolute())
+                    self.assertLess(min(c.precision_absolute() for c in low.list()), min(a.precision_absolute() for a in high.list()))
+                    x = K(r.randint(-(10**9), 10**9)) / K(r.choice([1, p, p**3]))
+                    a, b, c, d = gh.matrix().list()
+                    y = gh.act(x)
+                    self.assertEqual(y, (a * x + b) / (c * x + d))
+                    z = g.act(h.act(x))
+                    self.assertGreaterEqual(min(y.precision_relative(), z.precision_relative()), 1)
+                    self.assertEqual(y, z)  # equality of p-adics: to the common precision
+                    o = outcome(G.element_class(G, quaternion_rep=gh.quaternion_rep)._act_on_, x, True)
+                    self.assertEqual(o, ("ok", y))
+                    count("element_random_lifts_p%d" % p)
+
     def test_matrix_default_precision_follows_group(self):
         from darmonpoints.groups import store
         from ._helpers import STORE, require_store
