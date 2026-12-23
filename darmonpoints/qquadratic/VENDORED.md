@@ -37,6 +37,8 @@ sha256 below) and has a test `tests/qquadratic/test_defect_*.py` that fails on t
 
 - `lat-sign` (`vendor/qq_base.c`): lat_smallvectors with a positive lower bound did not return (mirror about U[1] instead of -U[1]). lat_smallvectors_cholesky mirrored x[1] about U[1] instead of -U[1] when a lower bound C1 > 0 is given: for U[1] > 0 it walked backwards forever.
 
+- `lat-perm` (`vendor/qq_base.c`): lat_smallvectors: wrong vectors in dimension >= 3 (inverse permutation), qa_smallnorm1elts incomplete. lat_smallvectors built Snew with the inverse of the sorting permutation but mapped the solutions back with it as well (and the condition matrix with the other one): wrong vectors in dimension >= 3 for a permutation that is not an involution.
+
 ## Checksums
 
 `vendored.sha256` lists the files as vendored (`sha256sum -c vendored.sha256` in this directory). Upstream files at

@@ -535,7 +535,7 @@ GEN lat_smallvectors(GEN A, GEN C1, GEN C2, GEN condition, int onesign, int isin
   GEN perm=gerepileupto(mid, gen_indexsort(Sprimesizes, NULL, &opp_gcmp));//Sort Sprimesizes from large to small, returns VECSMALL. This is pi in Step 3.
   GEN perminv=perm_inv(perm);//pi^(-1)
   mid=avma;
-  GEN Snew=vecpermute(S, perminv);//S with the columns permuted.
+  GEN Snew=vecpermute(S, perm);//S with the columns permuted.
   GEN SnewtransSnew=gmul(shallowtrans(Snew), Snew);//S^(Tr)*S
   if(isintegral==1) SnewtransSnew=gerepileupto(mid, gdivgs(ground(gmulgs(SnewtransSnew, 2)), 2));//The entries of SnewtransSnew are half integers, so we double it, round (should generally have enough precision that this is correct), and divide by 2 again to make the entries exact.
   GEN chol=mat_choleskydecomp(SnewtransSnew, 1, prec), newcond;//Cholesky on Snew
