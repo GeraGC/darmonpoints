@@ -54,6 +54,8 @@ CASES = {
     "cubic": dict(poly=[-2, 0, 0, 1], ab=([-1], [1, -2]), level=None, gt="PSL2", tier="slow"),
     "qi_sl2": dict(poly=[1, 0, 1], ab=None, level=None, gt="SL2", tier="fast"),
     "qi_gl2": dict(poly=[1, 0, 1], ab=None, level=None, gt="GL2", tier="fast"),
+    "q2_gl2": dict(poly=[2, 0, 1], ab=None, level=None, gt="GL2", tier="fast"),  # units +-1: GL2 works
+    "q2_sl2": dict(poly=[2, 0, 1], ab=None, level=None, gt="SL2", tier="fast"),
     "qi_pgl2": dict(poly=[1, 0, 1], ab=None, level=None, gt="PGL2", tier="fast"),
 }
 
@@ -98,7 +100,10 @@ def fixed_seed(seed=SEED):
 
 
 def build_old(case, seed=SEED, timeout=TIMEOUT, **kw):
-    """The old ``ArithGroup_nf_kleinian`` of a case (no Magma)."""
+    """The old ``ArithGroup_nf_kleinian`` of a case (no Magma). Old defect: ``ArithGroup_nf_generic.__init__`` takes
+    ``timeout`` as a named argument and does not pass it on, so ``ArithGroup_nf_kleinian(..., timeout=T)`` never times
+    out. The group is therefore built with ``compute_presentation=False`` and ``_init_geometric_data(timeout=...)`` is
+    called by hand, which is the call the constructor would make with the timeout it dropped."""
     from darmonpoints.arithgroup import ArithGroup_nf_kleinian
 
     F, a, b, lev = case_data(case)
@@ -107,9 +112,25 @@ def build_old(case, seed=SEED, timeout=TIMEOUT, **kw):
     saved = gmpy2.get_context().precision  # the old code leaves the global gmpy2 precision changed
     try:
         with fixed_seed(seed):
-            return ArithGroup_nf_kleinian(
-                F, a, b, lev, grouptype=CASES[case]["gt"], magma=None, timeout=timeout, **kw
+            G = ArithGroup_nf_kleinian(
+                F, a, b, lev, grouptype=CASES[case]["gt"], magma=None, compute_presentation=False
             )
+            G._init_geometric_data(timeout=timeout, **kw)
+            return G
+    finally:
+        gmpy2.get_context().precision = saved
+
+
+def build_old_default(case, seed=SEED, timeout=TIMEOUT):
+    """The constructor path as it is (``timeout`` swallowed: pinned old defect)."""
+    from darmonpoints.arithgroup import ArithGroup_nf_kleinian
+    import gmpy2
+
+    F, a, b, lev = case_data(case)
+    saved = gmpy2.get_context().precision
+    try:
+        with fixed_seed(seed):
+            return ArithGroup_nf_kleinian(F, a, b, lev, grouptype=CASES[case]["gt"], magma=None, timeout=timeout)
     finally:
         gmpy2.get_context().precision = saved
 
@@ -289,3 +310,33 @@ def build_domain(snap, SphereCls, CircleCls):
         return [C, list(e[1]), set(e[2])]
 
     return [mk(s) for s in Fs], [edge(e) for e in FEs], [edge(e) for e in IEs]
+
+
+def working_cases():
+    """The cases whose old group builds (qi_gl2 raises in the old unit-relation code; it is pinned in
+    test_kleinian_group) and that are in the active tier."""
+    return [c for c, d in CASES.items() if c != "qi_gl2" and (d["tier"] == "fast" or SLOW)]
+
+
+def case_elements(G, rng, n):
+    """Elements of the group of an old group ``G`` (quaternions of ``G.B``): generators, inverses, the identity,
+    scalars (units), random products of generators (length <= 6), basis elements of the order (not of norm one), and
+    for M_2 a few parabolic elements."""
+    B = G.B
+    out = [B.one()] + [g for g in G.Ugens] + [g ** -1 for g in G.Ugens]
+    F = G.F
+    out += [B(F(u)) for u in F.unit_group().gens_values()]
+    out += [B(-1)]
+    out += list(G._get_O_basis())[:8]
+    if G.B.invariants() == (1, 1):
+        i, j, k = B.gens()
+        for x in [1, F.gen(), 2, 1 + F.gen()]:
+            out.append(1 + x * (j + k) / 2)
+            out.append(1 + x * (j - k) / 2)
+    while len(out) < n:
+        w = [rng.choice(range(1, len(G.Ugens) + 1)) * rng.choice([1, -1]) for _ in range(rng.randrange(1, 7))]
+        q = B.one()
+        for i in w:
+            q = q * (G.Ugens[i - 1] if i > 0 else G.Ugens[-i - 1] ** -1)
+        out.append(q)
+    return out[:n] if len(out) > n else out
