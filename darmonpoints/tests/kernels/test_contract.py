@@ -69,6 +69,24 @@ class TestContract(unittest.TestCase):
                 self.assertIsInstance(val, (str, int, tuple, frozenset, type(None), types.MappingProxyType),
                                       "%s.%s is %r" % (mod.__name__, name, type(val)))
 
+    def test_main_guard_is_last(self):
+        # verify 1b2: a class defined after `if __name__ == "__main__": unittest.main()` is silently skipped when the
+        # file is run directly (unittest.main() exits first); discover still runs it, so nothing else notices
+        import ast
+        import os
+        here = os.path.dirname(os.path.abspath(__file__))
+        files = sorted(f for f in os.listdir(here) if f.startswith("test_") and f.endswith(".py"))
+        self.assertIn("test_contract.py", files)
+        for fname in files:
+            with open(os.path.join(here, fname)) as fh:
+                body = ast.parse(fh.read(), fname).body
+            guards = [k for k, node in enumerate(body) if isinstance(node, ast.If)
+                      and "__main__" in ast.dump(node.test) and "__name__" in ast.dump(node.test)]
+            self.assertLessEqual(len(guards), 1, fname)
+            if guards:
+                self.assertEqual(guards[0], len(body) - 1, "%s: statements after the __main__ guard" % fname)
+            count("layout:main-guard")
+
 
 class TestThreads(unittest.TestCase):
     def test_context(self):
@@ -242,10 +260,6 @@ class TestErrors(unittest.TestCase):
         self.assertEqual(U1, U2)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TestDeferredOKArith(unittest.TestCase):
     # review 1b2: the MAP "rewrite" requirement on _OKArith (ramified and general degree) is deferred (README
     # "Deferred"). These tests pin what 1b2 ships: degree 1 and 2 only, and edge_data on ramified or split orders
@@ -284,3 +298,7 @@ class TestDeferredOKArith(unittest.TestCase):
                 ref = old.edge_data_many(eds, pts, ns, p, W, n, t0, t1, 2)
                 self.assertEqual(adapters.edge_data_many(eds, pts, ns, p, W, n, t0, t1, 2, ctx=KernelContext(2)), ref)
                 count("deferred:edges-non-inert")
+
+
+if __name__ == "__main__":
+    unittest.main()
