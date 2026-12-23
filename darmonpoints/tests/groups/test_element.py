@@ -18,7 +18,7 @@ from darmonpoints.groups.element import GroupElement
 from darmonpoints.groups.words import multiply_out
 
 from . import _stub
-from ._helpers import built_groups, count, dump_counts, outcome, rng, stored_fuchsian, stored_sarith, timed
+from ._helpers import built_groups, built_padic, count, dump_counts, outcome, rng, stored_fuchsian, stored_sarith, timed
 
 POWERS = [-3, -2, -1, 0, 1, 2, 5]
 
@@ -373,33 +373,39 @@ class TestBuiltGroups(unittest.TestCase):
 class TestPadic(unittest.TestCase):
     """embed / matrix / p-adic action on Gn and Gpn of the 7 stored levels (parents have embed and embedding_precision)."""
 
+    def check_embed(self, p, name, G, seed):
+        r = rng(seed)
+        n = len(G.gens())
+        for _ in range(15):
+            w = rand_word(r, n, 4)
+            kind = r.choice(["quat", "both"])
+            for precs in ((20, 45), (30, 90)):
+                oa, na = make(G, w, kind)
+                for prec in precs:  # the higher one second: the cache must not cap
+                    mo, mn = oa.embed(prec), na.embed(prec)
+                    self.assertEqual(mo, mn)
+                    self.assertEqual(mo.parent(), mn.parent())
+                    self.assertEqual([x.precision_absolute() for x in mo.list()], [x.precision_absolute() for x in mn.list()])
+                    self.assertEqual(mn.base_ring().precision_cap(), mo.base_ring().precision_cap())
+                    self.assertEqual(list(mo.list()), list(mn.list()))
+                    count("element_embed_p%d" % p)
+                # same object returned the second time (cached per precision)
+                self.assertIs(na.embed(precs[0]), na.embed(precs[0]))
+        # element without quaternion (word only): old asserts
+        w = rand_word(r, n, 3)
+        o = G.element_class(G, word_rep=list(w))
+        nw = GroupElement(G, word_rep=list(w))
+        self.assertIs(outcome(o.embed, 20)[1], AssertionError)
+        self.assertIs(outcome(nw.embed, 20)[1], MissingRepresentationError)
+        count("element_embed_wordonly")
+
     def test_embed_two_precisions(self):
         for (p, D, N), GS in stored_sarith():
             for name, G in (("Gn", GS.Gn), ("Gpn", GS.Gpn)):
-                r = rng(p * 1000 + D * 10 + N)
-                n = len(G.gens())
-                for _ in range(15):
-                    w = rand_word(r, n, 4)
-                    kind = r.choice(["quat", "both"])
-                    for precs in ((20, 45), (30, 90)):
-                        oa, na = make(G, w, kind)
-                        for prec in precs:  # the higher one second: the cache must not cap
-                            mo, mn = oa.embed(prec), na.embed(prec)
-                            self.assertEqual(mo, mn)
-                            self.assertEqual(mo.parent(), mn.parent())
-                            self.assertEqual([x.precision_absolute() for x in mo.list()], [x.precision_absolute() for x in mn.list()])
-                            self.assertEqual(mn.base_ring().precision_cap(), mo.base_ring().precision_cap())
-                            self.assertEqual(list(mo.list()), list(mn.list()))
-                            count("element_embed")
-                        # same object returned the second time (cached per precision)
-                        self.assertIs(na.embed(precs[0]), na.embed(precs[0]))
-                # element without quaternion (word only): old asserts
-                w = rand_word(r, n, 3)
-                o = G.element_class(G, word_rep=list(w))
-                nw = GroupElement(G, word_rep=list(w))
-                self.assertIs(outcome(o.embed, 20)[1], AssertionError)
-                self.assertIs(outcome(nw.embed, 20)[1], MissingRepresentationError)
-                count("element_embed_wordonly")
+                self.check_embed(p, name, G, p * 1000 + D * 10 + N)
+        for label, p, GS in built_padic():
+            for name, G in (("Gn", GS.Gn), ("Gpn", GS.Gpn)):
+                self.check_embed(p, label + name, G, p * 31 + len(label))
 
     def test_matrix_default_precision_follows_group(self):
         from darmonpoints.groups import store
@@ -426,10 +432,10 @@ class TestPadic(unittest.TestCase):
                 self.assertEqual(oa.matrix(prec0 + 5), na.matrix(prec0 + 5))
                 count("element_matrix_default_prec")
 
-    def test_padic_action(self):
-        for (p, D, N), GS in stored_sarith():
-            for name, G in (("Gn", GS.Gn), ("Gpn", GS.Gpn)):
-                r = random.Random(p * 77 + D + N)
+    def check_action(self, p, label, G, seed):
+        if True:
+            if True:
+                r = random.Random(seed)
                 n = len(G.gens())
                 K = Qp(p, 40)
                 pts = [K(r.randint(1, p**5)) / K(r.randint(1, p**3)) for _ in range(6)] + [K(0), K(1), K(p), K(1) / p**2, K(r.randint(1, 10**5)) * p**3]
@@ -439,7 +445,7 @@ class TestPadic(unittest.TestCase):
                     oa, na = make(G, w, r.choice(["both", "quat"]))
                     for x in pts:
                         ro, rn = outcome(oa._act_on_, x, True), outcome(na.act, x)
-                        self.assertEqual(ro[0], rn[0], (p, D, N, name, w, x, ro, rn))
+                        self.assertEqual(ro[0], rn[0], (label, w, x, ro, rn))
                         if ro[0] == "ok":
                             if ro[1] is None:
                                 self.assertIsNone(rn[1])
@@ -450,7 +456,7 @@ class TestPadic(unittest.TestCase):
                                     self.assertEqual(ro[1].precision_absolute(), rn[1].precision_absolute())
                         else:
                             self.assertIs(ro[1], rn[1])
-                        count("element_act_padic")
+                        count("element_act_padic_p%d" % p)
                     # vectors (the non-field branch: matrix * x), and a TypeError case
                     v = vector(K, [r.randint(1, 100), r.randint(1, 100)])
                     ro, rn = outcome(oa._act_on_, v, True), outcome(na.act, v)
@@ -465,6 +471,14 @@ class TestPadic(unittest.TestCase):
                     if ro[0] == "ok":
                         self.assertEqual(ro[1], rn[1])
                     count("element_act_padic_vector")
+
+    def test_padic_action(self):
+        for (p, D, N), GS in stored_sarith():
+            for name, G in (("Gn", GS.Gn), ("Gpn", GS.Gpn)):
+                self.check_action(p, "%s_%s_%s %s" % (p, D, N, name), G, p * 77 + D + N)
+        for label, p, GS in built_padic():
+            for name, G in (("Gn", GS.Gn), ("Gpn", GS.Gpn)):
+                self.check_action(p, label + name, G, p * 77 + len(label))
 
     def test_failed_pairs_memo_is_caller_owned(self):
         (p, D, N), GS = stored_sarith()[0]

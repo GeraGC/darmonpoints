@@ -160,3 +160,16 @@ def built_groups():
         out.append(("stub sl2z over Z[sqrt2]", _stub.sl2z_quad()))
         _CACHE["built"] = out
     return _CACHE["built"]
+
+
+def built_padic():
+    """[(label, p, BigArithGroup)] built Magma-free for NAMED primes, p = 2 included (the stored levels have p = 3, 5, 7)."""
+    if "built_padic" not in _CACHE:
+        from darmonpoints.sarithgroup import BigArithGroup
+
+        out = []
+        for p, D, N in ((2, 1, 11), (2, 15, 1), (2, 21, 1), (3, 1, 11), (5, 1, 11), (7, 1, 11)):
+            GS = BigArithGroup(p, D, N, base=QQ, grouptype="PSL2", use_shapiro=False, outfile="/tmp/darmonpoints_2a1.tmp")
+            out.append(("built p=%d D=%d N=%d" % (p, D, N), p, GS))
+        _CACHE["built_padic"] = out
+    return _CACHE["built_padic"]
