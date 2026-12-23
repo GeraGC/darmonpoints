@@ -1,0 +1,264 @@
+"""``qalg.splitting`` against ``quatorder.local_splitting`` and ``util.lift_padic_splitting``, with precision tests
+at p = 2 and p = 3 explicit and random lift (completion) tests of the claimed precision."""
+import random
+import unittest
+
+import sage.all  # noqa: F401
+from sage.all import QQ, ZZ, NumberField, PolynomialRing, Qp, QuaternionAlgebra, matrix
+
+from darmonpoints import util
+from darmonpoints.core.errors import PrecisionError
+from darmonpoints.groups.store import decode_rational
+from darmonpoints.qalg.algebra import QuaternionAlgebra as NewQA
+from darmonpoints.qalg.orders import eichler_order, order_from_basis
+from darmonpoints.qalg import splitting as sp
+from darmonpoints.quatorder import QuaternionAlgebraPari
+from darmonpoints.tests.qalg._helpers import pair, count, dump_counts, stored_sarith
+
+x = PolynomialRing(QQ, "x").gen()
+
+
+LIFT_STORED = {}
+
+
+def tearDownModule():
+    from darmonpoints.tests.qalg._helpers import TIMINGS
+
+    TIMINGS["lift_stored_congruence"] = {"%s@%s" % k: v for k, v in LIFT_STORED.items()}
+    dump_counts("test_splitting")
+
+
+def digits(m):
+    """Bit-for-bit fingerprint of a p-adic matrix: (lift, absolute precision) of each entry."""
+    return [(c.lift() if not c.is_zero() else 0, c.precision_absolute()) for c in m.list()]
+
+
+def algebras_split_at(p, n, seed):
+    rng = random.Random(seed)
+    out = []
+    while len(out) < n:
+        a, b = rng.randint(-30, 30), rng.randint(-30, 30)
+        if a == 0 or b == 0 or ZZ(a).is_square():
+            continue
+        D = QuaternionAlgebra(QQ, a, b).discriminant()
+        if D % p != 0 and (a, b) not in out:
+            out.append((QQ(a), QQ(b)))
+    return out
+
+
+def completion_check(test, algebra, IJK, phi, order, e, prec, rng, n=5):
+    """Random lift test: replace each entry c (known to absolute precision N) by c.lift() + p^N * r (r random);
+    for every such completion the relations hold modulo p^prec, the order maps into M_2(Z_p) and is upper
+    triangular modulo p^e."""
+    I, J, K = IJK
+    p = I.base_ring().prime()
+    a, b = algebra.invariants()  # over QQ: phi is the identity on the invariants
+
+    def complete(m):
+        return matrix(QQ, 2, 2, [QQ(c.lift() if not c.is_zero() else 0) + p ** min(c.precision_absolute(), prec + 5) * rng.randint(-p**3, p**3) for c in m.list()])
+
+    for _ in range(n):
+        Ic, Jc = complete(I), complete(J)
+        Kc = Ic * Jc
+        for err in (Ic * Ic - a, Jc * Jc - b, Ic * Jc + Jc * Ic):
+            for c in err.list():
+                test.assertTrue(c == 0 or c.valuation(p) >= prec, (p, c.valuation(p), prec))
+        for o in order.basis():
+            cc = o.coefficient_tuple()
+            m = cc[0] + cc[1] * Ic + cc[2] * Jc + cc[3] * Kc
+            for c in m.list():
+                test.assertTrue(c == 0 or c.valuation(p) >= 0)
+            test.assertTrue(m[1, 0] == 0 or m[1, 0].valuation(p) >= e)
+        count("completions_checked")
+
+
+class TestLocalSplitting(unittest.TestCase):
+    def _compare(self, QA, QO, O, M, P, e, prec):
+        new = sp.local_splitting(O, P, e, prec)
+        old = QO.local_splitting(M, P, e, prec)
+        for m_new, m_old in zip(new[0], old[0]):
+            self.assertEqual(digits(m_new), digits(m_old))
+        self.assertEqual(new[1](QA.F.gen()), old[1](QA.F.gen()))
+        return new
+
+    def test_stored_equal_old(self):
+        rng = random.Random(1)
+        for s in stored_sarith():
+            QA, QO = pair(QQ, s["a"], s["b"])
+            for key in ("Gn", "Gpn"):
+                O = order_from_basis(QA, [QA.B(v) for v in s[key]])
+                M = QO.order_matrix_from_basis([QO.B(v) for v in s[key]])
+                e = 1 if key == "Gpn" else 0
+                for prec in (20, 100):
+                    IJK, phi = self._compare(QA, QO, O, M, s["p"], e, prec)
+                    self.assertGreaterEqual(sp.splitting_defect(QA, IJK, phi), prec)
+                    completion_check(self, QA, IJK, phi, O, e, prec, rng, n=3)
+                    count("local_splitting_stored")
+
+    def test_p2_p3_explicit(self):
+        rng = random.Random(2)
+        for p in (2, 3):
+            for a, b in algebras_split_at(p, 6, 10 + p):
+                QA, QO = pair(QQ, a, b)
+                for e in (0, 1, 2, 3):
+                    N = p**e * (5 if QA.discriminant() % 5 else 7) if e else 1
+                    if ZZ(N).gcd(QA.discriminant()) != 1:
+                        continue
+                    O = eichler_order(QA, N, seed=3)
+                    for prec in (10, 40):
+                        IJK, phi = self._compare(QA, QO, O, O.matrix, p, e, prec)
+                        self.assertGreaterEqual(sp.splitting_defect(QA, IJK, phi), prec)
+                        completion_check(self, QA, IJK, phi, O, e, prec, rng)
+                        count("local_splitting_p%s" % p)
+
+    def test_nf_equal_old(self):
+        F = NumberField(x**2 - x - 9, "w")
+        w = F.gen()
+        QA, QO = pair(F, -1, -4 * w + 9)
+        for P in [F.primes_above(7)[0], F.primes_above(11)[0], F.primes_above(3)[0]]:
+            if P.residue_class_degree() != 1:
+                continue
+            for e in (0, 1):
+                O = eichler_order(QA, P**e if e else 1, seed=2)
+                self._compare(QA, QO, O, O.matrix, P, e, 30)
+                count("local_splitting_nf")
+
+    def test_not_split(self):
+        QA = NewQA(QQ, 6, 5)
+        O = eichler_order(QA, 1)
+        with self.assertRaises(ValueError):
+            sp.local_splitting(O, 3, 0, 10)
+
+
+class TestStableLine(unittest.TestCase):
+    def test_inexact_zero_determinant(self):
+        R = Qp(5, 10)
+        m = matrix(R, 2, 2, [R(0).add_bigoh(1), 0, 0, R(0).add_bigoh(1)])
+        with self.assertRaises(PrecisionError):
+            sp.stable_line_matrix([m], 5, 3, R)
+
+    def test_equal_old_random(self):
+        rng = random.Random(3)
+        for p in (2, 3, 5):
+            R = Qp(p, 20)
+            for _ in range(30):
+                # matrices with a unique stable line modulo p^e: conjugates of upper triangular unipotent ones
+                e = rng.randint(1, 3)
+                g = matrix(ZZ, 2, 2, [1, 0, rng.randint(0, p**e - 1), 1])
+                u = matrix(ZZ, 2, 2, [1 + p * rng.randint(0, 5), 1, p**e * rng.randint(0, 5), 1 + p * rng.randint(0, 5)])
+                mats = [(g * u * g.inverse()).change_ring(R)]
+                try:
+                    old = QuaternionAlgebraPari._stable_line_matrix(mats, p, e, R)
+                except RuntimeError:
+                    with self.assertRaises(RuntimeError):
+                        sp.stable_line_matrix(mats, p, e, R)
+                    continue
+                self.assertEqual(digits(sp.stable_line_matrix(mats, p, e, R)), digits(old))
+                count("stable_line")
+
+
+class TestLiftSplitting(unittest.TestCase):
+    def test_stored_equal_old(self):
+        for s in stored_sarith():
+            p = s["p"]
+            spl = s["splitting"]
+            for prec in (250, 400):
+                R = Qp(p, prec)
+                II = matrix(R, 2, 2, [R(decode_rational(c)) for c in spl["I"]])
+                JJ = matrix(R, 2, 2, [R(decode_rational(c)) for c in spl["J"]])
+                old = util.lift_padic_splitting(R(s["a"]), R(s["b"]), II, JJ, p, prec)
+                new = sp.lift_splitting(R(s["a"]), R(s["b"]), II, JJ, p, prec)
+                self.assertEqual(digits(new[0]), digits(old[0]))
+                self.assertEqual(digits(new[1]), digits(old[1]))
+                self.assertGreaterEqual(sp._relations_valuation(R(s["a"]), R(s["b"]), *new), prec)
+                moved = min(c.valuation() for c in (new[0] - II).list() + (new[1] - JJ).list())
+                LIFT_STORED[s["label"], prec] = int(moved)
+                if moved < int(spl["prec"]):
+                    with self.assertRaises(PrecisionError):
+                        sp.lift_splitting(R(s["a"]), R(s["b"]), II, JJ, p, prec, strict=True)
+                count("lift_stored")
+            # truncated to 20 digits, lifted to 120
+            R = Qp(p, 120)
+            II = matrix(R, 2, 2, [R(decode_rational(c)).add_bigoh(20) for c in spl["I"]])
+            JJ = matrix(R, 2, 2, [R(decode_rational(c)).add_bigoh(20) for c in spl["J"]])
+            old = util.lift_padic_splitting(R(s["a"]), R(s["b"]), II, JJ, p, 120)
+            new = sp.lift_splitting(R(s["a"]), R(s["b"]), II, JJ, p, 120)
+            self.assertEqual(digits(new[0]), digits(old[0]))
+            count("lift_stored_truncated")
+
+    def _lift_case(self, a, b, p, k, prec, rng, old_too=True):
+        """Approximate splitting known mod p^k, random completions; every output is checked exactly."""
+        Rk = Qp(p, k + 10)
+        I0, J0 = sp.initial_padic_splitting(Rk(a), Rk(b))
+        R = Qp(p, prec)
+        outcomes = []
+        for trial in range(4):
+            def complete(m):
+                return matrix(R, 2, 2, [R(c.lift() + (p**k * rng.randint(0, p**4) if trial else 0)).add_bigoh(k) for c in m.list()])
+
+            II, JJ = complete(I0), complete(J0)
+            try:
+                new = sp.lift_splitting(R(a), R(b), II, JJ, p, prec, strict=True)
+            except PrecisionError:
+                outcomes.append("precision_error")
+                count("lift_precision_error_p%s" % p)
+                # the old function: a non-lift (or a RuntimeError), never a lift the new one rejected
+                try:
+                    old = util.lift_padic_splitting(R(a), R(b), II, JJ, p, prec)
+                except RuntimeError:
+                    continue
+                bad = sp._relations_valuation(R(a), R(b), old[0], old[1]) < prec
+                try:
+                    dflt = sp.lift_splitting(R(a), R(b), II, JJ, p, prec)
+                except PrecisionError:
+                    # the old function over-claims: its relations do not hold to prec digits
+                    self.assertTrue(bad, (p, k, prec))
+                    count("lift_old_overclaims_p%s" % p)
+                    continue
+                # default (non-strict) = the old digits; strict rejected it because it is not a lift
+                self.assertFalse(bad)
+                self.assertEqual((digits(dflt[0]), digits(dflt[1])), (digits(old[0]), digits(old[1])))
+                n0 = sp._relations_valuation(R(a), R(b), II, JJ)
+                I0, J0 = II.apply_map(lambda c: R(c.lift())), JJ.apply_map(lambda c: R(c.lift()))
+                I0[1, 1], J0[1, 1] = -I0[0, 0], -J0[0, 0]
+                moved = min(c.valuation() for c in (old[0] - I0).list() + (old[1] - J0).list())
+                self.assertLess(moved, min(n0, prec) - ZZ(2).valuation(p), (p, k, prec, n0, moved))
+                count("lift_old_nonlift_p%s" % p)
+                continue
+            outcomes.append("ok")
+            NI, NJ = new
+            # exact check of the relations from the digits, and congruence with the input
+            Il = matrix(QQ, 2, 2, [c.lift() for c in NI.list()])
+            Jl = matrix(QQ, 2, 2, [c.lift() for c in NJ.list()])
+            for err in (Il * Il - a, Jl * Jl - b, Il * Jl + Jl * Il):
+                for c in err.list():
+                    self.assertTrue(c == 0 or c.valuation(p) >= prec, (p, k, prec))
+            # a lift: congruent to the input as far as the input is an approximate splitting (n0: the valuation of
+            # its residuals, below k when an entry has negative valuation); p = 2 may lose one digit in the solve
+            n0 = sp._relations_valuation(R(a), R(b), II, JJ)
+            v = min(c.valuation() for c in (NI - II).list() + (NJ - JJ).list())
+            self.assertGreaterEqual(v, n0 - 1 if p == 2 else n0, (p, k, n0))
+            count("lift_input_residual_below_k_p%s" % p, int(n0 < k))
+            for c in NI.list() + NJ.list():
+                self.assertTrue(c.is_zero() or c.precision_absolute() >= prec)
+            if old_too:
+                try:
+                    old = util.lift_padic_splitting(R(a), R(b), II, JJ, p, prec)
+                    self.assertEqual(digits(new[0]), digits(old[0]))
+                    self.assertEqual(digits(new[1]), digits(old[1]))
+                    count("lift_equal_old_p%s" % p)
+                except RuntimeError:
+                    count("lift_old_runtimeerror_p%s" % p)
+            count("lift_random_p%s" % p)
+        return outcomes
+
+    def test_random_lifts_p2_p3_explicit(self):
+        rng = random.Random(4)
+        for p in (2, 3, 5, 7):
+            for a, b in algebras_split_at(p, 6, 20 + p):
+                for k, prec in ((5, 30), (12, 60)):
+                    self._lift_case(a, b, p, k, prec, rng)
+
+
+if __name__ == "__main__":
+    unittest.main()
