@@ -35,6 +35,7 @@ __all__ = [
     "RuntimeSettings",
     "PointSettings",
     "CurveSearchSettings",
+    "QalgSettings",
     "INI_KEYS",
     "DROPPED_INI_KEYS",
     "ENV_VARIABLES",
@@ -96,6 +97,49 @@ class CurveSearchSettings:
     hecke_bound: int = 3
     timeout: int = 0
     check_conductor: bool = True
+
+
+@dataclass(frozen=True)
+class QalgSettings:
+    r"""
+    Constants of the searches in quaternion orders (:mod:`darmonpoints.qalg`), formerly hard-coded in quatorder.py.
+
+    - ``qfminim_prec``: bits of the real Gram matrices handed to PARI ``qfminim`` / ``qfcvp`` (was ``prec=200``)
+    - ``growth``: factor by which a search bound is enlarged (was 1.5)
+    - ``max_enlargements``: enlargements of the bound before giving up, element of norm / with minimal polynomial
+      (was ``max_tries=40``); ``search_max_enlargements`` for searches with a test (was 30)
+    - ``initial_count`` / ``max_count``: batch sizes of short vectors asked from ``qfminim`` (were 2000 / 500000)
+    - ``cvp_scale_bits`` / ``cvp_max_count``: exact Gram matrices for ``qfcvp`` are rounded at ``2^cvp_scale_bits``
+      (was 40); at most ``cvp_max_count`` vectors per call (was 20000)
+    - ``rnfisnorm_flag``: the ``flag`` of PARI ``rnfisnorm`` (was 100: primes up to 100 added to S)
+    - ``principalization_max_z`` / ``principalization_max_bound`` / ``principalization_tries``: the small values
+      tried for one coordinate of `\sqrt{d}`, over `\QQ` / over number fields, and the enlargements of the
+      principalization search (were 50, 12, 60)
+    - ``normalizer_timeout``: seconds for Rickards' ``afuchfindoneelt`` (was 60)
+    - ``seed``: seed of PARI's random generator for the random choices (Eichler orders); recorded on the results
+    """
+
+    qfminim_prec: int = 200
+    growth: float = 1.5
+    max_enlargements: int = 40
+    search_max_enlargements: int = 30
+    initial_count: int = 2000
+    max_count: int = 500000
+    cvp_scale_bits: int = 40
+    cvp_max_count: int = 20000
+    rnfisnorm_flag: int = 100
+    principalization_max_z: int = 50
+    principalization_max_bound: int = 12
+    principalization_tries: int = 60
+    normalizer_timeout: int = 60
+    seed: int = 1
+
+    def __post_init__(self):
+        if not self.growth > 1:
+            raise ValueError("qalg growth must be > 1, not %r" % (self.growth,))
+        for name in ("qfminim_prec", "max_enlargements", "initial_count", "max_count", "cvp_scale_bits"):
+            if int(getattr(self, name)) < 1:
+                raise ValueError("qalg %s must be positive" % name)
 
 
 # (section of config.ini, key) -> (Settings section, field)
@@ -211,6 +255,7 @@ class Settings:
     runtime: RuntimeSettings = field(default_factory=RuntimeSettings)
     point: PointSettings = field(default_factory=PointSettings)
     curves: CurveSearchSettings = field(default_factory=CurveSearchSettings)
+    qalg: QalgSettings = field(default_factory=QalgSettings)
 
     def __post_init__(self):
         _check("recognition_method", self.recognition_method, ("new", "legacy"))

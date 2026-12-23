@@ -18,7 +18,15 @@ EXAMPLES::
 
 from sage.rings.padics.precision_error import PrecisionError as _SagePrecisionError
 
-__all__ = ["StoredGroupMismatch", "MagmaForbiddenError", "PrecisionError", "Timeout", "FieldMismatchError"]
+__all__ = [
+    "StoredGroupMismatch",
+    "MagmaForbiddenError",
+    "PrecisionError",
+    "Timeout",
+    "FieldMismatchError",
+    "NoSuchElementError",
+    "SearchExhaustedError",
+]
 
 
 class StoredGroupMismatch(ValueError):
@@ -89,6 +97,40 @@ class FieldMismatchError(ValueError):
         sage: from darmonpoints.padic.field_model import FieldMismatchError as F
         sage: F is FieldMismatchError, issubclass(F, ValueError)
         (True, True)
+    """
+
+
+class NoSuchElementError(ValueError):
+    r"""
+    No element with the requested property exists, proven by a local obstruction (WP 1d, D15).
+
+    ``certificate`` is a dictionary describing the obstruction (its ``"kind"``, the place, and the data needed to
+    check it); :mod:`darmonpoints.qalg` documents the kinds and has checkers for them.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.core.errors import NoSuchElementError
+        sage: e = NoSuchElementError("no x", {"kind": "test"})
+        sage: e.certificate, issubclass(NoSuchElementError, ValueError)
+        ({'kind': 'test'}, True)
+    """
+
+    def __init__(self, message, certificate=None):
+        super().__init__(message)
+        self.certificate = certificate
+
+
+class SearchExhaustedError(RuntimeError):
+    r"""
+    A bounded search found nothing, but no obstruction is known: the element may exist (raise the bounds).
+
+    It is a ``RuntimeError``, as the give-ups of the old searches.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.core.errors import SearchExhaustedError
+        sage: issubclass(SearchExhaustedError, RuntimeError)
+        True
     """
 
 
