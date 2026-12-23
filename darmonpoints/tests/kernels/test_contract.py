@@ -32,6 +32,14 @@ class TestContract(unittest.TestCase):
         with self.assertRaises(TypeError):
             contract.KernelBackend()
 
+    def test_backend_table_is_read_only(self):
+        # review 1b2: the table of backends is not a mutable module-level registry
+        self.assertIsInstance(contract._BACKENDS, types.MappingProxyType)
+        with self.assertRaises(TypeError):
+            contract._BACKENDS["rust"] = contract.FlintBackend
+        self.assertEqual(sorted(contract._BACKENDS), ["flint"])
+        self.assertIs(type(contract.backend("flint")), contract.FlintBackend)
+
     def test_backend_matches_modules(self):
         B = contract.backend()
         ctx = KernelContext(2)
@@ -58,9 +66,7 @@ class TestContract(unittest.TestCase):
                     continue
                 if name in ("__all__", "KERNELS") or callable(val):
                     continue
-                if name == "_BACKENDS":  # the registry of backend classes (filled at import, never mutated)
-                    continue
-                self.assertIsInstance(val, (str, int, tuple, frozenset, type(None)),
+                self.assertIsInstance(val, (str, int, tuple, frozenset, type(None), types.MappingProxyType),
                                       "%s.%s is %r" % (mod.__name__, name, type(val)))
 
 

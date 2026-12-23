@@ -5,7 +5,9 @@ The kernel interface as an abstract contract, and its FLINT implementation.
 the buffers, moduli, sizes, precision and errors of each); :class:`FlintBackend` implements them with the Cython
 modules over FLINT. A second backend (e.g. Rust, PLAN §3, Sagebrush requests R1/R2) subclasses
 :class:`KernelBackend` with the same buffers (:class:`~darmonpoints.padic.kernels.buffers.FmpzVec`,
-``Matrix_integer_dense``) and registers itself in :func:`backend`. Nothing above L1 imports a backend module directly.
+``Matrix_integer_dense``) and is added to the read-only table ``_BACKENDS`` of this module (a source change: there is
+no run-time registration, so no module-level mutable state), from which :func:`backend` builds it. Nothing above L1
+imports a backend module directly.
 
 EXAMPLES::
 
@@ -21,6 +23,7 @@ EXAMPLES::
 """
 
 from abc import ABC, abstractmethod
+from types import MappingProxyType
 
 __all__ = ["KernelBackend", "FlintBackend", "backend"]
 
@@ -154,7 +157,8 @@ class FlintBackend(KernelBackend):
         return self._m["linalg"].matrix_axpy(A, coeff, B)
 
 
-_BACKENDS = {"flint": FlintBackend}
+# read-only (review 1b2): new backends are added here in the source, never at run time
+_BACKENDS = MappingProxyType({"flint": FlintBackend})
 
 
 def backend(name="flint"):
