@@ -268,6 +268,49 @@ class PublicDefaults(KTest):
 
 
 @isolated
+class RandomAudit(KTest):
+    """Verify fix round audit: random seeds and random elements of the order (random integral combinations of the
+    Z-basis, unit reduced norm), old vs new, at levels above p = 2 (qi_l1pi) and p = 3 (q3_lsq, q2_l3), plus an
+    independent check that the words reproduce the element up to a central unit exactly."""
+
+    def test_random_seeds_and_random_order_elements(self):
+        for case in ("qi_l1pi", "q3_lsq", "q2_l3"):
+            for seed in (7, 20261223):
+                G = build_old(case, seed=seed)
+                N = new_from_old(G, seed=seed)
+                self.assertEqual(list(G.Ugens), list(N.Ugens), (case, seed))
+                self.assertEqual(G._relation_words, N._relation_words, (case, seed))
+                self.assertEqual(G._simplification_iso, N._simplification_iso, (case, seed))
+                rng = rng_of("audit" + case, seed)
+                basis = list(G._get_O_basis())
+                F = G.F
+                n_unit = 0
+                for it in range(400):
+                    if it % 4 == 3:  # a random product of generators and inverses (a group element)
+                        q = G.B.one()
+                        for _ in range(rng.randrange(1, 13)):
+                            g = G.Ugens[rng.randrange(len(G.Ugens))]
+                            q = q * (g if rng.random() < 0.5 else g ** -1)
+                    else:
+                        q = sum(rng.randrange(-3, 4) * b for b in basis)
+                    if q == 0:
+                        continue
+                    self.assertEqual(G._is_in_order(q), N._is_in_order(q), (case, q))
+                    nm = q.reduced_norm()
+                    if nm == 0:
+                        continue
+                    o = outcome(G.get_word_rep, q)
+                    n = outcome(N.get_word_rep, q)
+                    self.assertEqual(o, n, (case, seed, q))
+                    if nm.is_integral() and (1 / nm).is_integral():
+                        n_unit += 1
+                        if n[0] == "ok":
+                            self.assertTrue(word_ok(N, N.get_word_rep(q), q), (case, seed, q))
+                    count("group.random_audit.%s" % case)
+                self.assertGreater(n_unit, 0, (case, seed))
+
+
+@isolated
 class TietzeMethod(KTest):
     def test_tietze_simplification_option(self):
         """``simplify_method="tietze"`` gives a valid presentation (relators central exactly, words reproduce the
