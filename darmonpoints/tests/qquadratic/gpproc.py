@@ -4,6 +4,7 @@ return: for the tests of the defects of ``darmonpoints/qquadratic/VENDORED.md`` 
 import os
 import signal
 import subprocess
+import functools
 import tempfile
 
 from darmonpoints import qquadratic
@@ -11,9 +12,16 @@ from darmonpoints import qquadratic
 MEMORY = "512M"  # parisizemax: an unbounded loop that allocates ends as a stack overflow, quickly, instead of eating RAM
 
 
+@functools.lru_cache(maxsize=None)
+def paths():
+    """``qquadratic.paths()``, computed once; call it from the main thread first (cypari2's ``pari.version()`` segfaults
+    in a worker thread, so ``brute.check`` calls it before it starts its pool)."""
+    return qquadratic.paths()
+
+
 def run(code, timeout=20, library=None):
     """``(status, output)``; ``status`` is ``"ok"`` (gp returned) or ``"hang"`` (killed after ``timeout`` seconds)."""
-    p = qquadratic.paths()
+    p = paths()
     library = library or os.environ.get("QQ_TEST_LIB") or p.library
     env = dict(os.environ, **{qquadratic.ENV_LIBRARY: library})
     with tempfile.NamedTemporaryFile("w", suffix=".gp", delete=False) as f:

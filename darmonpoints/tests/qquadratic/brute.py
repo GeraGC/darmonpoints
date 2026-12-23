@@ -44,5 +44,6 @@ def check(cases, timeout=15, workers=4):
         return gpproc.result(CHECK + 'print("RESULT ", iferr(chk(%s,%d,%d,%d),E,"gp error"));' % (gp_matrix(A), C1, C2, os),
                              timeout)
 
+    gpproc.paths()  # in the main thread
     with ThreadPoolExecutor(workers) as ex:
         return list(ex.map(one, cases))
