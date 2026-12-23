@@ -1168,5 +1168,40 @@ class TestIndependence(unittest.TestCase):
                 self.assertNotIn(node.module, ("store",))
 
 
+class TestOptimalEmbeddingsKeyword(unittest.TestCase):
+    """qalg.embeddings.optimal_embeddings(use_reduced_forms=...) against limits.find_optimal_embeddings(use_magma=...)."""
+
+    def test_both_values_against_limits(self):
+        from sage.all import QuadraticField
+
+        from darmonpoints.limits import find_optimal_embeddings
+        from darmonpoints.qalg.embeddings import optimal_embeddings
+
+        k = branches = 0
+        for D in (2, 3, 5, 6, 7, 10, 13, 15, 21, 26, 30, 34, 65, 105, -1, -3, -5, -7, -15, -23):
+            F = QuadraticField(D, "r")
+            for ec in (1, 2, 3, 4, 5):
+                for v in (True, False):
+                    o = outcome(find_optimal_embeddings, F, use_magma=v, extra_conductor=ec)
+                    n = outcome(optimal_embeddings, F, ec, use_reduced_forms=v)
+                    if o[0] == "ok":
+                        self.assertEqual(n[0], "ok", (D, ec, v))
+                        self.assertEqual(o[1], n[1], (D, ec, v))
+                        self.assertEqual([m.parent() for m in o[1]], [m.parent() for m in n[1]])
+                        k += 1
+                        branches += 1
+                    else:
+                        # the documented difference: class number > 1 imaginary fields failed in the old float 1 / 2
+                        self.assertTrue(D < 0 and ec == 1 and not v and o[1] is TypeError, (D, ec, v, o))
+                        self.assertEqual(n[0], "ok")
+                # the default is the old use_magma=False
+                self.assertEqual(outcome(optimal_embeddings, F, ec), outcome(optimal_embeddings, F, ec, use_reduced_forms=False))
+        # the two branches differ for class number one, conductor one: reduced forms vs companion matrix
+        F = QuadraticField(5, "r")
+        self.assertNotEqual(optimal_embeddings(F, 1, use_reduced_forms=True), optimal_embeddings(F, 1, use_reduced_forms=False))
+        self.assertGreater(branches, 150)
+        count("optimal_embeddings_keyword_inputs", k)
+
+
 if __name__ == "__main__":
     unittest.main()
