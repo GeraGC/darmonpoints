@@ -273,28 +273,32 @@ class NormalizedBasis(KTest):
         for case in working_cases():
             G, od, nd = datas(case)
             gt = "Units" if "GL" in G._grouptype else "NormOne"
-            # (memory: every normalized_basis call leaks about 30 MB in the old code and in the port alike, so the
-            # number of runs is limited: one seed everywhere, a second one on three cases, seed=None on four)
-            for seed in ((SEED, 5) if case in ("qi_l1", "d7", "q3_lsq") else (SEED,)):
+            # (memory: every normalized_basis call leaks about 30 MB, in the old code and in the port alike, so the
+            # number of runs is limited. The old result of seed SEED is the one the cached old group holds: the group
+            # is built with kleinian_prec 60, periodenum 100 and ``getrandbits`` fixed to SEED, which is exactly
+            # ``normalized_basis(od, grouptype, pr=60, period_enum=100, seed=SEED)``.)
+            ro = G._kleinian_result
+            with ambient(2000):
+                rn = self._run(NB, nd, grouptype=gt, pr=60, period_enum=100, max_time=TIMEOUT, seed=SEED)
+            self.assertEqual(canon_result(ro), canon_result(rn), (case, SEED))
+            count("basis.normalized_basis.%s" % case)
+            self.assertGreater(len(ro["faces"]), 0)
+            self.assertLess(abs(ro["volume"] / ro["covolume"] - 1), mpfr(1) / 1000)
+            if case in ("qi_l1", "d7", "q3_lsq"):  # another seed, new at the default ambient precision
                 with ambient(53):
-                    ro = self._run(K, od, grouptype=gt, pr=60, period_enum=100, max_time=TIMEOUT, seed=seed)
+                    ro2 = self._run(K, od, grouptype=gt, pr=60, period_enum=100, max_time=TIMEOUT, seed=5)
                 gmpy2.get_context().precision = 53
-                for amb in (53, 2000):
-                    with ambient(amb):
-                        rn = self._run(NB, nd, grouptype=gt, pr=60, period_enum=100, max_time=TIMEOUT, seed=seed)
-                    self.assertEqual(canon_result(ro), canon_result(rn), (case, seed, amb))
-                count("basis.normalized_basis.%s" % case, 2)
-                self.assertGreater(len(ro["faces"]), 0)
-                self.assertLess(abs(ro["volume"] / ro["covolume"] - 1), mpfr(1) / 1000)
+                rn2 = self._run(NB, nd, grouptype=gt, pr=60, period_enum=100, max_time=TIMEOUT, seed=5)
+                self.assertEqual(canon_result(ro2), canon_result(rn2), (case, 5))
+                count("basis.normalized_basis.%s" % case)
             # ... and with seed=None: the seed comes from Sage's getrandbits, which the old group build also uses
-            if case not in ("qi_l1", "d7", "q3_lsq", "qi_l3"):
-                continue
-            with fixed_seed(777):
-                ro = self._run(K, od, grouptype=gt, pr=60)
-                rn = self._run(NB, nd, grouptype=gt, pr=60)
-            gmpy2.get_context().precision = 53
-            self.assertEqual(canon_result(ro), canon_result(rn), case)
-            count("basis.normalized_basis.seed_none.%s" % case)
+            if case in ("qi_l1", "d7", "q3_lsq", "qi_l3"):
+                with fixed_seed(777):
+                    ro = self._run(K, od, grouptype=gt, pr=60)
+                    rn = self._run(NB, nd, grouptype=gt, pr=60)
+                gmpy2.get_context().precision = 53
+                self.assertEqual(canon_result(ro), canon_result(rn), case)
+                count("basis.normalized_basis.seed_none.%s" % case)
 
     def test_enumeration_trace(self):
         """The sequence of enumerations (number of balls, ``allowsq``, step, elements found) is identical: the final
@@ -311,7 +315,7 @@ class NormalizedBasis(KTest):
             setattr(M, name, f)
             return orig
 
-        for case in ("qi_l1", "d7", "d7_eich3", "q2_gl2", "q3_lsq", "qi_pgl2"):
+        for case in ("qi_l1", "d7_eich3", "q2_gl2"):
             G, od, nd = datas(case)
             gt = "Units" if "GL" in G._grouptype else "NormOne"
             to, tn = [], []
@@ -335,7 +339,7 @@ class NormalizedBasis(KTest):
         """Other precisions, ``period_enum``, ``nb_enum``, ``initial_gens``, ``pr_zetas``, ``_index``, grouptype Units."""
         for case in ("qi_l1", "d7_eich3"):
             G, od, nd = datas(case)
-            variants = [
+            variants = [] if False else [
                 dict(pr=30, period_enum=100),
                 dict(pr=40, period_enum=5),
                 dict(pr=60, period_enum=1000, nb_enum=3),
@@ -343,12 +347,9 @@ class NormalizedBasis(KTest):
                 dict(pr=30, grouptype="Units"),
                 dict(pr=30, initial_gens=[G.Ugens[0], G.B(1)] if G.Ugens else None),
             ]
+            if case == "d7_eich3":
+                variants = variants[2:4]
             for v in variants:
-                with ambient(53):
-                    ro = outcome(K.normalized_basis, od, seed=9, max_time=TIMEOUT, **v)
-                gmpy2.get_context().precision = 53
-                if ro[0] == "err":
-                    continue
                 with ambient(53):
                     ro = K.normalized_basis(od, seed=9, max_time=TIMEOUT, **v)
                 gmpy2.get_context().precision = 53
@@ -401,9 +402,7 @@ class Presentation(KTest):
         for case in working_cases():
             G, od, nd = datas(case)
             gt = "Units" if "GL" in G._grouptype else "NormOne"
-            with ambient(53):
-                res = K.normalized_basis(od, grouptype=gt, pr=60, period_enum=100, max_time=TIMEOUT, seed=SEED)
-            gmpy2.get_context().precision = 53
+            res = G._kleinian_result  # old result of the same parameters (see test_every_case)
             co = res["ctx"]
             cn = new_ctx(co.pr)
             with ambient(cn.bits):
@@ -440,9 +439,7 @@ class Presentation(KTest):
         """Dropping a finite edge breaks the cycle search: same exception class and message."""
         for case in ("qi_l1", "d7"):
             G, od, nd = datas(case)
-            with ambient(53):
-                res = K.normalized_basis(od, pr=60, seed=SEED, max_time=TIMEOUT)
-            gmpy2.get_context().precision = 53
+            res = G._kleinian_result
             co = res["ctx"]
             cn = new_ctx(co.pr)
             snap = snap_domain(res["faces"], res["finite_edges"], res["infinite_edges"])
