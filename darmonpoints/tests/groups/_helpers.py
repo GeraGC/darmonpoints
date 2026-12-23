@@ -133,3 +133,30 @@ def type_tree(x):
 
 def rng(seed):
     return random.Random(seed)
+
+
+def built_groups():
+    """[(label, old group)]: Magma-free built groups (matrix groups Gamma0(11), Gamma0(55); a Kleinian group over QQ(i)
+    with units of order 4; ArithGroup(QQ, 6, None, 5)) and the stub groups of ``_stub`` (a free group, PSL2(Z), a
+    projective matrix group over Z[sqrt 2])."""
+    if "built" not in _CACHE:
+        from sage.all import QuadraticField
+
+        from darmonpoints.sarithgroup import ArithGroup, BigArithGroup
+
+        from . import _stub
+
+        out = []
+        GS = BigArithGroup(5, 1, 11, base=QQ, grouptype="PSL2", use_shapiro=False, outfile="/tmp/darmonpoints_2a1.tmp")
+        out.append(("Gamma0(11) matrices", GS.Gn))
+        out.append(("Gamma0(55) matrices", GS.Gpn))
+        F = QuadraticField(-1, "i")
+        G2 = BigArithGroup(F.ideal(2 + F.gen()), (F(1), F(1)), F.ideal(3), base=F, use_shapiro=False, outfile="/tmp/darmonpoints_2a1.tmp")
+        out.append(("QQ(i) kleinian Gn", G2.Gn))
+        out.append(("QQ(i) kleinian Gpn", G2.Gpn))
+        out.append(("ArithGroup(QQ,6,5)", ArithGroup(QQ, 6, None, 5)))
+        out.append(("stub sanov", _stub.sanov()))
+        out.append(("stub psl2z", _stub.psl2z()))
+        out.append(("stub sl2z over Z[sqrt2]", _stub.sl2z_quad()))
+        _CACHE["built"] = out
+    return _CACHE["built"]
