@@ -17,6 +17,8 @@ from darmonpoints.groups.kleinian import geometry as N
 
 from ._kleinian_helpers import (
     KTest,
+    isolated,
+    prime_caches,
     PRS,
     SEED,
     ambient,
@@ -41,6 +43,10 @@ K = old_module()
 NQ = 10000  # inputs per quaternion function and precision
 
 
+def setUpModule():
+    prime_caches(False)
+
+
 def tearDownModule():
     dump_counts("test_kleinian_geometry")
     release_caches()
@@ -55,6 +61,7 @@ def both(nfn, ofn, args_new, args_old=None, bits=None, name=None):
     return o, n
 
 
+@isolated
 class Quat(KTest):
     """The 17 functions of ``geometry.quat`` (``action`` and ``zero_to_p`` included)."""
 
@@ -226,6 +233,7 @@ def rsphere_pair(rng):
     return (c1, r1), (c2, r2)
 
 
+@isolated
 class Spheres(KTest):
     NS = 5000
 
@@ -363,6 +371,7 @@ class Spheres(KTest):
                         count("spheres.parabolic_branch", 3)
 
 
+@isolated
 class Intervals(KTest):
     NI = 10000
 
@@ -545,6 +554,7 @@ def _record():
     return RECORDED
 
 
+@isolated
 class Exterior(KTest):
     @classmethod
     def setUpClass(cls):
@@ -752,6 +762,7 @@ def _rangle(rng):
     return mpfr(rng.uniform(-8, 8))
 
 
+@isolated
 class Volumes(KTest):
     NV = 2000
 
@@ -897,6 +908,7 @@ class Volumes(KTest):
 # ---------------------------------------------------------------------------------------------------------------
 
 
+@isolated
 class Upper(KTest):
     NU = 2000
 
@@ -936,6 +948,7 @@ class Upper(KTest):
 # ---------------------------------------------------------------------------------------------------------------
 
 
+@isolated
 class Precision(KTest):
     def test_ambient_unchanged_also_after_exception(self):
         ctx = new_ctx(30)

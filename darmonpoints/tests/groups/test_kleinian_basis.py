@@ -18,6 +18,8 @@ from darmonpoints.groups.kleinian import order as NO
 
 from ._kleinian_helpers import (
     KTest,
+    isolated,
+    prime_caches,
     CASES,
     SEED,
     TIMEOUT,
@@ -44,6 +46,10 @@ K = old_module()
 CENTER = [QQ(1) / 3, QQ(-1) / 2, QQ(17) / 5]
 
 
+def setUpModule():
+    prime_caches(False)
+
+
 def tearDownModule():
     dump_counts("test_kleinian_basis")
     release_caches()
@@ -65,6 +71,7 @@ def canon_result(r):
     return (canon(rest), ctxc, embc)
 
 
+@isolated
 class Enumeration(KTest):
     NG = 30  # random centres per case
 
@@ -267,6 +274,7 @@ class Enumeration(KTest):
                     self.assertLess(2 * gmpy2.atanh(nrm), 2.0001)
 
 
+@isolated
 class NormalizedBasis(KTest):
     def _run(self, M, data, **kw):
         return M.normalized_basis(data, **kw)
@@ -399,6 +407,7 @@ class NormalizedBasis(KTest):
         count("basis.log")
 
 
+@isolated
 class Presentation(KTest):
     def test_every_case(self):
         for case in working_cases():

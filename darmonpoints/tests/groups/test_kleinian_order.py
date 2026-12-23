@@ -14,6 +14,8 @@ from darmonpoints.groups.kleinian import order as NO
 
 from ._kleinian_helpers import (
     KTest,
+    isolated,
+    prime_caches,
     CASES,
     SEED,
     ambient,
@@ -33,6 +35,10 @@ from ._kleinian_helpers import (
 )
 
 K = old_module()
+
+
+def setUpModule():
+    prime_caches(False)
 
 
 def tearDownModule():
@@ -67,6 +73,7 @@ def same_order_data(t, od, nd, rng, bits=100):
         same_order_data(t, od.maximal, nd.maximal, rng, bits)
 
 
+@isolated
 class OrderDataTests(KTest):
     def test_order_data_every_case(self):
         for case in working_cases():
@@ -114,6 +121,7 @@ class OrderDataTests(KTest):
         self.assertEqual(outcome(K.KleinianOrderData, B, [], None), outcome(NO.OrderData, B, [], None))
 
 
+@isolated
 class EmbeddingTests(KTest):
     NEL = 200
 

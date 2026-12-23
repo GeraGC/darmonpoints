@@ -379,3 +379,76 @@ class KTest(unittest.TestCase):
 
     def tearDown(self):
         gmpy2.get_context().precision = 53
+
+
+def prime_caches(new_groups=False):
+    """Build (in the parent process) the old groups of the active cases, and with ``new_groups`` the new ones, so that the
+    forked test processes inherit them."""
+    for c in working_cases():
+        old_group(c)
+    if new_groups:
+        from .test_kleinian_group import new_group
+
+        for c in working_cases():
+            new_group(c)
+    gmpy2.get_context().precision = 53
+
+
+def isolated(cls):
+    """Class decorator: run every ``test_*`` method of the class in a forked child process.
+
+    Why: the old ``kleinian`` code and the port both lose a few tens of MB of C-level memory per ``normalized_basis``
+    call (found while writing these tests: about 30 MB per call, 12 GB for the whole suite in one process), and
+    ``unittest discover`` runs all tests of the directory in one process. The child dies after the test, the parent
+    stays small; the caches built in the parent (``prime_caches``) are inherited. Failures, errors and skips are
+    reported by the parent exactly as the child raised them (traceback text); the child's ``count`` totals are merged.
+    """
+    import functools
+
+    def wrap(fn):
+        @functools.wraps(fn)
+        def runner(self):
+            import multiprocessing
+            import traceback
+
+            mp = multiprocessing.get_context("fork")
+            recv, send = mp.Pipe(duplex=False)
+
+            def child():
+                try:
+                    fn(self)
+                    msg = ("ok", dict(COUNTS))
+                except unittest.SkipTest as e:
+                    msg = ("skip", str(e))
+                except BaseException:  # noqa: BLE001
+                    msg = ("fail", traceback.format_exc())
+                try:
+                    send.send(msg)
+                finally:
+                    send.close()
+                    os._exit(0)
+
+            p = mp.Process(target=child)
+            p.start()
+            send.close()
+            try:
+                msg = recv.recv()
+            except EOFError:
+                p.join()
+                self.fail("the test process died (exit code %s)" % p.exitcode)
+            p.join()
+            kind, payload = msg
+            if kind == "ok":
+                for k, v in payload.items():
+                    COUNTS[k] = max(COUNTS.get(k, 0), v)
+            elif kind == "skip":
+                self.skipTest(payload)
+            else:
+                self.fail("in the forked test process:\n" + payload)
+
+        return runner
+
+    for name in list(vars(cls)):
+        if name.startswith("test") and callable(getattr(cls, name)):
+            setattr(cls, name, wrap(getattr(cls, name)))
+    return cls
