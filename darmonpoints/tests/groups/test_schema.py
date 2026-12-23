@@ -687,6 +687,52 @@ class TestPadicSplitting(unittest.TestCase):
                 schema.decode_padic_splitting(stored, p, prec, a, b)
             count("padic_decode_old_overclaims_new_raises")
 
+    def test_random_completions_above_stored_precision(self):
+        """Above the stored precision, whatever the decode returns satisfies the relations mod p^prec for random exact
+        completions of its entries (entry + r p^(absolute precision)); p = 2 and 3 by name, splittings from
+        initial_padic_splitting and random non-splittings. Otherwise it raises."""
+        from sage.all import Infinity, hilbert_symbol
+
+        from darmonpoints.qalg.splitting import initial_padic_splitting
+
+        r = random.Random(1223)
+        one = matrix(QQ, 2, 2, [1, 0, 0, 1])
+        for p in (2, 3):
+            inputs = []
+            for a in range(-13, 14, 2):
+                for b in range(-13, 14, 2):
+                    if hilbert_symbol(a, b, p) != 1:
+                        continue
+                    R = Qp(p, 4)
+                    o = outcome(initial_padic_splitting, R(a), R(b))
+                    if o[0] == "ok":
+                        stored = {"p": p, "prec": 4, "I": schema.encode_padic_matrix(o[1][0]), "J": schema.encode_padic_matrix(o[1][1])}
+                        inputs.append((a, b, stored))
+            for _ in range(300):
+                ent = lambda: str(QQ(r.randrange(p**4)) / p ** r.choice((0, 0, 0, 1)))
+                stored = {"p": p, "prec": 4, "I": [ent() for _ in range(4)], "J": [ent() for _ in range(4)]}
+                inputs.append((r.choice((-7, -3, -1, 1, 2, 3, 5, 7)), r.choice((-7, -3, -1, 1, 2, 3, 5, 7)), stored))
+            returned = 0
+            for a, b, stored in inputs:
+                for prec in (5, 6, 12):
+                    n = outcome(schema.decode_padic_splitting, stored, p, prec, a, b)
+                    if n[0] != "ok":
+                        continue
+                    returned += 1
+                    for _ in range(4):
+                        def lift(M):
+                            entries = []
+                            for x in M.list():
+                                N = x.precision_absolute()
+                                entries.append(QQ(x.lift()) + (0 if N == Infinity else r.randrange(p**3) * QQ(p) ** int(N)))
+                            return matrix(QQ, 2, 2, entries)
+
+                        I, J = (lift(M) for M in n[1])
+                        for c in (I * I - a * one).list() + (J * J - b * one).list() + (I * J + J * I).list():
+                            self.assertTrue(c == 0 or c.valuation(p) >= prec, (p, a, b, stored, prec, c))
+            self.assertGreaterEqual(returned, 100, p)
+            count("padic_decode_random_completions_p%s" % p, returned)
+
     def test_synthetic_splittings_p2_p3(self):
         from sage.all import hilbert_symbol
 
