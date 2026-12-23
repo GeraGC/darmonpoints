@@ -18,7 +18,7 @@ from darmonpoints.groups.element import GroupElement
 from darmonpoints.groups.words import multiply_out
 
 from . import _stub
-from ._helpers import built_groups, built_padic, count, dump_counts, outcome, rng, stored_fuchsian, stored_sarith, timed
+from ._helpers import built_groups, built_padic, count, dump_counts, outcome, rng, seed_of, stored_fuchsian, stored_sarith, timed
 
 POWERS = [-3, -2, -1, 0, 1, 2, 5]
 
@@ -202,7 +202,7 @@ class TestStoredFuchsian(unittest.TestCase):
     def test_algebra_and_complex_action(self):
         for label, data, G in stored_fuchsian():
             with self.subTest(group=label):
-                e = Engine(self, G, label, hash(label) % 10**6, wp_every=max(1, len(G.gens()) // 4))
+                e = Engine(self, G, label, seed_of(label), wp_every=max(1, len(G.gens()) // 4))
                 with timed("element_ops_" + label):
                     e.operations(200)
                 self.assertGreaterEqual(e.k, 200)
@@ -484,6 +484,23 @@ class TestPadic(unittest.TestCase):
         for label, p, GS in built_padic():
             for name, G in (("Gn", GS.Gn), ("Gpn", GS.Gpn)):
                 self.check_embed(p, label + name, G, p * 31 + len(label))
+
+    def test_embed_high_then_low(self):
+        # a lower precision asked after a higher one must not be served from the higher cache entry
+        for (p, D, N), GS in stored_sarith():
+            for G in (GS.Gn, GS.Gpn):
+                r = rng(p + D + N)
+                oa, na = make(G, rand_word(r, len(G.gens()), 4), "both")
+                high = na.embed(90)
+                for prec in (20, 45):
+                    mo, mn = oa.embed(prec), na.embed(prec)
+                    self.assertEqual(mn.base_ring().precision_cap(), mo.base_ring().precision_cap())
+                    # the low precision result really is less precise than the cached high one
+                    self.assertLess(min(x.precision_absolute() for x in mn.list()), min(x.precision_absolute() for x in high.list()))
+                    self.assertEqual([x.precision_absolute() for x in mo.list()], [x.precision_absolute() for x in mn.list()])
+                    self.assertEqual(list(mo.list()), list(mn.list()))
+                    count("element_embed_high_then_low")
+                self.assertIs(na.embed(90), high)
 
     def test_matrix_default_precision_follows_group(self):
         from darmonpoints.groups import store

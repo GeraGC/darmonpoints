@@ -15,6 +15,7 @@ import os
 import random
 import time
 import unittest
+import zlib
 
 import sage.all  # noqa: F401
 from sage.all import QQ, ZZ
@@ -133,6 +134,11 @@ def type_tree(x):
 
 def rng(seed):
     return random.Random(seed)
+
+
+def seed_of(label):
+    """A seed that is the same in every process (str hashes are randomized per process)."""
+    return zlib.crc32(label.encode())
 
 
 def built_groups():

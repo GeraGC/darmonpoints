@@ -13,7 +13,7 @@ from darmonpoints import arithgroup as OLD
 from darmonpoints.groups import hyperbolic as H
 from darmonpoints.groups.words import multiply_out
 
-from ._helpers import count, dump_counts, outcome, rng, stored_fuchsian
+from ._helpers import count, dump_counts, outcome, rng, seed_of, stored_fuchsian
 
 PRECS = (53, 100, 1000)
 N = 2000  # per function and precision (minimum)
@@ -219,6 +219,28 @@ class TestArcs(Base):
                 k += 1
         count("intersect_geodesic_arcs_special", k)
 
+    def test_intersect_near_endpoint_vertical_line(self):
+        # line/circle case: the intersection is 10^-11 (below the default eps of is_in_open_interval) inside an end of
+        # the segment of the line, or of the real range of the arc; the old code tests both with eps = 0
+        k = 0
+        for prec in PRECS:
+            CC = ComplexField(prec)
+            RR_ = RealField(prec)
+            d = RR_(10) ** -11
+            x1, x2 = CC(0, 1), CC(0, 3)
+            circles = [(CC(-R), CC(R)) for R in (1 + d, 3 - d)]
+            end = CC(-d, (4 - d**2).sqrt())
+            other = CC(1, RR_(3).sqrt())
+            circles += [(end, other), (CC(d, (4 - d**2).sqrt()), CC(-1, RR_(3).sqrt()))]
+            for y1, y2 in circles:
+                for tup in ((x1, x2, y1, y2), (y1, y2, x1, x2), (x2, x1, y2, y1)):
+                    o = outcome(OLD.intersect_geodesic_arcs, *tup)
+                    self.assertEqual(o[0], "ok", tup)
+                    self.assertIsNotNone(o[1], tup)
+                    self.assertSame(o, outcome(H.intersect_geodesic_arcs, *tup), tup)
+                    k += 1
+        count("intersect_geodesic_arcs_near_endpoint", k)
+
     def test_perturb_point_on_arc(self):
         k = 0
         for prec in PRECS:
@@ -318,7 +340,7 @@ class TestGeodesics(Base):
             for prec in PRECS:
                 CC = ComplexField(prec)
                 emb = G.get_archimedean_embedding(prec)
-                r = rng(hash(label) % 1000 + prec)
+                r = rng(seed_of(label) % 1000 + prec)
                 gens = G.gens()
                 hyp = []
                 for g in gens:
@@ -387,7 +409,7 @@ class TestRecordedCalls(Base):
             set_random_seed(2)
             for label, data, G in stored_fuchsian():
                 CC = ComplexField(100)
-                r = rng(hash(label) % 999)
+                r = rng(seed_of(label) % 999)
                 done = 0
                 for _ in range(10):
                     x1 = CC(r.uniform(-1, 1), r.uniform(0.3, 3))
