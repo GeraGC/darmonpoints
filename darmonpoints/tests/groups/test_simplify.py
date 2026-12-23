@@ -250,6 +250,26 @@ class TestTietze(unittest.TestCase):
         self.assertGreaterEqual(k, 11 + 3)
         count("simplify_tietze_stored_presentations", k)
 
+    def test_image_length_bound(self):
+        # relators x_i = x_{i+1}^3: without a bound the images have (3^13 - 1)/2 or more letters
+        n = 14
+        chain = [[i, -(i + 1), -(i + 1), -(i + 1)] for i in range(1, n)]
+        for bound, out in ((10**5, R._tietze_simplify(n, chain)), (50, R._tietze_simplify(n, chain, 50))):
+            self.assertLessEqual(max(len(w) for w in out[1]), bound)
+            self.assertLess(len(out[2]), n)  # it still eliminates
+            check_output(self, n, chain, out)
+        for bound in (50, 10**5):
+            self.assertEqual(R.simplify_presentation(n, chain, max_image_length=bound), R._tietze_simplify(n, chain, bound)[:3])
+        # the bound is also respected when earlier images grow by a later elimination (random presentations)
+        r = rng(91)
+        for _ in range(200):
+            ng = r.randint(2, 7)
+            rels = [[r.randint(1, ng) * r.choice([1, -1]) for _ in range(r.randint(1, 5))] for _ in range(r.randint(1, 6))]
+            out = R._tietze_simplify(ng, rels, 4)
+            self.assertLessEqual(max(len(w) for w in out[1]), 4, rels)
+            check_output(self, ng, rels, out)
+        count("tietze_image_bound", 202)
+
     def test_trivial_free_and_edge_cases(self):
         self.assertEqual(R.simplify_presentation(1, [[1]]), ([], [[]], []))
         self.assertEqual(R.simplify_presentation(0, []), ([], [], []))

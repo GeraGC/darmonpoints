@@ -19,6 +19,8 @@ Old behaviours worth knowing:
 - The old ``verbose`` messages of ``decompose_into_commutators`` are not written.
 """
 
+from collections import Counter
+
 from sage.matrix.constructor import Matrix as matrix
 from sage.modules.free_module_element import free_module_element as vector
 from sage.rings.integer_ring import Z as ZZ
@@ -336,7 +338,7 @@ def decompose_into_commutators(parent, gamma, n=1, lattice=None):
     return commutator_list
 
 
-def simplify_presentation(ngens, rels, method="tietze"):
+def simplify_presentation(ngens, rels, method="tietze", max_image_length=10**5):
     r"""
     Simplify the presentation with ``ngens`` generators and relators ``rels`` (Tietze words). Returns
     ``(new_rels, images, preimages)``: ``images[i]`` is the word in the new generators of the old generator
@@ -350,6 +352,10 @@ def simplify_presentation(ngens, rels, method="tietze"):
       form. The new generators are a subset of the old ones, so every preimage is a single letter. The output
       presentation is *not* the one of GAP. The private function also returns the log of the elementary moves that
       proves that the output presents the same group, with the stated maps (see its docstring).
+      The image words of eliminated generators can grow exponentially with the number of eliminations (relators
+      ``x_i = x_{i+1}^3``): an elimination that could make an image longer than ``max_image_length`` letters (bound
+      counted before free cancellation) is not made, so the result is then less simplified, but still a
+      presentation of the same group with the stated maps. ``max_image_length`` is not used by ``"gap"``.
     - ``method="gap"``: GAP's ``IsomorphismSimplifiedFpGroup`` (the old function of ``kleinian.py``, same output).
 
     ``ValueError`` (tietze) if a relator has a letter ``0`` or a letter of absolute value above ``ngens``.
@@ -363,9 +369,12 @@ def simplify_presentation(ngens, rels, method="tietze"):
         ([[1, 2, -1, -2]], [[-1], [1], [2]], [[2], [3]])
         sage: simplify_presentation(2, [])
         ([], [[1], [2]], [[1], [2]])
+        sage: chain = [[i, -(i + 1), -(i + 1), -(i + 1)] for i in range(1, 14)]
+        sage: max(len(w) for w in simplify_presentation(14, chain, max_image_length=100)[1])
+        81
     """
     if method == "tietze":
-        new_rels, images, preimages, _ = _tietze_simplify(ngens, rels)
+        new_rels, images, preimages, _ = _tietze_simplify(ngens, rels, max_image_length)
         return new_rels, images, preimages
     if method == "gap":
         return _simplify_gap(ngens, rels)
@@ -457,7 +466,7 @@ def _substitute(w, x, s):
     return _reduce(out)
 
 
-def _tietze_simplify(ngens, rels):
+def _tietze_simplify(ngens, rels, max_image_length=10**5):
     r"""
     The Tietze simplification of ``<x_1, ..., x_ngens | rels>``: ``(new_rels, images, preimages, log)``.
 
@@ -492,6 +501,13 @@ def _tietze_simplify(ngens, rels):
     alive = set(range(1, ngens + 1))
     log = []
     elim = []  # (x, s) in order
+    # eliminated generator -> {current generator: number of letters in its image word, before cancellation}
+    occ = {}
+
+    def image_lengths_ok(x, s):
+        if len(s) > max_image_length:
+            return False
+        return all(sum(c.values()) + c[x] * (len(s) - 1) <= max_image_length for c in occ.values() if x in c)
 
     def canonicalize_all():
         i = 0
@@ -534,7 +550,7 @@ def _tietze_simplify(ngens, rels):
                 s = _reduce(_inverse(u) + _inverse(v)) if e == 1 else _reduce(v + u)
                 new_total = total - len(r) + sum(len(q) + sum(1 for a in q if abs(a) == x) * (len(s) - 1) for j, q in enumerate(R) if j != i)
                 key = (new_total, i, x)
-                if best is None or key < best[0]:
+                if (best is None or key < best[0]) and image_lengths_ok(x, s):
                     best = (key, i, x, e, u, v, s)
         if best is None or best[0][0] > 2 * total + 10:
             break
@@ -544,6 +560,13 @@ def _tietze_simplify(ngens, rels):
         R[:] = [_substitute(q, x, s) for q in R]
         alive.discard(x)
         elim.append((x, s))
+        cs = Counter(abs(a) for a in s)
+        for c in occ.values():
+            k = c.pop(x, 0)
+            if k:
+                for g, m in cs.items():
+                    c[g] += k * m
+        occ[x] = cs
 
     survivors = sorted(alive)
     newlabel = {g: k + 1 for k, g in enumerate(survivors)}
