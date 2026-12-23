@@ -342,5 +342,32 @@ class TestInvariants(unittest.TestCase):
         self.assertEqual(invariants.covolume(F, F.ideal(11), 1), util.covolume(F, F.ideal(11), 1))
 
 
+class TestArchComplexPlaces(unittest.TestCase):
+    """Review fix (3b): the complex-place branch of ``arch.majorant_gram`` against ``quatorder._majorant_gram``
+    (imaginary quadratic and mixed-signature base fields), with a complex "centre" where no real place splits."""
+
+    def test_majorant_complex_places_equal_old(self):
+        from sage.all import ComplexField
+
+        Fi = NumberField(x**2 + 1, "i")
+        Fz = NumberField(x**2 + x + 1, "z")
+        Fc = NumberField(x**3 - 2, "c")
+        i, c = Fi.gen(), Fc.gen()
+        cases = [(Fi, i + 2, 5), (Fz, -1, 2), (Fc, -1, -1), (Fc, c, 3), (Fc, -1, c + 1)]
+        rng = random.Random(17)
+        for F, a, b in cases:
+            self.assertGreater(F.signature()[1], 0)
+            QA, QO = pair(F, a, b)
+            for prec in (53, 200):
+                G = arch.majorant_gram(QA, QA.Omax_basis, prec)
+                self.assertEqual(G, QO._majorant_gram(QO.Omax_basis, prec))
+                self.assertTrue(G.is_positive_definite())
+                if arch.split_real_place_index(QA) is None:
+                    CC = ComplexField(prec)
+                    conj = matrix(CC, 2, 2, [1, CC(rng.random(), rng.random()), 0, CC(1 + rng.random(), -rng.random())])
+                    self.assertEqual(arch.majorant_gram(QA, QA.Omax_basis, prec, conj), QO._majorant_gram(QO.Omax_basis, prec, conj))
+                count("arch_complex_cases")
+
+
 if __name__ == "__main__":
     unittest.main()
