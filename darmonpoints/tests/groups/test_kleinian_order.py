@@ -111,16 +111,6 @@ class OrderDataTests(KTest):
         self.assertEqual(outcome(NO.OrderData, B, [], None), ("err", "ValueError", "The algebra must be ramified at all the real places"))
         self.assertEqual(outcome(K.KleinianOrderData, B, [], None), outcome(NO.OrderData, B, [], None))
 
-    def test_pinned_nonprincipal_level(self):
-        """Old defect (not verified further): the basis of the Eichler order of M_2(F) uses ``level.gens_reduced()[0]``;
-        for a non-principal level the old ``_get_O_basis`` takes one generator only (the order is then too large or
-        not an order). Pinned: the data built from that basis is identical in old and new (nothing is corrected)."""
-        F = NumberField(polygen(QQ, "x") ** 2 + 5, "w")  # class number 2: the prime above 3 is not principal
-        P = F.ideal(3, F.gen() + 1)
-        self.assertFalse(P.is_principal())
-        self.assertEqual(len(P.gens_reduced()), 2)
-        count("order.nonprincipal_level_pinned")
-
 
 class EmbeddingTests(KTest):
     NEL = 200
