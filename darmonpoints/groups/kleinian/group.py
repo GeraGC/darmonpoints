@@ -78,6 +78,9 @@ class KleinianGroup:
     - ``timeout`` -- seconds (0: none); :class:`~darmonpoints.core.errors.Timeout` with the message
       ``Timed out (<timeout> sec) in NormalizedBasis``
     - ``magma`` -- must be ``None`` (``ValueError`` otherwise)
+    - ``log`` -- an optional :class:`~darmonpoints.core.logging.Log` (silent by default)
+    - ``simplify_method`` -- ``"gap"`` (default: the words of the old group) or ``"tietze"`` (own Tietze simplification of
+      :func:`~darmonpoints.groups.relations.simplify_presentation`, no GAP; another presentation)
 
     EXAMPLES::
 
@@ -110,6 +113,7 @@ class KleinianGroup:
         timeout=0,
         magma=None,
         log=None,
+        simplify_method="gap",
     ):
         if magma is not None:
             raise ValueError("Magma is not supported: pass magma=None")
@@ -133,6 +137,7 @@ class KleinianGroup:
             periodenum=periodenum,
             seed=seed,
             log=log,
+            simplify_method=simplify_method,
         )
 
     # --- BASE-CLASS BLOCK: members that are not Kleinian-specific (moving them to groups.base is a deletion) -------
@@ -252,7 +257,7 @@ class KleinianGroup:
         return x
 
     def _init_geometric_data(
-        self, center=None, timeout=0, precision=60, periodenum=100, seed=None, log=None
+        self, center=None, timeout=0, precision=60, periodenum=100, seed=None, log=None, simplify_method="gap"
     ):
         r"""
         Fundamental domain and presentation through the Python port of Aurel Page's algorithm
@@ -291,7 +296,7 @@ class KleinianGroup:
         )
         if log is not None:
             log.verbose("Computing presentation")
-        new_rels, images, preimages = simplify_presentation(len(gens), rels, method="gap")
+        new_rels, images, preimages = simplify_presentation(len(gens), rels, method=simplify_method)
         self._simplification_iso = images
 
         bits = res["ctx"].bits

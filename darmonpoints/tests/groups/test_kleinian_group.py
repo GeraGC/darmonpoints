@@ -236,6 +236,28 @@ class SameAsOld(KTest):
 
 
 @isolated
+class TietzeMethod(KTest):
+    def test_tietze_simplification_option(self):
+        """``simplify_method="tietze"`` gives a valid presentation (relators central exactly, words reproduce the
+        element up to the centre) that is in general not the GAP one; an unknown method is a ValueError."""
+        for case in ("qi_l1", "q3_l1", "d7", "qi_l3"):
+            G = old_group(case)
+            T = new_from_old(G, simplify_method="tietze")
+            N = new_group(case)
+            for r in T.get_relation_words():
+                self.assertTrue(is_scalar(multiply_out(r, T.Ugens, T.B.one())), (case, r))
+            rng = rng_of("tietze" + case)
+            for q in case_elements(G, rng, 60):
+                if q.reduced_norm() != 1 or not G._is_in_order(q):
+                    continue  # (members of the group only: the others raise the word problem error)
+                self.assertTrue(word_ok(T, T.get_word_rep(q), q), (case, q))
+                count("group.tietze.get_word_rep")
+            count("group.tietze.%s" % case)
+        G = old_group("qi_l1")
+        self.assertEqual(outcome(new_from_old, G, SEED, TIMEOUT, simplify_method="bogus")[:2], ("err", "ValueError"))
+
+
+@isolated
 class Protocol(KTest):
     def test_parent_protocol(self):
         N = new_group("qi_l3")
