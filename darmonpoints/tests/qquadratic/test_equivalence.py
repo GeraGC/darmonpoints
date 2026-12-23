@@ -124,8 +124,34 @@ class TestRandomInputs(Base):
             n = self.rng.randint(-100, 100) or 1
             self.same("bqf_reps(%s, %d, %d)" % (q, n, self.rng.randint(0, 1)))
 
+    # lat_smallvectors: the bundle carries the patches lat-sign and lat-perm (VENDORED.md), so it is compared with the oracle (the
+    # unpatched upstream) bit for bit wherever upstream is correct: it returns, and every vector it lists has the norm it states
+    # (it does not in dimension >= 3, patch lat-perm). Where upstream is wrong the bundle must be right (exact check against
+    # qfminim: tests/qquadratic/test_defect_lat_*.py).
+    def norms_ok(self, session, rows, arguments):
+        return session.value("(A -> my(R = lat_smallvectors(A, %s)); if(#R, vecmin(vector(#R, j, abs(R[j][1]~ * A * R[j][1] - "
+                             "R[j][2]) < 10^-10)), 1))([%s])" % (arguments, rows)) == "1"
+
+    def same_lattice(self, rows, arguments, hang_possible=False):
+        expression = "lat_smallvectors([%s], %s)" % (rows, arguments)
+        outputs = []
+        for s in (self.oracle, self.bundle):
+            out = s.eval("print(alarm(3, %s))" % expression) if hang_possible else s.value(expression)
+            outputs.append("no return" if "alarm interrupt" in out else out)
+        oracle, bundle = outputs
+        self.assertNotEqual(bundle, "no return", expression)  # the patched build always returns
+        if oracle == "no return":
+            self.hangs += 1
+        elif self.norms_ok(self.oracle, rows, arguments):
+            self.assertEqual(oracle, bundle, expression)
+            self.count += 1
+        else:
+            self.wrong += 1
+            self.assertTrue(self.norms_ok(self.bundle, rows, arguments), expression)
+
     def test_short_vectors(self):
         # bounds equal to attained norms, at both ends of the interval
+        self.hangs = self.wrong = 0
         for _ in range(60):
             n = self.rng.choice([2, 3, 4])
             M = [[self.rng.randint(-4, 4) for _ in range(n)] for _ in range(n)]
@@ -135,32 +161,25 @@ class TestRandomInputs(Base):
             attained = "(%s~ * [%s] * %s)" % (x, rows, x)
             sign = self.rng.randint(0, 1)
             for bounds in [attained + ", 0", attained + " + 3, 0", "7, 0"]:
-                self.same("lat_smallvectors([%s], %s, %d, 1)" % (rows, bounds, sign))
+                self.same_lattice(rows, "%s, %d, 1" % (bounds, sign))
             if n < 4:
                 for bounds in ["%s, %s + 5" % (attained, attained), "3, 3"]:
-                    self.same_or_neither_returns("lat_smallvectors([%s], %s, %d, 1)" % (rows, bounds, sign))
-        print("\nupstream does not return (C1 > 0) on %d inputs, both builds" % self.hangs)
-
-    def same_or_neither_returns(self, expression):
-        """Upstream loops forever on some inputs with a positive lower bound: compare that both builds do."""
-        outputs = []
-        for s in (self.oracle, self.bundle):
-            out = s.eval("print(alarm(3, %s))" % expression)
-            outputs.append("no return" if "alarm interrupt" in out else out)
-        self.assertEqual(outputs[0], outputs[1], expression)
-        self.count += 1
-        self.hangs += outputs[0] == "no return"
+                    self.same_lattice(rows, "%s, %d, 1" % (bounds, sign), hang_possible=True)
+        print("\nlat_smallvectors: %d inputs equal to the oracle, upstream wrong values on %d, upstream does not return (C1 > 0) "
+              "on %d (the bundle returns, with correct norms, on all)" % (self.count, self.wrong, self.hangs))
 
     def test_short_vectors_half_integral(self):
         # half integral off-diagonal entries (rounded exactly when isintegral=1) and non-rational entries (isintegral=0),
         # with the bounds equal to the norm of the first basis vector
+        self.hangs = self.wrong = 0
         for _ in range(30):
             a, b, c = self.rng.randint(3, 30), 2 * self.rng.randint(-2, 2) + 1, self.rng.randint(3, 30)
-            M = "[%d,%d/2;%d/2,%d]" % (a, b, b, c)
+            M = "%d,%d/2;%d/2,%d" % (a, b, b, c)
             for bound in [a, c, a + c + b]:
                 for isintegral in (0, 1):
-                    self.same("lat_smallvectors(%s, %d, 0, 0, %d)" % (M, bound, isintegral))
-            self.same("lat_smallvectors([%d,1/3,0;1/3,%d,sqrt(2)/3;0,sqrt(2)/3,7], %d, 0, 0, 0)" % (a, c, a))
+                    self.same_lattice(M, "%d, 0, 0, %d" % (bound, isintegral))
+            self.same_lattice("%d,1/3,0;1/3,%d,sqrt(2)/3;0,sqrt(2)/3,7" % (a, c), "%d, 0, 0, 0" % a)
+        print("\nlat_smallvectors (half integral): %d inputs equal to the oracle, upstream wrong values on %d" % (self.count, self.wrong))
 
     def test_algebras_and_orders(self):
         primes = [2, 3, 5, 7, 11, 13, 17, 19, 23]
