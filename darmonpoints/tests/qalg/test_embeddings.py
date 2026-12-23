@@ -129,6 +129,40 @@ class TestCertificates(unittest.TestCase):
         self.assertGreater(confirmed, 50)
         self.assertLess(inconclusive, max(3, confirmed // 10))
 
+    def test_local_type_independent(self):
+        """kind and conductor exponent against d = f^2 d_K (f the index of Z[x] in O_K) and the Kronecker symbol,
+        primes 2, 3, 5, 7 explicit."""
+        from sage.all import fundamental_discriminant, kronecker_symbol
+
+        rng = random.Random(7)
+        for _ in range(400):
+            d = rng.randint(-3000, 3000)
+            if d % 4 not in (0, 1) or ZZ(d).is_square():
+                continue
+            dK = ZZ(fundamental_discriminant(d))
+            f = ZZ(d // dK).sqrt()
+            for l in (2, 3, 5, 7):
+                kind = {1: "split", -1: "inert", 0: "ramified"}[kronecker_symbol(dK, l)]
+                self.assertEqual(em.local_embedding_type(QQ, d, l), (kind, f.valuation(l)), (d, l))
+                count("local_type_checked")
+
+    def test_count_mod_direct(self):
+        """The enumeration of O / qO used by check_embedding_certificate against quaternion arithmetic."""
+        from itertools import product
+
+        for O in [stored_orders(level("EO_6_5"))[2], eichler_order(NewQA(QQ, 10, 13), 9)]:
+            basis = O.basis()
+            for q in (2, 3, 4):
+                counts = {}
+                for v in product(range(q), repeat=4):
+                    x = sum((c * b for c, b in zip(v, basis)), O.algebra.B(0))
+                    key = (ZZ(x.reduced_trace()) % q, ZZ(x.reduced_norm()) % q)
+                    counts[key] = counts.get(key, 0) + 1
+                for t in range(q):
+                    for n in range(q):
+                        self.assertEqual(em._count_mod(O, t, n, q), counts.get((t, n), 0), (q, t, n))
+                        count("count_mod_checked")
+
     def test_d_zero_and_non_integral(self):
         O = eichler_order(NewQA(QQ, 6, 5), 5)
         self.assertEqual(em.element_with_minpoly(O, 4, 4), O.algebra.B(2))
