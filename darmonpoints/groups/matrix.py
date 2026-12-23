@@ -24,8 +24,7 @@ deviations:
 
 - ``mat_list(debug=True)`` (plotting) raises ``NotImplementedError``;
 - ``enumerate_elements(max_length=...)`` stops where the old generator raised ``RuntimeError``;
-- ``embed_order`` does not evaluate ``our_algdep`` unless ``outfile`` is given (the old code computed it, and
-  discarded it, in that case); for an imaginary quadratic field the old code always failed (``IndexError`` from
+- ``embed_order``: for an imaginary quadratic field the old code always failed (``IndexError`` from
   ``F.units()``, or ``TypeError`` from a float), the new one raises some exception;
 - ``cusp_reduction_table`` prints no progress and does not touch the verbosity level.
 
@@ -88,7 +87,7 @@ def _set_immutable(x):
 
 
 def _our_algdep(z, degree, prec=None, algorithm="pari"):
-    # private copy of util.our_algdep (util.py:623): not ported anywhere else; used only when an output file is given
+    # private copy of util.our_algdep (util.py:623): not ported anywhere else; used for the line of the output text
     from sage.libs.pari import pari
     from sage.misc.verbose import get_verbose, set_verbose
 
@@ -143,8 +142,53 @@ def _our_algdep(z, degree, prec=None, algorithm="pari"):
     return R(ans / ans.content())
 
 
-def _lift_to_sl2_unavailable(N, c, d):
-    raise NotImplementedError("the level is a number-field ideal: give a lift to SL_2(O_K) (lift_to_sl2)")
+def _our_sqrt_2adic(xx):
+    # Private copy of the p = 2 branch of util.our_sqrt (util.py:1177): padic.roots.our_sqrt raises NotImplementedError
+    # for p = 2 over extensions, and embed_order must accept p = 2 (inert primes) as the old method did. Used only
+    # when the prime is 2. Ported as it is (the Newton loop starts from y = 0, so a first approximation y0 = 0 gives
+    # a wrong root, which the final check rejects with an AssertionError, as in the old code).
+    from itertools import product
+
+    K = xx.parent()
+    if xx == 0:
+        return xx
+    valp = xx.valuation()
+    try:
+        eK = K.ramification_index()
+    except AttributeError:
+        eK = 1
+    if valp * eK % 2 != 0:
+        raise ValueError("Not a square")
+    x = K.uniformizer() ** (-valp) * xx
+    try:
+        z = K.unramified_generator()
+    except AttributeError:
+        z = K.gen()
+    deg = K.residue_class_field().degree()
+    found = False
+    for avec in product(range(8), repeat=deg):
+        y0 = K(avec[0])
+        for a in avec[1:]:
+            y0 = y0 * z + K(a)
+        if (y0**2 - y0 + (1 - x) / 4).valuation() >= 1:
+            found = True
+            break
+    if found is False:
+        raise ValueError("Not a square: %s" % x)
+    y, y1 = 0, y0
+    while y != y1:
+        y, y1 = y1, (y1**2 - (1 - x) / 4) / (2 * y1 - 1)
+    y = 2 * y - 1
+    ans = K.uniformizer() ** (ZZ(valp / 2)) * y
+    if ans**2 != xx:
+        raise MatrixGroupError("the square root of %s computed at p = 2 is wrong" % xx)
+    return ans
+
+
+def _sqrt_in_cp(x):
+    if x.parent().base_ring().prime() == 2:
+        return _our_sqrt_2adic(x)
+    return our_sqrt(x)
 
 
 class MatrixGroup:
@@ -439,8 +483,8 @@ class MatrixGroup:
     def __call__(self, x):
         r"""
         An element of this group from ``x`` (the port of ``_element_constructor_``): the Python or Sage integer
-        ``1`` (the identity), a list (a word), a :class:`GroupElement` of this or another group (the word is
-        translated through the word problem if it comes from another group), an element of `M_2(\QQ)`, or anything
+        ``1`` (the identity), a list (a word), a :class:`GroupElement` of this group (returned as it is, as Sage's
+        ``Parent.__call__`` did) or of another group (the word is translated through the word problem), an element of `M_2(\QQ)`, or anything
         with a ``quaternion_rep``. ``0`` and other integers raise (the old code called a missing ``zero()``:
         ``AttributeError``; other integers: ``ValueError``); a free-module element needs the abelianization
         (WP 3a): ``NotImplementedError``.
@@ -463,8 +507,9 @@ class MatrixGroup:
             return GroupElement(self, word_rep=x, check=False)
         elif isinstance(x, GroupElement):
             if x.parent() is self:
-                word_rep = x.word_rep if x.has_word_rep else None
-                return GroupElement(self, quaternion_rep=x.quaternion_rep, word_rep=word_rep, check=False)
+                # Sage's Parent.__call__ returned the element itself (the branch of _element_constructor_ that copied
+                # it was never reached)
+                return x
             elif not x.has_word_rep:
                 return GroupElement(self, quaternion_rep=x.quaternion_rep, word_rep=None, check=False)
             else:
@@ -962,13 +1007,12 @@ class MatrixGroup:
             Cp = padic_field
 
         a, b, c, d = gamma.list()
-        DD = our_sqrt(Cp((a + d) ** 2 - 4))
+        DD = _sqrt_in_cp(Cp((a + d) ** 2 - 4))
         tau1 = (Cp(a - d) + DD) / Cp(2 * c)
         tau2 = (Cp(a - d) - DD) / Cp(2 * c)
 
         fwrite("# gamma_psi = %s" % gamma, outfile)
-        if outfile is not None:
-            fwrite("# tau_psi satisfies %s = 0" % (_our_algdep(tau1, 8).factor()), outfile)
+        fwrite("# tau_psi satisfies %s = 0" % (_our_algdep(tau1, 8).factor()), outfile)
         fwrite("# tau_psi = %s" % tau1, outfile)
         fwrite(
             "# (where {g} satisfies: {defpoly})".format(
