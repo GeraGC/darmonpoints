@@ -1203,5 +1203,75 @@ class TestOptimalEmbeddingsKeyword(unittest.TestCase):
         count("optimal_embeddings_keyword_inputs", k)
 
 
+class FareyStub:
+    """Stands in for ``_Gamma0_farey`` to drive the branches of ``get_word_rep`` that Sage never takes on real input
+    (``word_problem`` raises ``ValueError`` for non-members and returns exact words for members: on every input tried,
+    N <= 200, with and without a nebentypus, the product of the word is the element itself)."""
+
+    def __init__(self, real, mode, target):
+        self.real, self.mode, self.target = real, mode, target
+        self.calls = []
+
+    def generators(self):
+        return self.real.generators()
+
+    def word_problem(self, M, output="standard"):
+        from sage.all import SL2Z
+
+        self.calls.append(M)
+        if self.mode == "retry":  # fails for the element, works for its negative
+            if M == SL2Z(self.target.list()):
+                raise RuntimeError("no word")
+            return self.real.word_problem(M, output=output)
+        if self.mode == "assertion":
+            raise AssertionError("no word")
+        if self.mode == "both":
+            raise RuntimeError("no word")
+        if self.mode == "other":  # a word for another element
+            return self.real.word_problem(SL2Z(self.target.list()) * SL2Z([1, 1, 0, 1]), output=output)
+        raise ValueError(self.mode)
+
+
+class TestWordProblemBranches(unittest.TestCase):
+    def test_retry_with_minus_delta_and_minus_one_long(self):
+        r = rng(11)
+        hits = 0
+        for N in (1, 2, 5, 11, 13, 55):
+            for gt in ("SL2", "PSL2"):
+                for mode in ("retry", "assertion", "both", "other"):
+                    for _ in range(6):
+                        o, n = fresh_pair(N, gt)
+                        x = random_element_matrix(r, o, 8)
+                        so, sn = FareyStub(o._Gamma0_farey, mode, x), FareyStub(n._Gamma0_farey, mode, x)
+                        o._Gamma0_farey, n._Gamma0_farey = so, sn
+                        a, b = outcome(o.get_word_rep, x), outcome(n.get_word_rep, x)
+                        same_outcome(self, a, b, (N, gt, mode, x))
+                        self.assertEqual(len(so.calls), len(sn.calls))
+                        if mode == "retry" and a[0] == "ok":
+                            hits += 1
+                            self.assertEqual(a[1][:len(o.minus_one_long)], o.minus_one_long)  # the err == E branch
+                        count("get_word_rep_branch_inputs")
+        self.assertGreater(hits, 30)
+        count("get_word_rep_retry_E_branch_hits", hits)
+
+    def test_minus_one_long_missing_gives_attribute_error(self):
+        """Old suspicion 7: without a generator giving -1 the err == E case fails with AttributeError (both)."""
+        r = rng(12)
+        for level in ((7, [2]), (11, [3]), (13, [3])):
+            o, n = fresh_pair(level, "SL2")
+            self.assertFalse(hasattr(o, "minus_one_long"))
+            self.assertFalse(hasattr(n, "minus_one_long"))
+            for _ in range(5):
+                x = random_element_matrix(r, o, 8)
+                if hasattr(x, "is_immutable"):
+                    pass
+                so, sn = FareyStub(o._Gamma0_farey, "retry", x), FareyStub(n._Gamma0_farey, "retry", x)
+                o._Gamma0_farey, n._Gamma0_farey = so, sn
+                a, b = outcome(o.get_word_rep, x), outcome(n.get_word_rep, x)
+                same_outcome(self, a, b, (level, x))
+                self.assertEqual(a[0], "err")
+                count("get_word_rep_no_minus_one_long")
+
+
 if __name__ == "__main__":
     unittest.main()

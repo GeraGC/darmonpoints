@@ -278,6 +278,7 @@ class TestExport(unittest.TestCase):
         count("sarith_data_inputs", k)
 
     def test_sarith_data_via_attribute_adapter(self):
+        require_store()
         k = 0
         for (p, D, N) in SARITH_LEVELS:
             path = os.path.join(STORE, store.sarith_relpath(p, D, N))
@@ -662,6 +663,18 @@ class TestPadicSplitting(unittest.TestCase):
                     continue
                 stored = {"p": p, "prec": 6, "I": schema.encode_padic_matrix(I0), "J": schema.encode_padic_matrix(J0)}
                 found += 1
+                # the threshold: a splitting that is only good to 6 digits stored as if it were good to 12: at the stored
+                # precision the entries are returned as stored (no lift), one digit higher they are lifted
+                loose = dict(stored, prec=12)
+                for prec in (11, 12, 13):
+                    o = outcome(store.decode_padic_splitting, loose, p, prec, a, b)
+                    n = outcome(schema.decode_padic_splitting, loose, p, prec, a, b)
+                    same_decode(self, o, n, (p, a, b, "loose", prec))
+                    if prec <= 12:
+                        self.assertEqual(n[1][0], matrix(Qp(p, prec), 2, 2, [Qp(p, prec)(QQ(s)) for s in loose["I"]]))
+                        self.assertGreaterEqual(self.residuals(a, b, *n[1]), 3)  # (the stored entries are exactly those)
+                        self.assertLess(self.residuals(a, b, *n[1]), 12)  # ... and are NOT a splitting to 12 digits
+                    k += 1
                 for prec in (3, 6, 7, 12, 30, 80):
                     o = outcome(store.decode_padic_splitting, stored, p, prec, a, b)
                     n = outcome(schema.decode_padic_splitting, stored, p, prec, a, b)
