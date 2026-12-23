@@ -34,6 +34,7 @@ from ._kleinian_helpers import (
     rpair,
     rquat,
     snap_domain,
+    working_cases,
 )
 
 K = old_module()
@@ -528,14 +529,12 @@ class Recorder:
 def _record():
     if RECORDED:
         return RECORDED
-    from ._kleinian_helpers import CASES, build_old
+    from ._kleinian_helpers import build_old
 
     rec = Recorder()
     rec.install()
     try:
-        for case in CASES:
-            if case == "qi_gl2":
-                continue  # the old construction raises (pinned in test_kleinian_group)
+        for case in working_cases():  # (qi_gl2 is not among them: the old construction raises, pinned in test_kleinian_group)
             with ambient(53):
                 build_old(case)
     finally:
