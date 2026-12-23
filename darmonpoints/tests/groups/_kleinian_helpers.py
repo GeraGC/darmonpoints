@@ -51,11 +51,18 @@ CASES = {
     "q2_l3": dict(poly=[2, 0, 1], ab=None, level=[1, 1], gt="PSL2", tier="fast"),  # (1+w), above 3
     "d7": dict(poly=[2, -1, 1], ab=([-1, -4], [-33, 12]), level=None, gt="PSL2", tier="fast"),
     "d7_eich3": dict(poly=[2, -1, 1], ab=([-1, -4], [-33, 12]), level=[3], gt="PSL2", tier="fast"),  # non-maximal
-    "cubic": dict(poly=[-2, 0, 0, 1], ab=([-1], [1, -2]), level=None, gt="PSL2", tier="slow"),
+    "cubic": dict(poly=[-2, 0, 0, 1], ab=([-1], [1, -2]), level=None, gt="PSL2", tier="fast"),
     "qi_sl2": dict(poly=[1, 0, 1], ab=None, level=None, gt="SL2", tier="fast"),
     "qi_gl2": dict(poly=[1, 0, 1], ab=None, level=None, gt="GL2", tier="fast"),
     "q2_gl2": dict(poly=[2, 0, 1], ab=None, level=None, gt="GL2", tier="fast"),  # units +-1: GL2 works
     "q2_sl2": dict(poly=[2, 0, 1], ab=None, level=None, gt="SL2", tier="fast"),
+    # slow tier (DARMON_SLOW_TESTS=1): larger levels
+    "qi_l7": dict(poly=[1, 0, 1], ab=None, level=[7], gt="PSL2", tier="slow"),  # inert prime, norm 49
+    "qi_l13": dict(poly=[1, 0, 1], ab=None, level=[3, 2], gt="PSL2", tier="slow"),  # (3+2i), norm 13
+    "q3_l7": dict(poly=[1, -1, 1], ab=None, level=[2, 1], gt="PSL2", tier="slow"),  # (2+w), norm 7
+    "q2_l11": dict(poly=[2, 0, 1], ab=None, level=[3, 1], gt="PSL2", tier="slow"),  # (3+w), norm 11
+    "d7_eich11": dict(poly=[2, -1, 1], ab=([-1, -4], [-33, 12]), level=[1, 2], gt="PSL2", tier="slow"),  # norm 11
+    "cubic_eich29": dict(poly=[-2, 0, 0, 1], ab=([-1], [1, -2]), level=[3, 1], gt="PSL2", tier="slow"),  # (c+3), norm 29
     "qi_pgl2": dict(poly=[1, 0, 1], ab=None, level=None, gt="PGL2", tier="fast"),
 }
 
