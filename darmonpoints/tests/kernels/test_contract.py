@@ -244,3 +244,43 @@ class TestErrors(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestDeferredOKArith(unittest.TestCase):
+    # review 1b2: the MAP "rewrite" requirement on _OKArith (ramified and general degree) is deferred (README
+    # "Deferred"). These tests pin what 1b2 ships: degree 1 and 2 only, and edge_data on ramified or split orders
+    # returns the old values without raising (its valuations assume p inert).
+    def test_degree_above_two_is_refused(self):
+        ctx = KernelContext(1)
+        p, N = 5, 5 ** 10
+        mat = FmpzVec.from_list([5, 1, 5, 2])
+        xs = FmpzVec.from_list([3, 4])
+        for dK in (0, 3, 4):
+            calls = {
+                "OKArith": lambda: moebius.OKArith(N, 2, 1, dK),
+                "transform_points": lambda: moebius.transform_points(ctx, mat, [1], [0], xs, [1], [0, 1], p, N, 2, 1,
+                                                                     dK, True),
+                "transform_merge": lambda: moebius.transform_merge(ctx, mat, [1], [0], xs, [1], [0, 1], p, N, 2, 1,
+                                                                   dK),
+                "power_sums": lambda: powersums.power_sums(ctx, xs, [0, 1], FmpzVec.from_list([3]), [0, 1], 5, N, 2,
+                                                           1, dK),
+                "edge_data": lambda: edges.edge_data(ctx, mat, xs, [1], p, 10, 6, 2, 1, dK),
+            }
+            for name, call in calls.items():
+                with self.assertRaises(NotImplementedError, msg="%s dK=%d" % (name, dK)):
+                    call()
+                count("deferred:degree")
+
+    def test_edge_data_non_inert_orders_as_old(self):
+        rng = random.Random(13)
+        for p, (t0, t1) in ((5, (5, 0)), (5, (1, 0)), (3, (3, 3)), (2, (2, 0)), (7, (2, 1))):
+            W, n = 12, 8
+            M = p ** W
+            for trial in range(20):
+                pts = [[rng.randrange(M), rng.randrange(M)] for _ in range(4)]
+                ns = [rng.randrange(-3, 4) for _ in range(4)]
+                eds = [(p * rng.randrange(M), 1 + p * rng.randrange(M), p * rng.randrange(M), p * rng.randrange(M))
+                       for _ in range(3)]
+                ref = old.edge_data_many(eds, pts, ns, p, W, n, t0, t1, 2)
+                self.assertEqual(adapters.edge_data_many(eds, pts, ns, p, W, n, t0, t1, 2, ctx=KernelContext(2)), ref)
+                count("deferred:edges-non-inert")

@@ -25,7 +25,8 @@ L1 sees FLINT.
 - **Modulus** `N`: a positive integer, in practice `p^n`; `p` is passed separately where a kernel divides by it.
 - **Points** of `O = Z[g]/(g^2 - t1 g - t0)` (`dK = 2`) or `Z` (`dK = 1`): pairs `(x0, x1)` (coordinates in `1, g`),
   stride 2 in every buffer, `x1 = 0` when `dK = 1`. Degree `dK <= 2` only (as the old kernels; the order may be
-  ramified: the arithmetic does not use `p`, only the valuation-based kernels `edges` assume `e = 1`).
+  ramified: the arithmetic does not use `p`, only the valuation-based kernels `edges` assume `e = 1`; see
+  "Deferred" below for the MAP requirement of ramified and general degree).
 - **Matrices** `[[a, b], [c, d]]`: 4 consecutive entries `a, b, c, d` of an `FmpzVec`.
 - **Small integers** (multiplicities `n_P`, coefficients, offsets, indices): Python sequences of C `long`
   (`OverflowError` beyond 64 bits, as before).
@@ -105,6 +106,23 @@ n + 1` everywhere).
 
 Quirk kept for bit-for-bit: `power_sums_many` returns `S_0 = 0 % N` (a Python `int` when `N` is one) for a problem
 without classes, as the old `sum(<empty>) % N`.
+
+## Deferred: the MAP "rewrite" requirement on `OKArith` (ramified and general degree)
+
+MAP §I.19 marks `_OKArith` as **rewrite** with the requirement "ramified and general degree for conjectural fields".
+WP 1b2 does **not** meet it; it is deferred (review 1b2) to the WP that brings conjectural fields of higher degree
+into the kernels (MAP: `padic.extensions.QuadExt` is the generalisable model). What 1b2 ships:
+
+- **Degree**: `dK in (1, 2)` only, as the old kernels. `OKArith`, `transform_points`, `transform_merge`,
+  `power_sums` and `edge_data` raise `NotImplementedError("only degree 1 or 2")` for any other `dK` (test
+  `TestDeferredOKArith`).
+- **Ramified or split orders** (`dK = 2`, `g^2 - t1 g - t0` not irreducible mod `p`): the ring arithmetic
+  (`OKArith`, transforms, merge, power sums) is exact in `Z[g]/(g^2 - t1 g - t0, N)` and does not depend on `p`, so it
+  is right for any order. `edge_data` computes valuations as `v(x0 + x1 g) = min(v(x0), v(x1))`, which holds only
+  when `p` is inert (`e = 1`, residue field of degree 2). It does **not** check this: on a ramified or split order it
+  returns the same values as the old `edge_data_many` (bit for bit, tested on random `(t0, t1)`) without raising,
+  and those values are not the valuations of `O_K`. No production caller passes such an order (DP: `p` inert in
+  `K`). Making `edge_data` raise there, or handle `e = 2`, is part of the deferred rewrite.
 
 ## MAP rows (MAP §I.19, old `moments.pyx` line -> new name)
 
