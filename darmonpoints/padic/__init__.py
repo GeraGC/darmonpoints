@@ -12,7 +12,9 @@ Submodules (imported on demand, ``from darmonpoints.padic import roots``):
   fields;
 - :mod:`~darmonpoints.padic.field_model`: the B1 field convention, field records and p-adic embeddings of number
   fields;
-- :mod:`~darmonpoints.padic.integers`: coordinates in a basis of the ring of integers, integer Moebius operators.
+- :mod:`~darmonpoints.padic.integers`: coordinates in a basis of the ring of integers, integer Moebius operators;
+- :mod:`~darmonpoints.padic.truncated`: truncated power series with a certified precision per coefficient, log/exp of
+  principal units, evalpoly, list_powers, series_revert.
 
 See ``README.md`` in this directory for the contracts (precision, root order, keys of points). No module here has
 module-level mutable state.

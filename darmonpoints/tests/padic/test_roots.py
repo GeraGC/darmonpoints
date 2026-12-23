@@ -11,6 +11,8 @@ Classes of inputs (counts printed as PADIC-COUNT lines):
   is checked by perturbing the input inside its precision (soundness); the old roots fail that check;
 - Eisenstein extensions: identical where the old code is right, correct where it raised TypeError;
 - zeros, negative n, p = 2, unsupported fields.
+polynomial_roots is certified since WP 1b3 (the old behaviour is polynomial_roots_legacy, bit for bit): here the new
+roots are compared with the old ones (a truncation of them); soundness is tested in test_polynomial_roots.py.
 """
 import os
 import unittest
@@ -175,10 +177,27 @@ class TestC1BitForBit(unittest.TestCase):
                 bad.append(("solve_quadratic", f, K, o, w, oe, we))
             g = R([rng.randrange(-30, 30) for _ in range(rng.choice((3, 4, 5)))] + [1])
             o, oe = run(old.polynomial_roots, g, K)
+            lg, le = run(new.polynomial_roots_legacy, g, K)
+            count("polynomial_roots_legacy")
+            if oe != le or (oe is None and fingerprint(o) != fingerprint(lg)):
+                bad.append(("polynomial_roots_legacy", g, K, o, lg, oe, le))
+            # WP 1b3: polynomial_roots certifies its roots: the old roots truncated where Sage over-claimed, or
+            # PrecisionError (tests/padic/test_polynomial_roots.py checks soundness and completeness)
             w, we = run(new.polynomial_roots, g, K)
             count("polynomial_roots")
-            if oe != we or (oe is None and fingerprint(o) != fingerprint(w)):
-                bad.append(("polynomial_roots", g, K, o, w, oe, we))
+            if we is not None:
+                if we is not PrecisionError:
+                    bad.append(("polynomial_roots", g, K, o, w, oe, we))
+                count("polynomial_roots_raised")
+            elif oe is None:
+                sq = g.gcd(g.derivative()).degree() == 0
+                if sq and len(o) != len(w):
+                    bad.append(("polynomial_roots count", g, K, o, w))
+                for a, b in zip(o, w) if sq else []:
+                    N = b.precision_absolute()
+                    if N > a.precision_absolute() or fingerprint(a.lift_to_precision().add_bigoh(N)) != fingerprint(b):
+                        bad.append(("polynomial_roots truncation", g, K, a, b))
+                    count("polynomial_roots_identical" if fingerprint(a) == fingerprint(b) else "polynomial_roots_truncated")
         self.assertEqual(bad[:5], [])
 
 
