@@ -261,4 +261,228 @@ def decompose_into_commutators(parent, gamma, n=1):
 
 
 def simplify_presentation(ngens, rels, method="tietze"):
-    raise NotImplementedError
+    r"""
+    Simplify the presentation with ``ngens`` generators and relators ``rels`` (Tietze words). Returns
+    ``(new_rels, images, preimages)``: ``images[i]`` is the word in the new generators of the old generator
+    ``i + 1``, and ``preimages[j]`` is the word in the old generators of the new generator ``j + 1`` (entries are
+    Sage integers).
+
+    - ``method="tietze"`` (default; no GAP): Tietze transformations (:func:`_tietze_simplify`): relators are
+      freely and cyclically reduced, put in a canonical rotation and orientation, empty and repeated relators are
+      removed, and a generator that occurs exactly once in a relator is eliminated with it. Deterministic; it
+      terminates because every pass removes a generator or a relator or changes a relator towards its canonical
+      form. The new generators are a subset of the old ones, so every preimage is a single letter. The output
+      presentation is *not* the one of GAP. The private function also returns the log of the elementary moves that
+      proves that the output presents the same group, with the stated maps (see its docstring).
+    - ``method="gap"``: GAP's ``IsomorphismSimplifiedFpGroup`` (the old function of ``kleinian.py``, same output).
+
+    ``ValueError`` (tietze) if a relator has a letter ``0`` or a letter of absolute value above ``ngens``.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.groups.relations import simplify_presentation
+        sage: simplify_presentation(2, [[1, 1], [1, 2, 1, 2, 1, 2]])
+        ([[1, 1], [1, 2, 1, 2, 1, 2]], [[1], [2]], [[1], [2]])
+        sage: simplify_presentation(3, [[1, 2], [2, 3, -2, -3]])
+        ([[1, 2, -1, -2]], [[-1], [1], [2]], [[2], [3]])
+        sage: simplify_presentation(2, [])
+        ([], [[1], [2]], [[1], [2]])
+    """
+    if method == "tietze":
+        new_rels, images, preimages, _ = _tietze_simplify(ngens, rels)
+        return new_rels, images, preimages
+    if method == "gap":
+        return _simplify_gap(ngens, rels)
+    raise ValueError("method must be 'tietze' or 'gap'")
+
+
+def _simplify_gap(ngens, rels):
+    from sage.libs.gap.libgap import libgap
+
+    Fr = libgap.FreeGroup(ngens)
+    gens = Fr.GeneratorsOfGroup()
+
+    def word(w):
+        ans = Fr.One()
+        for i in w:
+            ans = ans * (gens[abs(i) - 1] if i > 0 else gens[abs(i) - 1] ** -1)
+        return ans
+
+    G = Fr / [word(r) for r in rels]
+    iso = G.IsomorphismSimplifiedFpGroup()
+    H = iso.Range()
+    Ggens = G.GeneratorsOfGroup()
+    Hgens = H.GeneratorsOfGroup()
+    images = [[ZZ(o) for o in iso.Image(g).UnderlyingElement().LetterRepAssocWord()] for g in Ggens]
+    preimages = [[ZZ(o) for o in iso.PreImagesRepresentative(h).UnderlyingElement().LetterRepAssocWord()] for h in Hgens]
+    new_rels = [[ZZ(o) for o in r.LetterRepAssocWord()] for r in H.RelatorsOfFpGroup()]
+    return new_rels, images, preimages
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Tietze simplification with a log of elementary moves
+# ---------------------------------------------------------------------------------------------------------------
+
+
+def _inverse(w):
+    return [-a for a in reversed(w)]
+
+
+def _reduce(w):
+    out = []
+    for a in w:
+        if out and out[-1] == -a:
+            out.pop()
+        else:
+            out.append(a)
+    return out
+
+
+def _conj_word(c, r, eps):
+    r"""The free reduction of ``c * r^eps * c^-1``."""
+    return _reduce(list(c) + (list(r) if eps == 1 else _inverse(r)) + _inverse(c))
+
+
+def _canonical(r):
+    r"""
+    ``(canon, eps, c)`` with ``canon = reduce(c * r^eps * c^-1)`` the lexicographically smallest cyclically reduced
+    rotation of ``r`` or of ``r^-1`` (``r`` freely reduced).
+    """
+    k = 0
+    while len(r) - 2 * k >= 2 and r[k] == -r[len(r) - 1 - k]:
+        k += 1
+    c1 = _inverse(r[:k])
+    w = r[k : len(r) - k]
+    best = None
+    for eps, ww in ((1, w), (-1, _inverse(w))):
+        for t in range(max(1, len(ww))):
+            rot = ww[t:] + ww[:t]
+            key = tuple(2 * abs(a) + (a < 0) for a in rot)  # smaller generators first, positive before negative
+            if best is None or key < best[0]:
+                best = (key, rot, eps, t, ww)
+    _, rot, eps, t, ww = best
+    c2 = _inverse(ww[:t])
+    c = _reduce(c2 + c1)
+    return rot, eps, c
+
+
+def _substitute(w, x, s):
+    out = []
+    sinv = None
+    for a in w:
+        if a == x:
+            out.extend(s)
+        elif a == -x:
+            if sinv is None:
+                sinv = _inverse(s)
+            out.extend(sinv)
+        else:
+            out.append(a)
+    return _reduce(out)
+
+
+def _tietze_simplify(ngens, rels):
+    r"""
+    The Tietze simplification of ``<x_1, ..., x_ngens | rels>``: ``(new_rels, images, preimages, log)``.
+
+    **The log.** The generators keep their original labels ``1..ngens`` during the process; relators are lists of
+    non-zero integers, always freely reduced, and the *current relators* are a list ``R``. The initial ``R`` is the
+    list of the freely reduced input relators (a word is an element of the free group). The moves:
+
+    - ``("replace", i, eps, c, others, result)``: ``eps`` is ``1`` or ``-1``, ``c`` a word, ``others`` a list of
+      ``(j, delta, cj)`` with ``j != i`` indices of current relators, ``delta = +-1``, ``cj`` words. Precondition
+      (checked by the replay): ``result`` is the free reduction of
+      ``c * R[i]^eps * c^-1 * prod_j cj * R[j]^delta * cj^-1`` (product in the order of ``others``). Effect: ``R[i]``
+      is replaced by ``result``; if ``result`` is empty, it is deleted from ``R`` (indices after ``i`` drop by one).
+      (The group is unchanged: ``R[i]`` and ``result`` lie in the normal closure of each other and the others.)
+    - ``("eliminate", i, x, e, u, v, s)``: precondition: ``R[i] == u + [e*x] + v`` with ``e = +-1`` and no letter
+      ``+-x`` in ``u`` and ``v``, ``x`` still a generator, and ``s`` is ``reduce(u^-1 v^-1)`` if ``e = 1`` and
+      ``reduce(v u)`` if ``e = -1`` (so that ``x = s`` in the group). Effect: ``R[i]`` is deleted, ``x`` is replaced
+      by ``s`` in all the other relators (and freely reduced), and the generator ``x`` is removed.
+    - ``("renumber", survivors)``: the last move; ``survivors`` is the increasing list of the remaining generators;
+      they become ``1..m`` in this order.
+
+    ``images`` of a generator that was eliminated is its ``s`` with the later eliminations substituted; of a
+    survivor, its new letter. ``preimages[j]`` is the single letter of the old generator that became ``j + 1``.
+    """
+    ngens = int(ngens)
+    rels0 = []
+    for r in rels:
+        r = [int(a) for a in r]
+        if any(a == 0 or abs(a) > ngens for a in r):
+            raise ValueError("relator %s has a letter 0 or a generator outside 1..%d" % (r, ngens))
+        rels0.append(_reduce(r))
+    R = rels0
+    alive = set(range(1, ngens + 1))
+    log = []
+    elim = []  # (x, s) in order
+
+    def canonicalize_all():
+        i = 0
+        while i < len(R):
+            canon, eps, c = _canonical(R[i])
+            if canon != R[i]:
+                log.append(("replace", i, eps, c, [], canon))
+                if canon:
+                    R[i] = canon
+                    i += 1
+                else:
+                    R.pop(i)
+            elif not canon:  # the empty relator
+                log.append(("replace", i, 1, [], [], []))
+                R.pop(i)
+            else:
+                i += 1
+        i = 1
+        while i < len(R):
+            j = next((j for j in range(i) if R[j] == R[i]), None)
+            if j is not None:
+                log.append(("replace", i, 1, [], [(j, -1, [])], []))
+                R.pop(i)
+            else:
+                i += 1
+
+    while True:
+        canonicalize_all()
+        total = sum(len(r) for r in R)
+        best = None
+        for i, r in enumerate(R):
+            counts = {}
+            for a in r:
+                counts[abs(a)] = counts.get(abs(a), 0) + 1
+            for x, cnt in counts.items():
+                if cnt != 1:
+                    continue
+                pos = next(t for t, a in enumerate(r) if abs(a) == x)
+                u, v, e = r[:pos], r[pos + 1 :], (1 if r[pos] > 0 else -1)
+                s = _reduce(_inverse(u) + _inverse(v)) if e == 1 else _reduce(v + u)
+                new_total = total - len(r) + sum(len(q) + sum(1 for a in q if abs(a) == x) * (len(s) - 1) for j, q in enumerate(R) if j != i)
+                key = (new_total, i, x)
+                if best is None or key < best[0]:
+                    best = (key, i, x, e, u, v, s)
+        if best is None or best[0][0] > 2 * total + 10:
+            break
+        _, i, x, e, u, v, s = best
+        log.append(("eliminate", i, x, e, u, v, s))
+        R.pop(i)
+        R[:] = [_substitute(q, x, s) for q in R]
+        alive.discard(x)
+        elim.append((x, s))
+
+    survivors = sorted(alive)
+    newlabel = {g: k + 1 for k, g in enumerate(survivors)}
+    log.append(("renumber", list(survivors)))
+
+    def relabel(w):
+        return [newlabel[abs(a)] * (1 if a > 0 else -1) for a in w]
+
+    new_rels = [relabel(r) for r in R]
+    img = {g: [newlabel[g]] for g in survivors}
+    for x, s in reversed(elim):
+        word = []
+        for a in s:
+            word.extend(img[a] if a > 0 else _inverse(img[-a]))
+        img[x] = _reduce(word)
+    images = [[ZZ(a) for a in img[g]] for g in range(1, ngens + 1)]
+    preimages = [[ZZ(g)] for g in survivors]
+    return [[ZZ(a) for a in r] for r in new_rels], images, preimages, log
