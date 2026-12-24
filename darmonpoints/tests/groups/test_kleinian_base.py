@@ -438,5 +438,26 @@ class TestMatrixAlgebraGroups(unittest.TestCase):
             count("kbase.m2")
 
 
+@isolated
+class TestQalgView(unittest.TestCase):
+    """The membership test that ``order_data`` gets for the maximal order of a qalg algebra."""
+
+    def test_is_in_order(self):
+        from darmonpoints.groups.kleinian.group import _QalgView
+
+        x = polygen(QQ, "x")
+        F = NumberField(x**2 - x + 2, "w")
+        w = F.gen()
+        V = _QalgView(QalgAlgebra(F, -1 - 4 * w, -33 + 12 * w))
+        M = V.maximal_order_matrix()
+        basis = V.order_basis(M)
+        for b in basis:
+            self.assertTrue(V.is_in_order(M, b))
+            self.assertFalse(V.is_in_order(M, b / 2))
+        self.assertTrue(V.is_in_order(M, basis[0] + 3 * basis[1]))
+        self.assertFalse(V.is_in_order(M, basis[0] + basis[1] / 3))
+        count("kbase.qalg_view_is_in_order", 2 * len(basis) + 2)
+
+
 if __name__ == "__main__":
     unittest.main()
