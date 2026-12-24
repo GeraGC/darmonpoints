@@ -178,8 +178,10 @@ def short_vectors(G, bound, maxcount):
     on the Gram matrix ``G`` of ``mpfr`` (entries written as decimal strings). Any PARI exception gives ``[]``
     (as in the old code: a defect, see the report).
 
-    PARI can crash (a signal) instead of raising on a degenerate form. So the form (exactly the decimal strings PARI
-    receives) is first tested for positive definiteness by exact `LDL^T` pivots over `\QQ`: if all pivots are positive
+    A segmentation fault of ``qfminim`` was seen in long test runs; it was traced to PARI's state after an interrupted
+    computation in the same process (a cysignals alarm), not to the form: no form is known to crash a fresh process.
+    As a precaution the form (exactly the decimal strings PARI receives) is first tested for positive definiteness by
+    exact `LDL^T` pivots over `\QQ`: if all pivots are positive
     ``qfminim`` runs in this process, as before; otherwise it runs in a forked child, whose result is returned, with
     ``[]`` if the child raises or is killed. No result changes with respect to the old function.
 

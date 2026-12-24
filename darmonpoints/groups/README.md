@@ -166,7 +166,11 @@ method). Tests: `test_matrix_base.py`, `test_kleinian_base.py`.
 `schema.decode_padic_splitting`) for matrices so far from a splitting that the residuals of the relations have negative
 valuation (the old `util.lift_padic_splitting` let a bare `TypeError` escape): `test_splitting_error.py`.
 
-**`kleinian.basis.short_vectors`.** PARI's `qfminim` can crash instead of raising on a degenerate form. The Gram matrix (the
+**`kleinian.basis.short_vectors`.** A segmentation fault of PARI's `qfminim` seen in long test runs came from PARI's state
+after a computation interrupted by a cysignals alarm (the test helper `with_alarm` now only interrupts in a child
+process), not from the form; no form is known to crash a fresh process. Product code that uses such an alarm
+(`qalg.search.normalizer_element_of_norm`, as the old `quatorder` one) still has this hazard. As a precaution the Gram
+matrix (the
 decimal strings PARI would receive) is tested for positive definiteness by exact `LDL^T` pivots over `QQ`; if all pivots are
 positive `qfminim` runs in-process as before, otherwise in a forked child (`[]` if the child raises or is killed by a signal).
 No result changes. `test_short_vectors_guard.py`.
