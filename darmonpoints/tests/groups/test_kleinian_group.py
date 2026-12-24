@@ -84,7 +84,7 @@ class SameAsOld(KTest):
             G = old_group(case)
             N = new_group(case)
             self.assertEqual(list(G.Ugens), list(N.Ugens), case)
-            self.assertEqual(G._relation_words, N._relation_words, case)
+            self.assertEqual(G._relation_words, N.get_relation_words(), case)
             self.assertEqual(G._simplification_iso, N._simplification_iso, case)
             self.assertEqual(G.F_unit_offset, N.F_unit_offset, case)
             self.assertEqual(len(G._fundom_data), len(N._fundom_data), case)
@@ -123,7 +123,7 @@ class SameAsOld(KTest):
                 G = build_old(case, seed=4242)
                 N = new_from_old(G, seed=None)
             self.assertEqual(list(G.Ugens), list(N.Ugens))
-            self.assertEqual(G._relation_words, N._relation_words)
+            self.assertEqual(G._relation_words, N.get_relation_words())
             count("group.seed_none")
 
     def test_word_problem_every_case(self):
@@ -241,7 +241,7 @@ class PublicDefaults(KTest):
 
     def same_presentation(self, G, N, case):
         self.assertEqual(list(G.Ugens), list(N.Ugens), case)
-        self.assertEqual(G._relation_words, N._relation_words, case)
+        self.assertEqual(G._relation_words, N.get_relation_words(), case)
         self.assertEqual(G._simplification_iso, N._simplification_iso, case)
         self.assertEqual(repr(G._center), repr(N._center), case)
         self.assertEqual(repr(G._fundom_data), repr(N._fundom_data), case)
@@ -279,7 +279,7 @@ class RandomAudit(KTest):
                 G = build_old(case, seed=seed)
                 N = new_from_old(G, seed=seed)
                 self.assertEqual(list(G.Ugens), list(N.Ugens), (case, seed))
-                self.assertEqual(G._relation_words, N._relation_words, (case, seed))
+                self.assertEqual(G._relation_words, N.get_relation_words(), (case, seed))
                 self.assertEqual(G._simplification_iso, N._simplification_iso, (case, seed))
                 rng = rng_of("audit" + case, seed)
                 basis = list(G._get_O_basis())

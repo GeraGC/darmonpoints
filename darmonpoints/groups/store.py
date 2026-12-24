@@ -325,7 +325,18 @@ def export_arithgroup(G, seed=None):
     presentation computed), as a dictionary that can be written as JSON.
     """
     from ..arithgroup import ArithGroup_rationalquaternion
+    from .base import NFArithGroup
+    from .fuchsian import FuchsianGroup
 
+    if isinstance(G, FuchsianGroup):
+        # the groups.fuchsian classes: only layout A of a group over QQ (NFQuaternionGroup is a FuchsianGroup)
+        if isinstance(G, NFArithGroup) or G.layout != "A":
+            raise NotImplementedError(
+                "Only groups of rational quaternion algebras can be exported (layout A of the new classes)"
+            )
+        from . import schema
+
+        return schema.fuchsian_data(G, seed=seed)
     if not isinstance(G, ArithGroup_rationalquaternion):
         raise NotImplementedError(
             "Only groups of rational quaternion algebras can be exported"
@@ -381,11 +392,22 @@ def export_arithgroup(G, seed=None):
     }
 
 
-def import_arithgroup(data, magma=None, validate=True):
+def import_arithgroup(data, magma=None, validate=True, group_class="legacy"):
     r"""
     The ``ArithGroup_rationalquaternion`` described by ``data`` (see export_arithgroup), built
     without Magma. Its magma session is ``magma`` (made lazy) or a new LazyMagma.
+
+    With ``group_class="new"`` the result is a :class:`darmonpoints.groups.fuchsian.FuchsianGroup`
+    (``FuchsianGroup.from_store(data, validate=validate)``; ``magma`` is accepted and ignored). The default
+    ``"legacy"`` is the old class. Any other value is a ``ValueError``.
     """
+    if group_class == "new":
+        from .fuchsian import FuchsianGroup
+
+        _check_kind(data, FUCHSIAN_KIND)
+        return FuchsianGroup.from_store(data, validate=validate)
+    if group_class != "legacy":
+        raise ValueError("group_class must be 'legacy' or 'new', not %r" % (group_class,))
     from ..arithgroup import ArithGroup_rationalquaternion
 
     _check_kind(data, FUCHSIAN_KIND)
@@ -955,6 +977,55 @@ def load_group(p, D, N, roots, grouptype="PSL2", magma=None, order_basis=None):
     return G
 
 
+def _load_new_fuchsian(path, expected_basis):
+    from .fuchsian import FuchsianGroup
+
+    try:
+        return FuchsianGroup.from_store(read_json(path), validate=True, expected_order_basis=expected_basis)
+    except StoredGroupMismatch as e:
+        raise StoredGroupMismatch("%s: %s" % (path, e)) from e
+
+
+def load_fuchsian_new(D, M, roots, grouptype="PSL2", order_basis=None):
+    r"""
+    The stored Fuchsian group of the Eichler order ``EO_<D>_<M>`` found in ``roots`` as a
+    :class:`darmonpoints.groups.fuchsian.FuchsianGroup`, or None if it is not stored. ``order_basis(D, M)``
+    (optional) gives the basis the stored order must span.
+    """
+    path = find(fuchsian_relpath(D, M, grouptype), roots)
+    if path is None:
+        return None
+    expected = order_basis(D, M) if order_basis is not None else None
+    return _load_new_fuchsian(path, expected)
+
+
+def load_parts_new(p, D, N, roots, grouptype="PSL2", order_basis=None):
+    r"""
+    The stored S-arithmetic entry of ``(p, D, N)`` in ``roots`` as ``(record, Gn, Gpn)``: the
+    :class:`darmonpoints.groups.schema.SArithRecord` and the two Fuchsian groups of the new class (levels ``N`` and
+    ``p*N``), or None if it is not stored. The same lookup, missing-file error and order check as
+    :func:`load_group`; no S-arithmetic object is built (that is the work of ``sgroups``).
+    """
+    from . import schema
+
+    path = find(sarith_relpath(p, D, N, grouptype), roots)
+    if path is None:
+        return None
+    data = read_json(path)
+    try:
+        record = schema.read_record(data)
+    except StoredGroupMismatch as e:
+        raise StoredGroupMismatch("%s: %s" % (path, e)) from e
+    groups = []
+    for key, M in (("Gn", N), ("Gpn", p * N)):
+        fpath = find(data["files"][key], roots)
+        if fpath is None:
+            raise StoredGroupMismatch("%s: the file %s of %s is missing" % (path, data["files"][key], key))
+        expected = order_basis(D, M) if order_basis is not None else None
+        groups.append(_load_new_fuchsian(fpath, expected))
+    return record, groups[0], groups[1]
+
+
 def first_difference(a, b, prefix=""):
     r"""
     A description of the first difference between two JSON-like values, or None if they are equal.
@@ -1265,6 +1336,37 @@ class Store:
         """
         return load_group(
             p, D, N, self.roots, grouptype, magma=magma, order_basis=self.order_basis if check_orders else None
+        )
+
+    def load_fuchsian(self, D, M, grouptype="PSL2", check_orders=True):
+        r"""
+        The stored Fuchsian group of ``EO_<D>_<M>`` as a new :class:`~darmonpoints.groups.fuchsian.FuchsianGroup`,
+        or None if it is not stored (see :func:`load_fuchsian_new`). With ``check_orders`` the stored order must
+        be the one of the ``order_basis`` callback.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.store import Store
+            sage: Store(["/nonexistent"]).load_fuchsian(6, 1) is None
+            True
+        """
+        return load_fuchsian_new(
+            D, M, self.roots, grouptype, order_basis=self.order_basis if check_orders else None
+        )
+
+    def load_parts(self, p, D, N, grouptype="PSL2", check_orders=True):
+        r"""
+        ``(SArithRecord, Gn, Gpn)`` of the stored ``(p, D, N)`` with ``Gn`` and ``Gpn`` of the new Fuchsian class, or
+        None if it is not stored (see :func:`load_parts_new`).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.store import Store
+            sage: Store(["/nonexistent"]).load_parts(7, 6, 5) is None
+            True
+        """
+        return load_parts_new(
+            p, D, N, self.roots, grouptype, order_basis=self.order_basis if check_orders else None
         )
 
     def verify(self, G):

@@ -1,7 +1,7 @@
 """The new modules of WP 2a2 import nothing old (``util``, ``arithgroup*``, ``homology*``, ``sarithgroup``, ...) and no
 ``sage.interfaces.gp`` based module of this package: checked in a fresh interpreter with a stub ``darmonpoints``
 package (only ``__path__``), because ``darmonpoints/__init__`` imports the old modules. Plus an AST scan for imports
-inside functions (the only one allowed: the lazy import of ``groups.store`` for ``from_data(validate=True)``).
+inside functions (none is allowed since WP 2a4: ``from_data(validate=True)`` validates with ``groups.schema``).
 """
 import ast
 import os
@@ -17,8 +17,8 @@ PKG = os.path.dirname(darmonpoints.__file__)
 NEW_PACKAGES = {"core", "padic", "fields", "qalg", "groups", "qquadratic"}
 MODULES = ["darmonpoints.groups.base", "darmonpoints.groups.fuchsian", "darmonpoints.groups.fuchsian.domain",
            "darmonpoints.groups.fuchsian._codec", "darmonpoints.groups.fuchsian._worda", "darmonpoints.groups.fuchsian._afuch",
-           "darmonpoints.groups._algdep"]
-FILES = ["groups/base.py", "groups/fuchsian/__init__.py", "groups/fuchsian/domain.py", "groups/fuchsian/_codec.py", "groups/_algdep.py"]
+           "darmonpoints.groups._algdep", "darmonpoints.groups.schema"]
+FILES = ["groups/base.py", "groups/fuchsian/__init__.py", "groups/fuchsian/domain.py", "groups/fuchsian/_codec.py", "groups/_algdep.py", "groups/schema.py"]
 
 CODE = r"""
 import sys, types, json
@@ -63,7 +63,7 @@ class TestIndependence(unittest.TestCase):
         res = json.loads(out.stdout.strip().splitlines()[-1])
         self.assertIn("darmonpoints.util", res["old"])
 
-    def test_no_imports_inside_functions_except_the_lazy_store(self):
+    def test_no_imports_inside_functions(self):
         found = []
         for f in FILES:
             with open(os.path.join(PKG, f)) as fh:
@@ -73,7 +73,7 @@ class TestIndependence(unittest.TestCase):
                     for sub in ast.walk(node):
                         if isinstance(sub, (ast.Import, ast.ImportFrom)) and sub is not node:
                             found.append((f, node.name, ast.unparse(sub)))
-        self.assertEqual(found, [("groups/fuchsian/__init__.py", "from_data", "from ..store import validate_arithgroup")])
+        self.assertEqual(found, [])
         # and no star imports, no gp interface, no magma
         for f in FILES + ["groups/fuchsian/_afuch.pyx", "groups/fuchsian/_worda.pyx"]:
             with open(os.path.join(PKG, f)) as fh:

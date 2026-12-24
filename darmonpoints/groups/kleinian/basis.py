@@ -104,11 +104,84 @@ def _definite_gram(ctx, emb, data, basis, center1, facteur, balance):
     return G
 
 
+def _positive_definite_exact(strings):
+    r"""
+    Whether the symmetric matrix whose entries are the decimal strings ``strings`` (rows of rows) is positive definite,
+    decided exactly: the pivots of its `LDL^T` decomposition over `\QQ` are all positive. A string that is not a finite
+    decimal number makes the answer ``False``.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.groups.kleinian.basis import _positive_definite_exact as pd
+        sage: pd([["2", "1"], ["1", "2"]]), pd([["1", "2"], ["2", "1"]]), pd([["0"]]), pd([["1", "1"], ["1", "1"]])
+        (True, False, False, False)
+        sage: pd([["1", "1"], ["1", "1.0000000000000000000000000001"]]), pd([["nan"]])
+        (True, False)
+    """
+    n = len(strings)
+    try:
+        A = [[gmpy2.mpq(x) for x in row] for row in strings]
+    except ValueError:
+        return False
+    for i in range(n):
+        if A[i][i] <= 0:
+            return False
+        for j in range(i + 1, n):
+            f = A[j][i] / A[i][i]
+            for k in range(i + 1, n):
+                A[j][k] -= f * A[i][k]
+    return True
+
+
+def _qfminim_isolated(Gp, bound_string, maxcount):
+    r"""
+    ``qfminim`` in a forked child: its result as a list of integer vectors, or ``[]`` if the child raises or is killed by
+    a signal (the segfault of PARI on a degenerate form).
+    """
+    import json
+    import os
+
+    rfd, wfd = os.pipe()
+    pid = os.fork()
+    if pid == 0:  # child: never returns into the caller's code
+        status = 1
+        try:
+            os.close(rfd)
+            from sage.libs.pari import pari
+
+            res = pari.qfminim(Gp, pari(bound_string), maxcount, 2)
+            data = json.dumps([[int(c) for c in v] for v in res[2]]).encode()
+            with os.fdopen(wfd, "wb") as out:
+                out.write(data)
+            status = 0
+        except BaseException:  # noqa: BLE001
+            pass
+        finally:
+            os._exit(status)
+    os.close(wfd)
+    chunks = []
+    with os.fdopen(rfd, "rb") as inp:
+        while True:
+            chunk = inp.read(65536)
+            if not chunk:
+                break
+            chunks.append(chunk)
+    _, wait_status = os.waitpid(pid, 0)
+    if not (os.WIFEXITED(wait_status) and os.WEXITSTATUS(wait_status) == 0):
+        return []
+    return [[ZZ(c) for c in v] for v in json.loads(b"".join(chunks).decode())]
+
+
 def short_vectors(G, bound, maxcount):
     r"""
     The vectors `v` (up to sign) with `v^T G v \le` ``bound``, at most ``maxcount`` of them, by PARI's ``qfminim``
     on the Gram matrix ``G`` of ``mpfr`` (entries written as decimal strings). Any PARI exception gives ``[]``
     (as in the old code: a defect, see the report).
+
+    PARI can crash (a signal) instead of raising on a degenerate form. So the form (exactly the decimal strings PARI
+    receives) is first tested for positive definiteness by exact `LDL^T` pivots over `\QQ`: if all pivots are positive
+    ``qfminim`` runs in this process, as before; otherwise it runs in a forked child, whose result is returned, with
+    ``[]`` if the child raises or is killed. No result changes with respect to the old function.
 
     EXAMPLES::
 
@@ -123,7 +196,11 @@ def short_vectors(G, bound, maxcount):
     from sage.libs.pari import pari
 
     n = len(G)
-    Gp = pari.matrix(n, n, [pari(str(G[i][j])) for i in range(n) for j in range(n)])
+    strings = [[str(G[i][j]) for j in range(n)] for i in range(n)]
+    if not _positive_definite_exact(strings):
+        Gp = pari.matrix(n, n, [pari(strings[i][j]) for i in range(n) for j in range(n)])
+        return _qfminim_isolated(Gp, str(bound), maxcount)
+    Gp = pari.matrix(n, n, [pari(strings[i][j]) for i in range(n) for j in range(n)])
     try:
         res = pari.qfminim(Gp, pari(str(bound)), maxcount, 2)
     except Exception:

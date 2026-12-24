@@ -186,10 +186,16 @@ class Enumeration(KTest):
             self.assertGreaterEqual(len(tested), 2)  # the step both grows and shrinks
 
     def test_short_vectors_exception_to_empty(self):
-        """Old defect, ported: every PARI exception becomes ``[]``."""
+        """Old defect, ported: every PARI exception becomes ``[]``. The old function runs in a subprocess (WP 2a4: PARI can
+        crash on a degenerate form; a signal counts as "old gives no vectors")."""
+        from ._sv_helpers import old_short_vectors
+
         with ambient(100):
             for G in ([[mpfr(0)]], [[mpfr(1), mpfr(2)], [mpfr(2), mpfr(1)]], [[mpfr(-1)]]):  # singular, indefinite, negative
-                self.assertEqual(outcome(K._short_vectors, G, mpfr(3), 5), outcome(NB.short_vectors, G, mpfr(3), 5))
+                old = old_short_vectors(G, mpfr(3), 5)
+                self.assertIn(old[0], ("ok", "signal"))
+                if old[0] == "ok":
+                    self.assertEqual(old[1], [])
                 self.assertEqual(NB.short_vectors(G, mpfr(3), 5), [])
         count("enum.short_vectors.exception", 3)
 

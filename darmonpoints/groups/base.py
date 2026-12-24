@@ -631,6 +631,8 @@ class ArithGroup:
                 order = self._order
             else:
                 QA = self.QA
+                if QA is None:
+                    raise NotImplementedError("this group has no qalg algebra (no PARI data): no order to enumerate")
                 order = Order(QA, matrix(QQ, [QA.to_basis(b) for b in basis]).transpose())
             self._cache["basis_order"] = order
         return self._cache["basis_order"]
@@ -958,15 +960,15 @@ class NFArithGroup(ArithGroup):
             sage: NFArithGroup().compute_quadratic_embedding(5)
             Traceback (most recent call last):
             ...
-            AttributeError: ...
+            NotImplementedError: no PARI data for this group (a matrix algebra, or a basis given without its algebra)
         """
+        if self.QA is None:
+            raise NotImplementedError("no PARI data for this group (a matrix algebra, or a basis given without its algebra)")
         F = self.base_ring()
         t = PolynomialRing(F, names="t").gen()
         K = F.extension(t * t - D, names="beta")
         w = module_generators(K)[1]
         wl = K(w).list()
-        if self.QA is None:
-            raise NotImplementedError("no PARI data for a matrix algebra (the old code used _matrix_embedding)")
         x = _qemb.element_with_minpoly(maximal_order(self.QA), w.trace(F), w.norm(F))
         # K.gen() = (w - wl[0]) / wl[1]
         ans = (x - wl[0]) / wl[1]

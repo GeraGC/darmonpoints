@@ -1168,7 +1168,7 @@ class TestIndependence(unittest.TestCase):
                         self.assertNotEqual(first, "darmonpoints", (fn, mod))
                         self.assertFalse(mod.startswith("sage.interfaces"), (fn, mod))
                     elif level == 1:
-                        self.assertIn(first, {"relations", "element", "hyperbolic", "words"} if fn == "matrix.py" else {"words"}, (fn, mod))
+                        self.assertIn(first, {"relations", "element", "hyperbolic", "words", "base"} if fn == "matrix.py" else {"words"}, (fn, mod))
                     else:
                         self.assertEqual(level, 2, (fn, mod))
                         self.assertIn(first, NEW_PACKAGES - {"groups"}, (fn, mod))
