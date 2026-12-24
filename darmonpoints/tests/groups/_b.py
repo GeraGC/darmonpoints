@@ -11,6 +11,8 @@ every group):
 """
 import os
 import random
+import sys
+import time
 
 import sage.all  # noqa: F401
 from sage.all import QQ, QuadraticField, ZZ, polygen, pari
@@ -159,7 +161,33 @@ def same_list(a, b):
 
 
 def with_alarm(seconds, f, *args, **kwargs):
-    """('ok', value) / ('err', class) / ('timeout', None): cysignals alarm, which also stops PARI calls."""
+    """('ok', value) / ('err', class) / ('timeout', None): the call under a cysignals alarm, which also stops PARI.
+
+    An alarm that interrupts a PARI computation can leave PARI in a state in which a later, unrelated call segfaults
+    (seen with ``qfminim`` after interrupting the old ``compute_quadratic_embedding``). So the call is first tried in a
+    forked child, which is the only process that is ever interrupted; a call that finishes there is repeated here (same
+    random state, so the same result). A child that dies before the alarm time is an error. ``f`` must not have effects outside the process; a keyword ``outfile`` is
+    replaced by ``os.devnull`` in the trial.
+    """
+    trial = dict(kwargs)
+    if "outfile" in trial:
+        trial["outfile"] = os.devnull
+    start = time.monotonic()
+    status = _trial_in_child(seconds, f, args, trial)
+    if status not in ("ok", "err", "timeout") and time.monotonic() - start >= seconds:
+        status = "timeout"  # the interrupt itself can crash the computation (seen with the same old call)
+    if status == "timeout":
+        return ("timeout", None)
+    if status not in ("ok", "err"):
+        raise AssertionError("the trial of %r in a child process died (%r)" % (f, status))
+    # the margin only guards against a hang: an interrupt here would damage this process, so it is an error
+    result = _alarmed(10 * seconds + 60, f, args, kwargs)
+    if result[0] == "timeout":
+        raise AssertionError("%r finished in the trial but not here" % (f,))
+    return result
+
+
+def _alarmed(seconds, f, args, kwargs):
     from cysignals.alarm import AlarmInterrupt, alarm, cancel_alarm
     from cysignals.signals import init_cysignals
 
@@ -174,3 +202,26 @@ def with_alarm(seconds, f, *args, **kwargs):
         return ("timeout", None)
     except Exception as e:  # noqa: BLE001
         return ("err", type(e))
+
+
+def _trial_in_child(seconds, f, args, kwargs):
+    """'ok' / 'err' / 'timeout' of ``_alarmed`` run in a forked child; anything else: the child died."""
+    sys.stdout.flush()
+    sys.stderr.flush()
+    rfd, wfd = os.pipe()
+    pid = os.fork()
+    if pid == 0:
+        status = b"died"
+        try:
+            os.close(rfd)
+            status = _alarmed(seconds, f, args, kwargs)[0].encode()
+        except BaseException as e:  # noqa: BLE001 (e.g. cysignals SignalError)
+            status = type(e).__name__.encode()
+        finally:
+            os.write(wfd, status)
+            os._exit(0)
+    os.close(wfd)
+    with os.fdopen(rfd, "rb") as inp:
+        status = inp.read().decode()
+    os.waitpid(pid, 0)
+    return status
