@@ -1005,6 +1005,11 @@ def load_parts_new(p, D, N, roots, grouptype="PSL2", order_basis=None):
     :class:`darmonpoints.groups.schema.SArithRecord` and the two Fuchsian groups of the new class (levels ``N`` and
     ``p*N``), or None if it is not stored. The same lookup, missing-file error and order check as
     :func:`load_group`; no S-arithmetic object is built (that is the work of ``sgroups``).
+
+    ``StoredGroupMismatch`` if the record does not agree with the request (``p``, ``D``, ``N``) or with the two groups
+    (their algebra, discriminant, levels ``N`` and ``p*N``, and the orders ``Gn_O_basis`` and ``Gpn_O_basis``).
+    **Not checked here:** ``wp``, ``BT_reps`` and ``padic_splitting`` need the S-arithmetic structure; whoever builds
+    it from these parts must validate them (the checks of :func:`validate_sarithgroup`).
     """
     from . import schema
 
@@ -1016,6 +1021,11 @@ def load_parts_new(p, D, N, roots, grouptype="PSL2", order_basis=None):
         record = schema.read_record(data)
     except StoredGroupMismatch as e:
         raise StoredGroupMismatch("%s: %s" % (path, e)) from e
+    if not isinstance(record, schema.SArithRecord):
+        raise StoredGroupMismatch("%s: not the data of an S-arithmetic group" % path)
+    for name, stored, asked in (("p", record.p, p), ("discriminant", record.discriminant, D), ("level", record.level, N)):
+        if stored != asked:
+            raise StoredGroupMismatch("%s: the stored %s is %s, not %s" % (path, name, stored, asked))
     groups = []
     for key, M in (("Gn", N), ("Gpn", p * N)):
         fpath = find(data["files"][key], roots)
@@ -1023,6 +1033,19 @@ def load_parts_new(p, D, N, roots, grouptype="PSL2", order_basis=None):
             raise StoredGroupMismatch("%s: the file %s of %s is missing" % (path, data["files"][key], key))
         expected = order_basis(D, M) if order_basis is not None else None
         groups.append(_load_new_fuchsian(fpath, expected))
+    for key, H, M, stored_basis in (("Gn", groups[0], N, record.Gn_O_basis), ("Gpn", groups[1], p * N, record.Gpn_O_basis)):
+        if tuple(H.B.invariants()) != record.abtuple:
+            raise StoredGroupMismatch("%s: %s is not in the quaternion algebra %s" % (path, key, record.abtuple))
+        if H.discriminant != D or H.level != M:
+            raise StoredGroupMismatch(
+                "%s: %s has discriminant %s and level %s, not %s and %s" % (path, key, H.discriminant, H.level, D, M)
+            )
+        try:
+            same_order = H.B.quaternion_order(list(stored_basis)) == H.O
+        except (TypeError, ValueError, ArithmeticError) as e:
+            raise StoredGroupMismatch("%s: the stored order of %s is not an order: %s" % (path, key, e)) from e
+        if not same_order:
+            raise StoredGroupMismatch("%s: the order of %s is not the stored one" % (path, key))
     return record, groups[0], groups[1]
 
 

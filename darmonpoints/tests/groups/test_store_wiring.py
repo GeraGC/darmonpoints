@@ -14,6 +14,7 @@ import random
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 import sage.all  # noqa: F401
 from sage.all import QQ, ZZ
@@ -108,7 +109,8 @@ def assert_same_words(tc, label, data, old, new, n=NRANDOM):
             i = r.randrange(len(new.Ugens))
             q = q * (new.Ugens[i] if r.random() < 0.5 else new.Ugens[i] ** -1)
         inputs.append(q)
-    for q in inputs:
+    nrandom = 0  # random products compared (skipped ones are not counted)
+    for pos, q in enumerate(inputs):
         tr = {}
         try:
             wn = new.get_word_rep(q, _trace=tr, _max_steps=20000)
@@ -122,10 +124,12 @@ def assert_same_words(tc, label, data, old, new, n=NRANDOM):
         tc.assertEqual(wo, wn, (label, q))
         tc.assertIn(multiply_out(wn, new.Ugens, one), (q, -q))
         count("store_wiring.words")
+        nrandom += pos >= len(inputs) - n
     if chk:
         for s, w in zip(chk["samples"], chk["words"]):
             tc.assertEqual(new.get_word_rep(decode_quaternion(new.B, s)), [int(i) for i in w], label)
             count("store_wiring.recorded_words")
+    return nrandom
 
 
 class TestImportNew(unittest.TestCase):
@@ -188,7 +192,7 @@ class TestImportNew(unittest.TestCase):
             old = store.import_arithgroup(data)
             new = store.import_arithgroup(data, group_class="new")
             assert_same_group(self, "v1:" + label_of(path), old, new)
-            assert_same_words(self, "v1:" + label_of(path), data, old, new, n=40)
+            self.assertGreaterEqual(assert_same_words(self, "v1:" + label_of(path), data, old, new), 200)
             self.assertEqual(store.payload(store.export_arithgroup(new)), store.payload(store.export_arithgroup(old)))
             n += 1
         self.assertEqual(n, 11)
@@ -213,6 +217,14 @@ class TestExport(unittest.TestCase):
             n += 1
         self.assertEqual(n, 11)
         count("store_wiring.exports", n)
+
+    def test_seed_is_recorded(self):
+        label, data, old = stored_fuchsian()[0]
+        new = store.import_arithgroup(data, group_class="new")
+        self.assertEqual(store.export_arithgroup(new, seed=12345)["header"]["seed"], 12345)
+        self.assertEqual(store.export_arithgroup(old, seed=12345)["header"]["seed"], 12345)
+        self.assertIsNone(store.export_arithgroup(new)["header"]["seed"])
+        count("store_wiring.seed", 3)
 
     def test_not_exportable(self):
         label, data, old = stored_fuchsian()[0]
@@ -248,6 +260,24 @@ class TestFromStore(unittest.TestCase):
         a, b = FuchsianGroup.from_store(rec), FuchsianGroup.from_store(self.data)
         assert_same_group(self, self.label, self.old, a)
         assert_same_group(self, self.label, self.old, b)
+
+    def test_word_prec_is_honoured(self):
+        from darmonpoints.groups import fuchsian
+
+        self.assertEqual(FuchsianGroup.from_store(self.data).word_prec, 800)
+        G = FuchsianGroup.from_store(self.data, word_prec=300)
+        self.assertEqual(G.word_prec, 300)
+        seen = []
+
+        def spy(*args, **kwds):
+            seen.append(kwds["realprec"])
+            return real(*args, **kwds)
+
+        real = fuchsian.word_rep_angular
+        with mock.patch.object(fuchsian, "word_rep_angular", spy):
+            G.get_word_rep(G.Ugens[0])
+        self.assertEqual(seen, [300])
+        count("store_wiring.word_prec", 3)
 
     def test_wrong_kind_and_non_data(self):
         with self.assertRaises(StoredGroupMismatch):
@@ -409,7 +439,8 @@ class TestStoreObject(unittest.TestCase):
             assert_same_group(self, "sarith %s Gpn" % ((p, D, N),), old.small_group(), Gpn)
             # the record is the stored S-arithmetic data
             self.assertEqual(record.to_data(), store.read_json(store.find(store.sarith_relpath(p, D, N), [STORE])))
-            assert_same_words(self, "sarith %s Gpn" % ((p, D, N),), old.small_group()._stored_data, old.small_group(), Gpn, n=20)
+            for name, H, K in (("Gn", old.large_group(), Gn), ("Gpn", old.small_group(), Gpn)):
+                self.assertGreaterEqual(assert_same_words(self, "sarith %s %s" % ((p, D, N), name), H._stored_data, H, K), 200)
             count("store_wiring.load_parts_levels")
         self.assertIsNone(S.load_parts(7, 6, 11))
         self.assertIsNone(store.Store([]).load_parts(7, 6, 5))
@@ -421,6 +452,62 @@ class TestStoreObject(unittest.TestCase):
         self.assertEqual(int(Gn.level), 5)
         self.assertEqual(int(Gpn.level), 35)
         self.assertNotEqual(Gn.level, Gpn.level)
+
+    def test_load_parts_rejects_inconsistent_record(self):
+        """A record that disagrees with the request or with the two groups is refused by ``load_parts`` as by
+        ``load_group``, with or without the order callback."""
+        src = store.find(store.sarith_relpath(7, 6, 5), unrestricted_roots())
+        good = store.read_json(src)
+        other = store.read_json(store.find(store.sarith_relpath(5, 6, 1), [STORE]))
+
+        def setk(key, value):
+            return lambda d: d.__setitem__(key, value)
+
+        def files(gn, gpn):
+            def f(d):
+                d["files"] = {"Gn": good["files"][gn], "Gpn": good["files"][gpn]}
+
+            return f
+
+        def gpn_is_gn(d):  # file and order agree with each other: only the level tells
+            files("Gn", "Gn")(d)
+            d["Gpn_O_basis"] = good["Gn_O_basis"]
+
+        cases = [
+            ("p", setk("p", 11), "the stored p is 11"),
+            ("level", setk("level", 35), "the stored level is 35"),
+            ("discriminant", setk("discriminant", 10), "the stored discriminant is 10"),
+            ("abtuple", setk("abtuple", ["10", "13"]), "not in the quaternion algebra"),
+            ("Gn_O_basis", setk("Gn_O_basis", good["Gpn_O_basis"]), "order of Gn is not the stored one"),
+            ("Gpn_O_basis", setk("Gpn_O_basis", good["Gn_O_basis"]), "order of Gpn is not the stored one"),
+            ("Gn_O_basis not an order", setk("Gn_O_basis", good["Gn_O_basis"][:2]), "is not an order"),
+            ("files swapped", files("Gpn", "Gn"), "Gn has discriminant 6 and level 35"),
+            ("Gpn is the file of Gn", files("Gn", "Gn"), "Gpn has discriminant 6 and level 5"),
+            ("Gpn is Gn, order too", gpn_is_gn, "Gpn has discriminant 6 and level 5"),
+            ("Gpn of another level", lambda d: d["files"].__setitem__("Gpn", other["files"]["Gpn"]), "Gpn has discriminant 6 and level 5"),
+        ]
+        for name, tamper, message in cases:
+            d = copy.deepcopy(good)
+            tamper(d)
+            tmp = tempfile.mkdtemp()
+            try:
+                os.makedirs(os.path.join(tmp, "sarith", "7_6_5"))
+                with gzip.open(os.path.join(tmp, "sarith", "7_6_5", "PSL2.json.gz"), "wt") as fh:
+                    json.dump(d, fh)
+                S = store.Store([tmp, STORE])
+                with self.assertRaises(StoredGroupMismatch, msg=name) as e:
+                    S.load_parts(7, 6, 5)
+                self.assertIn(message, str(e.exception), name)
+                self.assertIn("PSL2.json.gz", str(e.exception), name)
+                with self.assertRaises(StoredGroupMismatch, msg=name):
+                    S.load_parts(7, 6, 5, check_orders=False)
+                # the old function refuses it too (a basis of the wrong length: Sage's ValueError)
+                old_error = ValueError if name == "Gn_O_basis not an order" else StoredGroupMismatch
+                with self.assertRaises(old_error, msg=("old", name)):
+                    store.load_group(7, 6, 5, [tmp, STORE])
+            finally:
+                shutil.rmtree(tmp)
+            count("store_wiring.load_parts_inconsistent")
 
     def test_load_parts_order_check_and_missing_file(self):
         S0 = store.Store(unrestricted_roots())
