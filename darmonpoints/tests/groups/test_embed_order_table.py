@@ -11,8 +11,7 @@ import unittest
 import sage.all  # noqa: F401
 
 from ._embed_table import CASES, classify
-from . import _rng_guard
-from ._h2 import count, dump_counts
+from ._kleinian_helpers import count, dump_counts, isolated
 from .test_base_ii import big_subjects
 
 TABLE = {
@@ -109,12 +108,7 @@ TABLE = {
 }
 
 
-def setUpModule():
-    _rng_guard.save('embtab')
-
-
 def tearDownModule():
-    _rng_guard.restore('embtab')
     dump_counts("test_embed_order_table")
 
 
@@ -122,6 +116,7 @@ def key(t):
     return (t[0],) if t[0] == "ok" else (t[0], t[1], t[2][:30])
 
 
+@isolated
 class TestEmbedOrderErrorTable(unittest.TestCase):
     def test_every_row(self):
         seen = 0

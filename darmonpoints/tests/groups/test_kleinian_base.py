@@ -1,4 +1,5 @@
-"""WP 2a4 (b): ``KleinianGroup`` derives from ``groups.base.NFArithGroup``. The group of an order (``from_order``) against
+"""WP 2a4 (b): (every test runs in a forked child, like the other Kleinian modules: the old groups draw random Eichler orders from PARI's shared generator, and a test must leave its state as it found it, so that the per-function counts of the modules after it do not change)
+``KleinianGroup`` derives from ``groups.base.NFArithGroup``. The group of an order (``from_order``) against
 the old ``ArithGroup_nf_kleinian`` built on the same order basis with the same seed (bit for bit), and the arithmetic it
 inherits (``element_of_norm``, ``non_positive_unit``, ``compute_quadratic_embedding``, ``embed_order``) against the old.
 
@@ -31,9 +32,7 @@ from darmonpoints.groups.words import multiply_out
 from darmonpoints.qalg.algebra import QuaternionAlgebra as QalgAlgebra
 from darmonpoints.qalg.orders import order_from_basis
 
-from . import _rng_guard
-from ._h2 import count, dump_counts
-from ._kleinian_helpers import SEED, TIMEOUT, fixed_seed
+from ._kleinian_helpers import SEED, TIMEOUT, count, dump_counts, fixed_seed, isolated
 
 x = polygen(QQ)
 
@@ -61,12 +60,7 @@ CASES = {
 _CACHE = {}
 
 
-def setUpModule():
-    _rng_guard.save('kbase')
-
-
 def tearDownModule():
-    _rng_guard.restore('kbase')
     dump_counts("test_kleinian_base")
 
 
@@ -107,6 +101,7 @@ def outcome(fn, *a, **k):
         return ("err", type(e), str(e))
 
 
+@isolated
 class TestDerivation(unittest.TestCase):
     def test_class_and_mro(self):
         self.assertTrue(issubclass(KleinianGroup, NFArithGroup))
@@ -209,6 +204,7 @@ class TestDerivation(unittest.TestCase):
         count("kbase.gens")
 
 
+@isolated
 class TestArithmetic(unittest.TestCase):
     def test_element_of_norm_equals_old(self):
         for name in ("qr2", "d7", "d7_l3", "cubic"):
@@ -364,6 +360,7 @@ class TestArithmetic(unittest.TestCase):
         count("kbase.embed_order_p2")
 
 
+@isolated
 class TestExplicitBasis(unittest.TestCase):
     """C7: a group built from an explicit basis (no qalg algebra) keeps the shortcut of ``element_of_norm`` and
     ``non_positive_unit``; everything that needs the PARI data raises ``NotImplementedError`` with a message (not
@@ -414,6 +411,7 @@ class TestExplicitBasis(unittest.TestCase):
             count("kbase.explicit_not_implemented")
 
 
+@isolated
 class TestMatrixAlgebraGroups(unittest.TestCase):
     """M_2(F) (explicit basis, the cases of ``test_kleinian_group``): derivation, members from the base."""
 

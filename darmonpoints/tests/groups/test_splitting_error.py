@@ -13,18 +13,12 @@ from darmonpoints.core.errors import PrecisionError, SplittingError
 from darmonpoints.groups import schema
 from darmonpoints.qalg import splitting as sp
 
-from . import _rng_guard
 from ._h2 import count, dump_counts
 
 SEED = 20261224
 
 
-def setUpModule():
-    _rng_guard.save('sperr')
-
-
 def tearDownModule():
-    _rng_guard.restore('sperr')
     dump_counts("test_splitting_error")
 
 

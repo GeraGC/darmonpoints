@@ -12,19 +12,13 @@ from sage.all import QQ, ZZ, matrix, set_random_seed
 from darmonpoints.groups.base import ArithGroup
 from darmonpoints.groups.element import GroupElement
 
-from . import _rng_guard
 from ._h2 import count, dump_counts
 from ._mx import fresh_pair, new_group, old_group, outcome
 
 LEVELS = [1, 2, 5, 6, 11, 15, 55]
 
 
-def setUpModule():
-    _rng_guard.save('mbase')
-
-
 def tearDownModule():
-    _rng_guard.restore('mbase')
     dump_counts("test_matrix_base")
 
 
