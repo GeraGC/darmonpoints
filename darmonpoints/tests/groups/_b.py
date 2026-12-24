@@ -11,6 +11,8 @@ every group):
 """
 import os
 import random
+import select
+import signal
 import sys
 import time
 
@@ -160,6 +162,9 @@ def same_list(a, b):
     return [list(x) for x in a] == [list(x) for x in b]
 
 
+TRIAL_GRACE = 60
+
+
 def with_alarm(seconds, f, *args, **kwargs):
     """('ok', value) / ('err', class) / ('timeout', None): the call under a cysignals alarm, which also stops PARI.
 
@@ -205,7 +210,14 @@ def _alarmed(seconds, f, args, kwargs):
 
 
 def _trial_in_child(seconds, f, args, kwargs):
-    """'ok' / 'err' / 'timeout' of ``_alarmed`` run in a forked child; anything else: the child died."""
+    """'ok' / 'err' / 'timeout' of ``_alarmed`` run in a forked child; anything else: the child died. A child that is
+    still busy ``TRIAL_GRACE`` seconds after the alarm time (an interrupt can also leave it deadlocked) is killed.
+
+    The child drops the parent's pexpect interfaces (``gp``, used by the old code): sharing their pipes would break the
+    parent's session. It starts its own and quits them before leaving.
+    """
+    from sage.interfaces.quit import expect_objects, invalidate_all
+
     sys.stdout.flush()
     sys.stderr.flush()
     rfd, wfd = os.pipe()
@@ -214,14 +226,29 @@ def _trial_in_child(seconds, f, args, kwargs):
         status = b"died"
         try:
             os.close(rfd)
+            invalidate_all()
             status = _alarmed(seconds, f, args, kwargs)[0].encode()
         except BaseException as e:  # noqa: BLE001 (e.g. cysignals SignalError)
             status = type(e).__name__.encode()
         finally:
-            os.write(wfd, status)
-            os._exit(0)
+            try:
+                os.write(wfd, status)
+                os.close(wfd)
+                signal.alarm(10)  # default action (termination) if quitting hangs
+                signal.signal(signal.SIGALRM, signal.SIG_DFL)
+                # not expect_quitall: it also kills every process the parent has spawned
+                for ref in expect_objects:
+                    if ref() is not None and ref()._expect is not None:
+                        ref().quit()
+            finally:
+                os._exit(0)
     os.close(wfd)
-    with os.fdopen(rfd, "rb") as inp:
-        status = inp.read().decode()
+    status = ""
+    if select.select([rfd], [], [], seconds + TRIAL_GRACE)[0]:
+        status = os.read(rfd, 256).decode()
+    else:
+        os.kill(pid, signal.SIGKILL)
+        status = "hung"
+    os.close(rfd)
     os.waitpid(pid, 0)
     return status

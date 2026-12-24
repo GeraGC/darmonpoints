@@ -6,6 +6,7 @@ import unittest
 
 import sage.all  # noqa: F401
 
+from . import _b
 from ._b import with_alarm
 
 
@@ -42,6 +43,25 @@ def die_after_the_alarm(parent):
         signal.signal(signal.SIGALRM, signal.SIG_IGN)
         time.sleep(1.5)
         os._exit(3)
+
+
+def hang_after_the_alarm(parent):
+    import signal
+    import time
+
+    if os.getpid() != parent:
+        signal.signal(signal.SIGALRM, signal.SIG_IGN)
+        time.sleep(30)
+
+
+def use_gp(path):
+    """A call through Sage's pexpect ``gp`` (as the old code does); records the pid of the gp process used."""
+    from sage.interfaces.gp import gp
+
+    v = gp("21 * 2")
+    with open(path, "a") as f:
+        f.write("%d\n" % gp.pid())
+    return int(str(v))
 
 
 class TestWithAlarm(unittest.TestCase):
@@ -86,6 +106,28 @@ class TestWithAlarm(unittest.TestCase):
 
     def test_a_trial_crashed_by_the_interrupt_is_a_timeout(self):
         self.assertEqual(with_alarm(1, die_after_the_alarm, os.getpid()), ("timeout", None))
+
+    def test_a_hung_trial_is_killed(self):
+        import time
+
+        grace, _b.TRIAL_GRACE = _b.TRIAL_GRACE, 1
+        try:
+            start = time.monotonic()
+            self.assertEqual(with_alarm(1, hang_after_the_alarm, os.getpid()), ("timeout", None))
+            self.assertLess(time.monotonic() - start, 15)
+        finally:
+            _b.TRIAL_GRACE = grace
+
+    def test_the_trial_does_not_share_the_pexpect_interfaces(self):
+        from sage.interfaces.gp import gp
+
+        x = gp("5")  # a variable of the parent's session
+        p, pid = self.path(), gp.pid()
+        self.assertEqual(with_alarm(20, use_gp, p), ("ok", 42))
+        trial, here = self.pids(p)
+        self.assertNotEqual(trial, here)
+        self.assertEqual((here, gp.pid()), (pid, pid))  # the parent's gp was neither used up nor killed
+        self.assertEqual(int(x + 1), 6)  # the parent's session and its variables are intact
 
 
 if __name__ == "__main__":
