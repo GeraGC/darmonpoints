@@ -227,6 +227,9 @@ def _trial_in_child(seconds, f, args, kwargs):
         try:
             os.close(rfd)
             invalidate_all()
+            for ref in expect_objects:  # Sage keeps gp's variable counter: the new session would index past its vector
+                if hasattr(ref(), "_Gp__var_store_len"):
+                    ref()._Gp__seq = ref()._Gp__var_store_len = 0
             status = _alarmed(seconds, f, args, kwargs)[0].encode()
         except BaseException as e:  # noqa: BLE001 (e.g. cysignals SignalError)
             status = type(e).__name__.encode()

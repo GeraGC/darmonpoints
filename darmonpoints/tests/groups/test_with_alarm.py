@@ -122,12 +122,14 @@ class TestWithAlarm(unittest.TestCase):
         from sage.interfaces.gp import gp
 
         x = gp("5")  # a variable of the parent's session
+        keep = [gp(i) for i in range(1100)]  # past the initial length of gp's variable vector
         p, pid = self.path(), gp.pid()
         self.assertEqual(with_alarm(20, use_gp, p), ("ok", 42))
         trial, here = self.pids(p)
         self.assertNotEqual(trial, here)
         self.assertEqual((here, gp.pid()), (pid, pid))  # the parent's gp was neither used up nor killed
-        self.assertEqual(int(x + 1), 6)  # the parent's session and its variables are intact
+        self.assertEqual(int(str(keep[-1])), 1099)
+        self.assertEqual(int(str(x + 1)), 6)  # the parent's session and its variables are intact
 
 
 if __name__ == "__main__":
