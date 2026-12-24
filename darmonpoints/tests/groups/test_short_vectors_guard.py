@@ -281,5 +281,17 @@ class TestKleinianCases(unittest.TestCase):
         count("guard.kleinian_child_path", len(children))
 
 
+class TestOldSide(unittest.TestCase):
+    def test_old_function_is_the_one_of_this_tree(self):
+        import os
+
+        import darmonpoints
+
+        from ._sv_helpers import old_module_file
+
+        expected = os.path.join(os.path.dirname(darmonpoints.__file__), "kleinian.py")
+        self.assertEqual(os.path.realpath(old_module_file()), os.path.realpath(expected))
+
+
 if __name__ == "__main__":
     unittest.main()
