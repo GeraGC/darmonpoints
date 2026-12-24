@@ -48,14 +48,27 @@ EXAMPLES::
     True
 """
 
+from itertools import product
+
 from sage.arith.functions import lcm
 from sage.matrix.constructor import Matrix as matrix
 from sage.misc.misc_c import prod
+from sage.misc.verbose import verbose
 from sage.modules.free_module import FreeModule_generic
+from sage.modules.free_module_element import vector
 from sage.rings.integer import Integer
 from sage.rings.integer_ring import Z as ZZ
+from sage.rings.padics.factory import Qp
+from sage.rings.polynomial.polynomial_ring_constructor import PolynomialRing
 from sage.rings.rational_field import Q as QQ
 
+from ..core.errors import EmbeddingError
+from ..core.logging import fwrite
+from ..fields.numfield import find_the_unit_of, module_generators
+from ..qalg import embeddings as _qemb
+from ..qalg import search as _qsearch
+from ..qalg.orders import Order, maximal_order
+from ._algdep import our_algdep
 from .element import GroupElement
 from .relations import (
     RelationLattice,
@@ -65,9 +78,9 @@ from .relations import (
     decompose_into_commutators,
     weight_in_relation_lattice,
 )
-from .words import enumerate_words
+from .words import cantor_diagonal, enumerate_words
 
-__all__ = ["ArithGroup"]
+__all__ = ["ArithGroup", "NFArithGroup"]
 
 
 class ArithGroup:
@@ -96,6 +109,8 @@ class ArithGroup:
         self._lattice_builds = 0
         self._rel_words = ()
         self._cache = {}
+        self.QA = None  # the qalg algebra (with its PARI data), set with the order
+        self._order = None  # the qalg Order
 
     # ---- relation words and the cached lattice ----
 
@@ -592,6 +607,614 @@ class ArithGroup:
         """
         return max(c.denominator().valuation(l) for c in self._quaternion_to_list(x))
 
+    # ---- elements of given norm, units, Atkin-Lehner candidates ----
+
+    def _basis_order(self):
+        r"""
+        The :class:`~darmonpoints.qalg.orders.Order` whose ``basis()`` is exactly the ``Z``-basis :meth:`_get_O_basis`
+        (the enumerations of the old code run over that basis, in that order; for a stored group it is not the echelon
+        basis of ``self._order``).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.base import ArithGroup
+            sage: from darmonpoints.qalg.algebra import QuaternionAlgebra as QA
+            sage: from darmonpoints.qalg.orders import maximal_order
+            sage: Q = QA(QQ, -1, 3); O = maximal_order(Q)
+            sage: G = ArithGroup(); G.F = QQ; G.B = Q.B; G.QA = Q; G._set_order(None, O.basis()[::-1], O, 6)
+            sage: G._basis_order().basis() == O.basis()[::-1], G._basis_order() is G._basis_order()
+            (True, True)
+        """
+        if "basis_order" not in self._cache:
+            basis = self._get_O_basis()
+            if self._order is not None and list(self._order.basis()) == basis:
+                order = self._order
+            else:
+                QA = self.QA
+                order = Order(QA, matrix(QQ, [QA.to_basis(b) for b in basis]).transpose())
+            self._cache["basis_order"] = order
+        return self._cache["basis_order"]
+
+    def fix_sign(self, x, N):
+        r"""
+        ``x`` times a unit of the order, if needed, so that the sign of its reduced norm at the split real place is
+        the one required (see ``FuchsianGroup.fix_sign``; the old ``_fix_sign``). Defined by the Fuchsian groups.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.base import ArithGroup
+            sage: ArithGroup().fix_sign(1, 1)
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: ...
+        """
+        raise NotImplementedError("%s has no fix_sign" % type(self).__name__)
+
+    def element_of_norm(self, N, use_magma=True, return_all=False, radius=-1, max_elements=-1, force_sign=None):
+        r"""
+        An element of the order of reduced norm ``N`` (over `\QQ`; the number-field version is
+        :meth:`NFArithGroup.element_of_norm`).
+
+        - ``use_magma=True`` (the old default; no Magma is used any more) is the PARI search of
+          :func:`darmonpoints.qalg.search.element_of_norm` (an element whose reduced norm generates `(N)`), then
+          ``fix_sign`` if ``force_sign`` (default: unless the group is projective, ``"P"`` in the group type);
+          ``radius``, ``max_elements`` and ``force_sign`` are used only by the other branch (``force_sign`` is
+          ignored there, as in the old code);
+        - ``use_magma=False`` is the long enumeration over the `\ZZ`-basis of the order
+          (:func:`darmonpoints.qalg.search.enumerate_elements_of_norm`): the first element of reduced norm exactly
+          ``N`` found, or with ``return_all`` the list of those found (at most ``max_elements``, boxes up to size
+          ``radius``). When nothing is found within ``radius`` it raises ``SearchExhaustedError`` (a
+          ``RuntimeError``, as the old ``RuntimeError("Not found")``).
+
+        The answer is cached per group object, keyed on **all** the arguments (the old cache was keyed on ``N``,
+        ``return_all`` and ``max_elements`` only, so that a second call with another ``use_magma``, ``radius`` or
+        ``force_sign`` returned the first answer: named deviation). A list is returned as a fresh copy.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.base import ArithGroup
+            sage: from darmonpoints.qalg.algebra import QuaternionAlgebra as QA
+            sage: from darmonpoints.qalg.orders import maximal_order
+            sage: Q = QA(QQ, -1, -1); O = maximal_order(Q)
+            sage: G = ArithGroup(); G.F = QQ; G.B = Q.B; G.QA = Q; G._grouptype = "PSL2"; G._set_order(None, O.basis(), O, 2)
+            sage: G.element_of_norm(5, use_magma=False).reduced_norm()
+            5
+            sage: [x.reduced_norm() for x in G.element_of_norm(5, use_magma=False, return_all=True, max_elements=2)]
+            [5, 5]
+        """
+        N = ZZ(N)
+        key = ("element_of_norm", N, use_magma, return_all, radius, max_elements, force_sign)
+        if key not in self._cache:
+            if force_sign is None:
+                force_sign = "P" not in self._grouptype
+            if use_magma:
+                candidate = _qsearch.element_of_norm(self._order, N)
+                if force_sign:
+                    candidate = self.fix_sign(candidate, N)
+                ans = [candidate] if return_all else candidate
+            else:
+                verbose("Doing long enumeration...")
+                ans = _qsearch.enumerate_elements_of_norm(
+                    self._basis_order(), N, radius=radius, max_elements=max_elements, return_all=return_all
+                )
+            self._cache[key] = ans
+        ans = self._cache[key]
+        return list(ans) if return_all else ans
+
+    def non_positive_unit(self, radius=-1):
+        r"""
+        An element of reduced norm `-1` of the order, by enumeration over the `\ZZ`-basis (boxes of size `M`, up to
+        ``radius``; ``None`` if none is found within ``radius``; with ``radius=-1`` the search does not stop). Cached
+        per group and ``radius`` (the old cache ignored ``radius``: named deviation).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.base import ArithGroup
+            sage: from darmonpoints.qalg.algebra import QuaternionAlgebra as QA
+            sage: from darmonpoints.qalg.orders import maximal_order
+            sage: Q = QA(QQ, 2, 3); O = maximal_order(Q)   # (2, 3) is ramified at 2, 3 (and not at infinity): norm -1 exists
+            sage: G = ArithGroup(); G.F = QQ; G.B = Q.B; G.QA = Q; G._set_order(None, O.basis(), O, 6)
+            sage: G.non_positive_unit(radius=1) is None
+            True
+        """
+        key = ("non_positive_unit", radius)
+        if key not in self._cache:
+            v = self._get_O_basis()
+            verbose("Doing long enumeration...")
+            ans = None
+            M = 0
+            while M != radius and ans is None:
+                M += 1
+                for a0, an in product(range(M), product(range(-M + 1, M), repeat=len(v) - 1)):
+                    candidate = self.B(sum(ai * vi for ai, vi in zip([a0] + list(an), v)))
+                    if candidate.reduced_norm() == -1:
+                        ans = candidate
+                        break
+            self._cache[key] = ans
+        return self._cache[key]
+
+    def wp_candidates(self, p, ideal_p, **kwargs):
+        r"""
+        The generator of candidates for the Atkin-Lehner element at `p` (the old ``generate_wp_candidates``):
+        the products `v_1 t v_2`, with `t` the initial elements of norm ``ideal_p`` (one, from
+        :meth:`element_of_norm`) and `(v_1, v_2)` running over the pairs of :meth:`enumerate_elements` in the
+        Cantor-diagonal order. ``RuntimeError`` (at the first ``next``) if no initial element is found.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.base import ArithGroup
+            sage: from darmonpoints.groups.element import GroupElement
+            sage: from darmonpoints.qalg.algebra import QuaternionAlgebra as QA
+            sage: from darmonpoints.qalg.orders import maximal_order
+            sage: Q = QA(QQ, -1, -1); O = maximal_order(Q)
+            sage: G = ArithGroup(); G.F = QQ; G.B = Q.B; G.QA = Q; G._grouptype = "PSL2"; G._set_order(None, O.basis(), O, 2)
+            sage: G._gens = [GroupElement(G, word_rep=[1], quaternion_rep=Q.B.gen(0))]
+            sage: x = next(G.wp_candidates(5, 5)); x.reduced_norm()
+            5
+        """
+        if self.F == QQ:
+            all_elts = self.element_of_norm(ideal_p, use_magma=False, return_all=True, radius=-1, max_elements=1)
+        else:
+            all_elts = self.element_of_norm(
+                ideal_p.gens_reduced()[0], use_magma=True, return_all=True, radius=-1, max_elements=1
+            )
+        all_initial = all_elts
+        if len(all_initial) == 0:
+            raise RuntimeError("Found no initial candidates for wp")
+        verbose("Found %s initial candidates for wp" % len(all_initial))
+        verbose("Initial candidates: %s" % all_initial)
+        for v1, v2 in cantor_diagonal(self.enumerate_elements(), self.enumerate_elements()):
+            for tmp in all_initial:
+                yield v1 * tmp * v2
+
+    # ---- quadratic embeddings ----
+
+    def compute_quadratic_embedding(self, D, **kwargs):
+        r"""
+        The image of `\sqrt{D}` under an optimal embedding of the maximal order of `\QQ(\sqrt{D})` into the order
+        (PARI through :func:`darmonpoints.qalg.embeddings.compute_quadratic_embedding`; the old method also had a
+        Magma branch, which a stored group used: a stored group now uses PARI here, so the answer is another valid
+        embedding, not necessarily the one Magma found).
+
+        A non-fundamental `D = d_K f^2` stands for the order of conductor `f`, which is not embedded:
+        ``NotImplementedError`` (an optimal embedding of it is passed to :meth:`embed_order` as
+        ``quadratic_embedding``).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.base import ArithGroup
+            sage: ArithGroup().compute_quadratic_embedding(588)
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: Only the maximal order of Q(sqrt(588)) is embedded, not the order of discriminant 588 (conductor 7); pass an optimal embedding of it as quadratic_embedding
+        """
+        return _qemb.compute_quadratic_embedding(self._order, D)
+
+    def embed_order(self, p, D, prec, outfile=None, return_all=False, extra_conductor=1, **kwargs):
+        r"""
+        The generator ``gamma`` (a group element) of the stabilizer, in the group, of an embedding of a quadratic
+        order of `K = \QQ(\sqrt{D})`, and its fixed point ``tau1`` (also ``tau2`` with ``return_all``) in the
+        `p`-adic field (the old ``ArithGroup_rationalquaternion.embed_order``; the work is
+        :func:`darmonpoints.qalg.embeddings.embed_order`, to which the group binds ``gamma``).
+
+        Keywords: ``quadratic_embedding`` (the image of `\sqrt{D}`; else :meth:`compute_quadratic_embedding`),
+        ``orientation`` (``-1``: the conjugate embedding), ``padic_field``. The group must have the `p`-adic
+        splitting ``get_embedding(prec)`` (assigned by ``BigArithGroup``). The lines of commentary that the old
+        method wrote are appended to ``outfile`` (standard output if ``None``): those of ``info`` of the ``qalg``
+        function, with ``gamma_psi`` printed as the group element, then the three ``tau_psi`` lines. (If the
+        embedding is not one into the order, ``EmbeddingError`` is raised before anything is written; the old method
+        had already written four header lines.)
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.base import ArithGroup
+            sage: ArithGroup().embed_order(5, 20, 20, quadratic_embedding=1)
+            Traceback (most recent call last):
+            ...
+            AttributeError: ...
+        """
+        mu = kwargs.get("quadratic_embedding", None)
+        if mu is None:
+            mu = self.compute_quadratic_embedding(D, **kwargs)
+        iotap = self.get_embedding(prec)
+        gamma_q, tau1, tau2, info = _qemb.embed_order(
+            self._order,
+            p,
+            D,
+            prec,
+            iotap,
+            quadratic_embedding=mu,
+            padic_field=kwargs.get("padic_field", None),
+            orientation=kwargs.get("orientation", 1),
+            extra_conductor=extra_conductor,
+        )
+        gamma = self(gamma_q)
+        info = list(info[:-1]) + ["# gamma_psi = %s" % gamma]
+        for line in info:
+            fwrite(line, outfile)
+        Cp = tau1.parent()
+        fwrite("# tau_psi satisfies %s = 0" % (our_algdep(tau1, 8).factor()), outfile)
+        fwrite("# tau_psi = %s" % tau1, outfile)
+        fwrite(
+            "# (where {g} satisfies: {defpoly})".format(g=Cp._names[0], defpoly=Cp.defining_polynomial(exact=True)),
+            outfile,
+        )
+        if return_all:
+            return gamma, tau1, tau2
+        return gamma, tau1
+
     def __repr__(self):
         return "Arithmetic group (%s)" % type(self).__name__
 
+
+
+class NFArithGroup(ArithGroup):
+    r"""
+    The arithmetic groups of a quaternion algebra over a number field `F` (the old ``ArithGroup_nf_generic``): the
+    members of :class:`ArithGroup` that differ over `F`.
+
+    **Interface offered to the subclasses** (``NFQuaternionGroup`` and, in WP 2a4, ``KleinianGroup``): the attributes
+    ``F`` (the base field), ``B``, ``QA`` (the :class:`~darmonpoints.qalg.algebra.QuaternionAlgebra` with its PARI
+    data), ``_order`` (the :class:`~darmonpoints.qalg.orders.Order`), ``_grouptype``, ``level`` (an ideal of `F`) and
+    ``a, b`` (the invariants), set by :meth:`_init_nf` and :meth:`ArithGroup._set_order`; the members
+    ``_quaternion_to_list`` (a list of 4 elements of `F`, the coordinates of the old code), ``_is_in_order``,
+    ``element_of_norm`` (an element whose norm generates the ideal `(N)`), ``element_of_prime_norm``,
+    ``non_positive_unit``, ``compute_quadratic_embedding``, ``embed_order``; and the hooks ``fix_sign(x, N)``,
+    ``unit_negative_at_split_place()`` (a Fuchsian group defines them) and ``get_embedding(prec)`` (a ``BigArithGroup``
+    assigns it). The state ``_elements_of_prime_norm`` lists the elements that :meth:`element_of_prime_norm` has
+    produced (the old attribute).
+
+    EXAMPLES::
+
+        sage: from darmonpoints.groups.base import NFArithGroup
+        sage: NFArithGroup.__mro__[1].__name__
+        'ArithGroup'
+    """
+
+    def __init__(self):
+        super().__init__()
+        self._elements_of_prime_norm = []
+        self.algorithm = None
+
+    def _init_nf(self, F, a, b, level, grouptype="PSL2"):
+        r"""
+        Set the fields of the old ``ArithGroup_nf_generic.__init__``: ``algorithm`` (``"jv"`` for a totally real
+        field, ``"aurel"`` with one complex place), ``a``, ``b``, ``abtuple``, ``F``, ``level``, ``_grouptype``.
+        ``NotImplementedError`` for more than one complex place, ``ValueError`` for another group type.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.base import NFArithGroup
+            sage: G = NFArithGroup(); F.<r> = QuadraticField(5)
+            sage: G._init_nf(F, r, -1, 3); G.algorithm, G.level, G.abtuple
+            ('jv', Fractional ideal (3), (r, -1))
+        """
+        if F.signature()[1] == 0:
+            self.algorithm = "jv"
+        elif F.signature()[1] == 1:
+            self.algorithm = "aurel"
+        else:
+            raise NotImplementedError("At most one complex place!")
+        if grouptype not in ["SL2", "PSL2", "GL2", "PGL2"]:
+            raise ValueError("unknown group type %r" % (grouptype,))
+        self._grouptype = grouptype
+        self.F = F
+        self.a, self.b = F(a), F(b)
+        self.abtuple = (self.a, self.b)
+        self.level = F.ideal(level)
+
+    def __repr__(self):
+        a, b = self.B.invariants()
+        return f"Arithmetic Group attached to quaternion algebra with a = {a}, b = {b} and level = {self.level}"
+
+    def _quaternion_to_list(self, x):
+        r"""
+        The four elements of `F` obtained by cutting into pieces of length ``[F:Q]`` the coordinates of ``x`` in the
+        `\ZZ`-basis of the order (the old convention: these are *not* the coordinates of ``x`` over `F`).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.base import NFArithGroup
+            sage: from darmonpoints.qalg.algebra import QuaternionAlgebra as QA
+            sage: from darmonpoints.qalg.orders import maximal_order
+            sage: F.<r> = QuadraticField(5); Q = QA(F, -1, -1); O = maximal_order(Q)
+            sage: G = NFArithGroup(); G.F = F; G.B = Q.B; G._set_order(None, O.basis(), O, 1)
+            sage: len(G._quaternion_to_list(Q.B.one())), G._quaternion_to_list(Q.B.one())[0].parent() is F
+            (4, True)
+        """
+        xlist = self._flat(x)
+        V = (self._get_basis_invmat() * vector(QQ, xlist)).list()
+        d = self.F.degree()
+        return [self.F(y) for y in zip(*[iter(V)] * d)]
+
+    def _is_in_order(self, x):
+        r"""
+        Whether ``x`` is in the order: its coordinates in the `\ZZ`-basis of the order are all integers (not the
+        integrality of the elements of `F` of :meth:`_quaternion_to_list`).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.base import NFArithGroup
+            sage: from darmonpoints.qalg.algebra import QuaternionAlgebra as QA
+            sage: from darmonpoints.qalg.orders import maximal_order
+            sage: F.<r> = QuadraticField(5); Q = QA(F, -1, -1); O = maximal_order(Q)
+            sage: G = NFArithGroup(); G.F = F; G.B = Q.B; G._set_order(None, O.basis(), O, 1)
+            sage: G._is_in_order(Q.B.one()), G._is_in_order(Q.B.one() / 2)
+            (True, False)
+        """
+        return (self._get_basis_invmat() * vector(QQ, self._flat(x))).denominator() == 1
+
+    # ---- quadratic embeddings ----
+
+    def compute_quadratic_embedding(self, D, return_generator=False, **kwargs):
+        r"""
+        The image of `\sqrt{D}` under an embedding of the maximal order of `K = F(\sqrt{D})` into the *maximal* order of
+        `B` (PARI through ``qalg``; ``(image, w)`` with ``return_generator``, `w` the generator of `O_K` over `O_F`). The
+        old method also had a Magma branch, not ported; a matrix algebra (no PARI data) is not supported here.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.base import NFArithGroup
+            sage: NFArithGroup().compute_quadratic_embedding(5)
+            Traceback (most recent call last):
+            ...
+            AttributeError: ...
+        """
+        F = self.base_ring()
+        t = PolynomialRing(F, names="t").gen()
+        K = F.extension(t * t - D, names="beta")
+        w = module_generators(K)[1]
+        wl = K(w).list()
+        if self.QA is None:
+            raise NotImplementedError("no PARI data for a matrix algebra (the old code used _matrix_embedding)")
+        x = _qemb.element_with_minpoly(maximal_order(self.QA), w.trace(F), w.norm(F))
+        # K.gen() = (w - wl[0]) / wl[1]
+        ans = (x - wl[0]) / wl[1]
+        if ans.reduced_norm() != K.gen().norm(F) or ans.reduced_trace() != K.gen().trace(F):
+            raise EmbeddingError("the element found does not have the norm and trace of the generator of K")
+        if return_generator:
+            return ans, w
+        return ans
+
+    def embed_order(self, p, D, prec, outfile=None, return_all=False, extra_conductor=1, F_to_Qp=None, **kwargs):
+        r"""
+        The generator ``gamma`` of the stabilizer, in the group, of the optimal embedding of the maximal order of
+        `K = F(\sqrt{D})` and its fixed point ``tau1`` (also ``tau2`` with ``return_all``) in the `p`-adic field
+        (the old ``ArithGroup_nf_generic.embed_order``). ``F_to_Qp`` is the map `F \to \QQ_p`; the group needs
+        ``get_embedding(prec)``. The embedding is
+        :meth:`compute_quadratic_embedding` (``orientation=-1``: its negative); ``extra_conductor`` is an element of
+        `F`. The commentary lines go to ``outfile``.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.base import NFArithGroup
+            sage: NFArithGroup().embed_order(3, 5, 10)
+            Traceback (most recent call last):
+            ...
+            AttributeError: ...
+        """
+        verbose("Computing quadratic embedding to precision %s" % prec)
+        F = self.base_ring()
+        t = PolynomialRing(F, names="t").gen()
+        K = F.extension(t * t - D, names="beta")
+        mu = self.compute_quadratic_embedding(D, return_generator=False)
+        # See ArithGroup.embed_order for the orientation
+        if kwargs.get("orientation", 1) == -1:
+            mu = -mu
+        verbose("Finding module generators")
+        w = module_generators(K)[1]
+        verbose("Done")
+        w_minpoly = PolynomialRing(Qp(p, prec), names="x")([F_to_Qp(o) for o in w.minpoly().coefficients(sparse=False)])
+        verbose("w_minpoly = %s" % w_minpoly)
+        wl = w.list()
+        if len(wl) != 2:
+            raise EmbeddingError("the generator w of O_K is not of degree 1 over F")
+        r0 = -wl[0] / wl[1]
+        r1 = 1 / wl[1]
+        if r0 + r1 * w != K.gen():
+            raise EmbeddingError("w does not generate K over F")
+        try:
+            fwrite(
+                "# d_K = %s, h_K = %s, h_K^- = %s" % (K.discriminant(), K.class_number(), len(K.narrow_class_group())),
+                outfile,
+            )
+        except NotImplementedError:
+            pass
+        fwrite("# w_K satisfies: %s" % w.minpoly(), outfile)
+        if K.gen(0).trace(K.base_ring()) != mu.reduced_trace() or K.gen(0).norm(K.base_ring()) != mu.reduced_norm():
+            raise EmbeddingError("the embedding does not preserve the trace and the norm")
+
+        coords = lambda x: K(x).list()  # noqa: E731
+        u0 = find_the_unit_of(self.F, K)
+        if not (u0.is_integral() and (1 / u0).is_integral()):
+            raise EmbeddingError("find_the_unit_of did not return a unit")
+        u = u0
+        # Deal with nontrivial conductor
+        while not self.F.ideal(extra_conductor).divides(self.F.ideal(coords(u)[1])):
+            u *= u0
+        gammalst = coords(u)
+        verbose("gammalst = %s (length = %s)" % (gammalst, len(gammalst)))
+        if len(gammalst) != 2:
+            raise EmbeddingError("the unit is not of degree 1 over F")
+        gammaquatrep = self.B(gammalst[0]) + self.B(gammalst[1]) * mu  # phi(u)
+        verbose("gammaquatrep trd = %s and nrd = %s" % (gammaquatrep.reduced_trace(), gammaquatrep.reduced_norm()))
+        if gammaquatrep.reduced_trace() != u.trace(self.F) or gammaquatrep.reduced_norm() != u.norm(self.F):
+            raise EmbeddingError("the image of the unit has the wrong trace or norm")
+
+        gammaq = gammaquatrep
+        while True:
+            try:
+                gamma = self(gammaq)
+                break
+            except ValueError:
+                gammaq *= gammaquatrep
+
+        iotap = self.get_embedding(prec)
+        a, b, c, d = iotap(gamma.quaternion_rep).list()
+        padic_field = kwargs.pop("padic_field", None)
+        if padic_field is not None:
+            Cp = padic_field
+        else:
+            Cp = Qp(p, prec).extension(w_minpoly, names="g")
+        verbose("Cp is %s" % Cp)
+
+        DD = _qemb.our_sqrt(Cp((a + d) ** 2 - 4))
+        tau1 = (Cp(a - d) + DD) / Cp(2 * c)
+        tau2 = (Cp(a - d) - DD) / Cp(2 * c)
+
+        wlist = coords(w)
+        if len(wlist) != 2:
+            raise EmbeddingError("w is not of degree 1 over F")
+        wquatrep = self.B(wlist[0]) + self.B(wlist[1]) * mu  # phi(w)
+
+        fwrite("# O_K to R_0 given by w_K |-> %s" % wquatrep, outfile)
+        fwrite("# gamma_psi = %s" % gamma, outfile)
+        fwrite("# tau_psi satisfies %s = 0" % (our_algdep(tau1, 8).factor()), outfile)
+        fwrite("# tau_psi = %s" % tau1, outfile)
+        fwrite(
+            "# (where {g} satisfies: {defpoly})".format(g=Cp._names[0], defpoly=Cp.defining_polynomial(exact=True)),
+            outfile,
+        )
+        if return_all:
+            return gamma, tau1, tau2
+        return gamma, tau1
+
+    # ---- elements of given norm ----
+
+    def element_of_prime_norm(self, max_norm, radius=-1):
+        r"""
+        The generator of the elements of the order whose reduced norm generates a prime ideal of absolute norm below
+        ``max_norm`` (boxes of size up to ``radius``; :func:`darmonpoints.qalg.search.elements_of_prime_norm` over the
+        `\ZZ`-basis of the group). Each element yielded is also appended to ``_elements_of_prime_norm``.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.base import NFArithGroup
+            sage: from darmonpoints.qalg.algebra import QuaternionAlgebra as QA
+            sage: from darmonpoints.qalg.orders import maximal_order
+            sage: F.<r> = QuadraticField(5); Q = QA(F, -1, -1); O = maximal_order(Q)
+            sage: G = NFArithGroup(); G.F = F; G.B = Q.B; G.QA = Q; G._set_order(None, O.basis(), O, 1)
+            sage: x = next(G.element_of_prime_norm(100)); F.ideal(x.reduced_norm()).is_prime(), len(G._elements_of_prime_norm)
+            (True, 1)
+        """
+        for candidate in _qsearch.elements_of_prime_norm(self._basis_order(), max_norm, radius):
+            self._elements_of_prime_norm.append(candidate)
+            yield candidate
+
+    def element_of_norm(self, N, use_magma=True, return_all=False, radius=-1, max_elements=-1, force_sign=None):
+        r"""
+        An element of the order whose reduced norm generates the ideal `(N)` of `F` (the old
+        ``ArithGroup_nf_generic.element_of_norm``): first the shortcut `\phi(\mathfrak{p})` of a generator of a prime
+        of `F(\sqrt{a})` or `F(\sqrt{b})` above `(N)` (kept: it is the first thing the old code tried), then the PARI
+        search of ``qalg``; then ``fix_sign`` if ``force_sign`` (default: unless the group is projective). The
+        arguments ``use_magma``, ``radius`` and ``max_elements`` are ignored (as in the old code), except that
+        ``return_all`` needs a ``radius`` or ``max_elements`` (``ValueError``) and returns a list of one element.
+
+        Cached per group object, keyed on all the arguments (the old cache ignored ``use_magma``, ``radius`` and
+        ``force_sign``: named deviation).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.fuchsian import NFQuaternionGroup
+            sage: from darmonpoints.qalg.algebra import QuaternionAlgebra
+            sage: from darmonpoints.qalg.orders import eichler_order
+            sage: F.<r> = QuadraticField(5)
+            sage: G = NFQuaternionGroup.from_order(eichler_order(QuaternionAlgebra(F, r, -1), 1), compute_presentation=False)
+            sage: x = G.element_of_norm(F(3), force_sign=False)
+            sage: F.ideal(x.reduced_norm()) == F.ideal(3), G._is_in_order(x)
+            (True, True)
+            sage: G.element_of_norm(F(3), force_sign=False) is x
+            True
+        """
+        key = ("element_of_norm", N, use_magma, return_all, radius, max_elements, force_sign)
+        if key not in self._cache:
+            self._cache[key] = self._element_of_norm(N, return_all, radius, max_elements, force_sign)
+        ans = self._cache[key]
+        return list(ans) if return_all else ans
+
+    def _element_of_norm(self, N, return_all, radius, max_elements, force_sign):
+        Nideal = self.F.ideal(N)
+        try:
+            N = N.gens_reduced()[0]
+        except AttributeError:
+            pass
+        if force_sign is None:
+            force_sign = "P" not in self._grouptype
+        if return_all and radius < 0 and max_elements < 0:
+            raise ValueError("Radius must be positive")
+
+        x = QQ["x"].gen()
+        B = self.B
+        F = self.B.base_ring()
+        try:
+            K1 = F.extension(x * x - B.invariants()[0], names="y1")
+            phi1 = lambda z: list(z)[0] + list(z)[1] * B.gen(0)  # noqa: E731
+            NK1f = K1.ideal(Nideal.gens_reduced()[0]).factor()
+        except ValueError:
+            NK1f = []
+        try:
+            K2 = F.extension(x * x - B.invariants()[1], names="y2")
+            phi2 = lambda z: list(z)[0] + list(z)[1] * B.gen(1)  # noqa: E731
+            NK2f = K2.ideal(Nideal.gens_reduced()[0]).factor()
+        except ValueError:
+            NK2f = []
+        found_candidate = False
+        if len(NK1f) == 2:
+            gr = NK1f[0][0].gens_reduced()
+            if len(gr) == 1:
+                candidate = phi1(gr[0])
+                if self._is_in_order(candidate):
+                    found_candidate = True
+        if not found_candidate and len(NK2f) == 2:
+            gr = NK2f[0][0].gens_reduced()
+            if len(gr) == 1:
+                candidate = phi2(gr[0])
+                if self._is_in_order(candidate):
+                    found_candidate = True
+        if not found_candidate:
+            if self._order is None:
+                raise NotImplementedError("no PARI data for this order")
+            candidate = _qsearch.element_of_norm(self._order, N)
+        if force_sign:
+            candidate = self.fix_sign(candidate, N)
+        if return_all:
+            return [candidate]
+        return candidate
+
+    def non_positive_unit(self, radius=-1):
+        r"""
+        An element of the order whose reduced norm is a unit of `F` other than 1: for a Fuchsian group the element of
+        ``unit_negative_at_split_place`` (found by PARI; if that raises ``RuntimeError`` the enumeration is used), else
+        by enumeration over the `\ZZ`-basis (boxes up to ``radius``; ``None`` if none). Cached per group and ``radius``
+        (the old cache ignored ``radius``: named deviation).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.base import NFArithGroup
+            sage: NFArithGroup.non_positive_unit.__name__
+            'non_positive_unit'
+        """
+        key = ("non_positive_unit", radius)
+        if key not in self._cache:
+            self._cache[key] = self._non_positive_unit(radius)
+        return self._cache[key]
+
+    def _non_positive_unit(self, radius):
+        if hasattr(self, "unit_negative_at_split_place"):
+            # Fuchsian groups: an element whose norm is a unit, negative at the split real place (found by PARI
+            # rather than by enumeration)
+            try:
+                return self.unit_negative_at_split_place()
+            except RuntimeError:
+                pass
+        v = self._get_O_basis()
+        verbose("Doing long enumeration...")
+        M = 0
+        ideal_one = self.F.ideal(1)
+        while M != radius:
+            M += 1
+            for a0, an in product(range(M), product(range(-M + 1, M), repeat=len(v) - 1)):
+                candidate = self.B(sum(ai * vi for ai, vi in zip([a0] + list(an), v)))
+                if self.F.ideal(candidate.reduced_norm()) == ideal_one and candidate.reduced_norm() != 1:
+                    return candidate
+        return None

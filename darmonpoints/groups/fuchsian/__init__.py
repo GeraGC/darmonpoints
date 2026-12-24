@@ -13,7 +13,16 @@ precision (1000 bits). Built by :meth:`FuchsianGroup.from_data` from the diction
 2). The word problem is the angular algorithm of ``mixed_extension.get_word_rep_fast`` (:mod:`._worda`), and the
 reduction to the domain is the angular one of ``find_fundom_rep``.
 
-**Layout B (built by PARI/afuch)**: part ii of WP 2a2 (not in this module yet): ``FuchsianGroup.from_order``.
+**Layout B (built by PARI/afuch).** Built by :meth:`FuchsianGroup.from_order` from a
+:class:`~darmonpoints.qalg.orders.Order`: Rickards' algorithm (``_afuch.group_data``) gives the generators ``Ugens``
+(the generator `-1` is appended: ``minus_one_long``), the relation words (with `-1` appended where the product is
+`-1`), the side pairings ``gquats`` / ``embgquats`` (no ``findex``, ``fdargs``, ``translate``: they are not computed),
+the vertices of the domain (1000 bits) and its centre ``_fundom_center``. The word problem is ``afuchword`` (then the
+word of `-1` appended if the product differs from ``delta``, then ``reduce_word_tietze``) and the reduction to the
+domain is the greedy descent towards the centre. The splitting at infinity is computed by ``qalg.arch`` and is
+**stateful** as in the old code: ``_prec_inf`` is the largest precision computed so far, and a ``prec`` not above it
+returns that splitting (the matrices of the highest precision computed when that ``prec`` was first asked).
+``NFQuaternionGroup`` is the same over a totally real field (or one with one complex place).
 
 Precisions (constructor parameters of ``from_data``, recorded on the object; the old values are the defaults):
 ``word_prec`` = 800 bits for `x, y`, the base point and the angles of the word problem (the matrices of the side
@@ -53,17 +62,28 @@ from sage.rings.integer_ring import Z as ZZ
 from sage.rings.rational_field import Q as QQ
 from sage.rings.real_mpfr import RealField
 
-from ...core.errors import DomainReductionError, NotInOrderError, PrecisionError, StoredGroupMismatch
+from ...core.errors import (
+    DomainReductionError,
+    NotInOrderError,
+    PrecisionError,
+    StoredGroupMismatch,
+)
 from ...padic.points import is_infinity
+from ...qalg import _pari_alg
+from ...qalg import arch as _qarch
+from ...qalg import search as _qsearch
 from ...qalg.algebra import QuaternionAlgebra as _PariQuaternionAlgebra
 from ...qalg.orders import order_from_basis
-from ..base import ArithGroup
+from ..base import ArithGroup, NFArithGroup
 from ..hyperbolic import intersect_geodesic_arcs, perturb_point_on_arc
+from ..words import multiply_out, reduce_word_tietze
 from . import _codec
+from ._afuch import group_data as _group_data
+from ._afuch import word_problem as _word_problem
 from ._worda import word_rep_angular
 from .domain import FundamentalDomain
 
-__all__ = ["FuchsianGroup", "act_flt", "act_flt_in_disc"]
+__all__ = ["FuchsianGroup", "NFQuaternionGroup", "act_flt", "act_flt_in_disc"]
 
 
 def act_flt(g, x):
@@ -135,12 +155,150 @@ class FuchsianGroup(ArithGroup):
         self._domain = None
         self.word_prec = 800
         self._prec_inf = -1
+        self.QA = None
+        self._order = None
+        self.O = None
 
     def __repr__(self):
         return "Arithmetic Group attached to rational quaternion algebra, disc = %s, level = %s" % (
             self.discriminant,
             self.level,
         )
+
+    # ------------------------------------------------------------------ construction (layout B)
+
+    @classmethod
+    def from_order(
+        cls, order, level=None, grouptype="PSL2", compute_presentation=True, bitprec=128, word_prec=800, seed=None
+    ):
+        r"""
+        The group `O^1 / \pm 1` (``grouptype`` ``"PSL2"``; ``"SL2"``, ``"PGL2"``) of the
+        :class:`~darmonpoints.qalg.orders.Order` ``order`` of a quaternion algebra over `\QQ` split at infinity, with its
+        fundamental domain and presentation computed by Rickards' algorithm (layout B, no Magma). The successor of
+        ``ArithGroup_rationalquaternion(D, N, magma=None)``: the algebra and the order are the arguments instead of
+        the discriminant and the level (``level``: default ``order.level``, set by ``eichler_order``).
+
+        ``compute_presentation=False`` builds the arithmetic only (no domain, no generators): the data are
+        computed by :meth:`_init_geometric_data`. ``bitprec`` is the precision (128 bits in the old code) of the
+        fundamental domain algorithm and ``word_prec`` is recorded as for layout A. Rickards' algorithm makes random
+        choices (the generators are determined up to sign): they use PARI's global generator, as the old code, unless
+        ``seed`` is given (then ``setrand(seed)`` for the call, and the previous state restored).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.fuchsian import FuchsianGroup
+            sage: from darmonpoints.qalg.algebra import QuaternionAlgebra
+            sage: from darmonpoints.qalg.orders import eichler_order
+            sage: QA = QuaternionAlgebra(QQ, 6, 5)
+            sage: G = FuchsianGroup.from_order(eichler_order(QA, 1))
+            sage: G.layout, G.discriminant, G.level, len(G.gens()), G.ngquats
+            ('B', 6, 1, 4, 8)
+            sage: G.get_word_rep(G.Ugens[1]**-1 * G.Ugens[0])
+            [-2, 1]
+        """
+        if order.algebra.F is not QQ:
+            raise ValueError("the base field is not QQ: use NFQuaternionGroup.from_order")
+        G = cls()
+        G._init_from_order(order, level, grouptype, compute_presentation, bitprec, word_prec, seed)
+        return G
+
+    def _init_from_order(self, order, level, grouptype, compute_presentation, bitprec, word_prec, seed=None):
+        QA = order.algebra
+        F = QA.F
+        if grouptype is None:
+            grouptype = "PSL2"
+        if F is QQ:
+            if grouptype not in ("SL2", "PSL2", "PGL2"):
+                raise ValueError("unknown grouptype %r" % (grouptype,))
+        elif grouptype not in ("SL2", "PSL2", "GL2", "PGL2"):
+            raise ValueError("unknown grouptype %r" % (grouptype,))
+        if QA.B.invariants() == (1, 1):
+            raise NotImplementedError("a matrix algebra has no Fuchsian group of this kind (WP 2a3: MatrixGroup)")
+        if level is None:
+            level = order.level
+        if level is None:
+            raise ValueError("the level of the order is unknown: pass level=")
+        self.layout = "B"
+        self._grouptype = grouptype
+        self.word_prec = word_prec
+        self.bitprec = bitprec
+        self.QA = QA
+        self._order = order
+        self.F = F
+        self.B = QA.B
+        self.abtuple = list(QA.B.invariants()) if F is QQ else tuple(QA.B.invariants())
+        self._gens = []
+        if F is QQ:
+            self.discriminant = ZZ(self.B.discriminant())
+            self.level = ZZ(level)
+        else:
+            self.discriminant = self.B.discriminant()
+            self.level = F.ideal(level)
+        self._prec_inf = -1
+        basis = order.basis()
+        self._set_order(
+            self.B.quaternion_order(basis) if F is QQ else None,
+            basis,
+            order,
+            self.B.discriminant() * self.level,
+        )
+        if compute_presentation:
+            self._init_geometric_data(bitprec, seed)
+
+    def _init_geometric_data(self, bitprec=128, seed=None):
+        r"""
+        Compute the fundamental domain, the generators, the relation words and the side pairings (Rickards'
+        algorithm at ``bitprec`` bits; the old ``_init_geometric_data_pari``). Layout B only. ``seed`` as in
+        :meth:`from_order`.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.fuchsian import FuchsianGroup
+            sage: from darmonpoints.qalg.algebra import QuaternionAlgebra
+            sage: from darmonpoints.qalg.orders import eichler_order
+            sage: G = FuchsianGroup.from_order(eichler_order(QuaternionAlgebra(QQ, 6, 5), 1), compute_presentation=False)
+            sage: G.ngens()
+            0
+            sage: G._init_geometric_data(); G.ngens()
+            4
+        """
+        if self.layout != "B":
+            raise NotImplementedError("the geometric data of layout %s are stored" % (self.layout,))
+        self.bitprec = bitprec
+        with _pari_alg.pari_seed(seed):
+            dat = _group_data(self.QA, self._order.matrix, bitprec=bitprec)
+        self._afuch_data = dat
+        self.pi = 4 * RealField(800)(1).arctan()
+        self._fundom_center = dat["center"]
+        self._fundamental_domain = [ComplexField(1000)(z.real(), z.imag()) for z in dat["vertices"]]
+        self._domain = FundamentalDomain(self._fundamental_domain, self._fundom_center)
+        self.Ugens = list(dat["gens"])
+        self.F_unit_offset = len(self.Ugens)
+        sides = dat["side_elements"]
+        self.ngquats = ZZ(len(sides))
+        # The side pairing elements are closed under inverses
+        self.gquats = [None] + sides
+        emb = self.get_archimedean_embedding(1000)
+        self.embgquats = [None] + [emb(g) for g in sides]
+        self.minus_one_long = [len(self.Ugens) + 1]
+        self.Ugens.append(self.B(-1))
+        self._gens = [
+            self.element_class(self, quaternion_rep=g, word_rep=[i + 1], check=False) for i, g in enumerate(self.Ugens)
+        ]
+        temp_relation_words = list(dat["relations"]) + [[len(self.Ugens), len(self.Ugens)]]
+        relation_words = []
+        for rel in temp_relation_words:
+            sign = multiply_out(rel, self.Ugens, self.B.one())
+            if sign == 1 or "P" in self._grouptype:
+                relation_words.append(rel)
+            else:
+                if sign != -1:
+                    raise StoredGroupMismatch("a relation of the presentation multiplies to %s, not +-1" % (sign,))
+                newrel = rel + self.minus_one_long
+                if multiply_out(newrel, self.Ugens, self.B.one()) != 1:
+                    raise StoredGroupMismatch("a relation with the generator -1 appended does not multiply to 1")
+                relation_words.append(newrel)
+        self._relation_words = relation_words
 
     # ------------------------------------------------------------------ construction (layout A)
 
@@ -244,12 +402,45 @@ class FuchsianGroup(ArithGroup):
             ...
             PrecisionError: ...
         """
+        if self.layout == "B":
+            return self._splitting_at_infinity_b(prec)
         if prec > self._prec_inf:
             raise PrecisionError(
                 "the splitting at infinity of this group is stored at %s bits; %s bits were asked (the old code "
                 "called Magma)" % (self._prec_inf, prec)
             )
         return self._11_inf, self._II_inf, self._JJ_inf, self._KK_inf
+
+    def _splitting_at_infinity_b(self, prec):
+        r"""
+        Layout B: the splitting is computed by ``qalg.arch`` when ``prec`` is above ``_prec_inf`` (the largest
+        precision computed so far; then ``_prec_inf``, the four matrices, ``F_into_RR`` and, over a number field,
+        ``rimg`` are replaced), and returned as it is otherwise. The result is cached per ``prec`` (as the old
+        ``cached_method``): a ``prec`` asked once keeps the matrices it first received, even if a higher precision
+        is computed later.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.fuchsian import FuchsianGroup
+            sage: from darmonpoints.qalg.algebra import QuaternionAlgebra
+            sage: from darmonpoints.qalg.orders import eichler_order
+            sage: G = FuchsianGroup.from_order(eichler_order(QuaternionAlgebra(QQ, 6, 5), 1), compute_presentation=False)
+            sage: G._prec_inf, G._splitting_at_infinity(53)[1].base_ring().precision(), G._prec_inf
+            (-1, 53, 53)
+            sage: G._splitting_at_infinity(30)[1].base_ring().precision(), G._splitting_at_infinity(100)[1].base_ring().precision()
+            (53, 100)
+        """
+        key = ("split", prec)
+        if key not in self._cache:
+            if prec > self._prec_inf:
+                phi, (one, II, JJ, KK) = _qarch.splitting_at_infinity(self.QA, prec)
+                self._prec_inf = prec
+                self._11_inf, self._II_inf, self._JJ_inf, self._KK_inf = one, II, JJ, KK
+                self.F_into_RR = phi
+                if self.F is not QQ:
+                    self.rimg = phi(self.F.gen())
+            self._cache[key] = (self._11_inf, self._II_inf, self._JJ_inf, self._KK_inf)
+        return self._cache[key]
 
     def get_archimedean_embedding(self, prec):
         r"""
@@ -439,6 +630,8 @@ class FuchsianGroup(ArithGroup):
             ...
             AttributeError: ...
         """
+        if self.layout == "B":
+            return self._get_word_rep_b(delta)
         if self.layout != "A":
             raise NotImplementedError("the word problem of layout %s is not implemented" % (self.layout,))
         if not self._is_in_order(delta):
@@ -469,6 +662,32 @@ class FuchsianGroup(ArithGroup):
 
     word_rep = get_word_rep
 
+    def _get_word_rep_b(self, delta):
+        r"""
+        Layout B: the word of ``delta`` by ``afuchword`` (up to sign: the word of `-1` is appended if the product of
+        the word differs from ``delta``, unless the group is projective), reduced by ``reduce_word_tietze``.
+        ``RuntimeError`` if ``delta`` is not in the order (the old error class); an element of another norm gives
+        whatever ``afuchword`` gives (the old code does not check it).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.fuchsian import FuchsianGroup
+            sage: from darmonpoints.qalg.algebra import QuaternionAlgebra
+            sage: from darmonpoints.qalg.orders import eichler_order
+            sage: G = FuchsianGroup.from_order(eichler_order(QuaternionAlgebra(QQ, 6, 5), 1))
+            sage: G._get_word_rep_b(G.B(1/2))
+            Traceback (most recent call last):
+            ...
+            RuntimeError: delta (= 1/2) is not in order!
+        """
+        if not self._is_in_order(delta):
+            raise RuntimeError("delta (= %s) is not in order!" % delta)
+        ans = _word_problem(self.QA, self._afuch_data["X"], delta)
+        if "P" not in self._grouptype:
+            if multiply_out(ans, self.Ugens, self.B.one()) != delta:
+                ans = ans + self.minus_one_long
+        return reduce_word_tietze(ans)
+
     # ------------------------------------------------------------------ reduction to the domain (layout A)
 
     def find_fundom_rep(self, z0_H, v0=None, return_alternative=False, max_iters=100):
@@ -488,6 +707,14 @@ class FuchsianGroup(ArithGroup):
             ...
             ValueError: z0_H must be in the upper half plane
         """
+        if self.layout == "B":
+            # as the old method: ``max_iters`` and ``v0`` are ignored (the descent has its own bound, 1000)
+            if z0_H.imag() < 0:
+                raise ValueError("z0_H must be in the upper half plane")
+            t0, g = self._find_fundom_rep_greedy(z0_H)
+            if return_alternative:
+                return (t0, g), (t0, g)
+            return t0, g
         if self.layout != "A":
             raise NotImplementedError("the reduction of layout %s is not implemented" % (self.layout,))
         B = self.B
@@ -562,6 +789,136 @@ class FuchsianGroup(ArithGroup):
                 return t1, delta_inv * wd[-1]
 
     reduce_to_fundom = find_fundom_rep
+
+    def _find_fundom_rep_greedy(self, z0_H, max_iters=1000):
+        r"""
+        Layout B: ``t0, g`` with ``g * t0 = z0_H`` and ``t0`` in the fundamental domain, by descending towards the
+        centre of the (Dirichlet) domain: at each step the side pairing that decreases the distance to the centre
+        by more than the relative amount `10^{-20}` (the last one found among those that do) is applied.
+        ``RuntimeError`` after ``max_iters`` steps (the old limit, 1000). The images of the side pairings are cached
+        per precision.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.fuchsian import FuchsianGroup
+            sage: from darmonpoints.qalg.algebra import QuaternionAlgebra
+            sage: from darmonpoints.qalg.orders import eichler_order
+            sage: G = FuchsianGroup.from_order(eichler_order(QuaternionAlgebra(QQ, 6, 5), 1))
+            sage: z = ComplexField(100)(3.2, 0.01)
+            sage: t0, g = G._find_fundom_rep_greedy(z)
+            sage: G.is_in_fundom(t0) or G.is_in_fundom_boundary(t0)
+            True
+            sage: G._find_fundom_rep_greedy(z, max_iters=1)
+            Traceback (most recent call last):
+            ...
+            RuntimeError: Reached maximum number of iterations (1)
+        """
+        CC = z0_H.parent()
+        key = ("embsides", CC.precision())
+        if key not in self._cache:
+            emb = self.get_archimedean_embedding(CC.precision())
+            self._cache[key] = [emb(g) for g in self.gquats[1:]]
+        embsides = self._cache[key]
+        p = CC(self._fundom_center)
+        pc = p.conjugate()
+        sides = self.gquats[1:]
+
+        def dist(z):  # monotone in the hyperbolic distance to p
+            return ((z - p) / (z - pc)).abs()
+
+        z = z0_H
+        delta = self.B.one()
+        for _ in range(max_iters):
+            dz = dist(z)
+            best = None
+            for g, m in zip(sides, embsides):
+                w = act_flt(m, z)
+                dw = dist(w)
+                if dw < dz * (1 - 10 ** (-20)):
+                    best, dz, zbest = g, dw, w
+            if best is None:
+                return z, delta**-1
+            z = zbest
+            delta = best * delta
+        raise RuntimeError("Reached maximum number of iterations (%s)" % max_iters)
+
+    # ------------------------------------------------------------------ signs and units (layout B, number fields)
+
+    def fix_sign(self, x, N):
+        r"""
+        ``x`` times a unit of the order, if needed, so that its reduced norm has the right sign at the split real
+        place: the sign of ``N`` over `\QQ`, and positive (so that the reduced norm is totally positive) over a
+        totally real field of higher degree. At the ramified real places the reduced norm is positive, so this
+        determines it up to totally positive units, and so the Hecke operators `T_\ell` (which commute with the
+        involution at infinity). Port of ``_fix_sign``. ``RuntimeError("Error in fix_sign")`` if the unit does not fix
+        the sign.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.fuchsian import FuchsianGroup
+            sage: from darmonpoints.qalg.algebra import QuaternionAlgebra
+            sage: from darmonpoints.qalg.orders import eichler_order
+            sage: G = FuchsianGroup.from_order(eichler_order(QuaternionAlgebra(QQ, 6, 5), 1))
+            sage: x = G.element_of_norm(5, force_sign=False)
+            sage: G.fix_sign(x, -5).reduced_norm(), G.fix_sign(x, 5).reduced_norm()
+            (-5, 5)
+        """
+        if self.F.signature()[1] == 1 or self.F.signature()[0] == 0:
+            return x
+        elif self.F.signature()[0] > 1:
+            self.get_archimedean_embedding(200)
+            v = self.F_into_RR  # the split real place
+            if v(x.reduced_norm()) > 0:
+                return x
+            x = x * self.unit_negative_at_split_place()
+            if v(x.reduced_norm()) < 0:
+                raise RuntimeError("Error in fix_sign")
+            return x
+        emb = self.F.embeddings(RealField(800))[0]
+        try:
+            N = N.gens_reduced()[0]
+        except AttributeError:
+            pass
+        if emb(x.reduced_norm()).sign() != emb(N).sign():
+            x = x * self.non_positive_unit()
+        if emb(x.reduced_norm()).sign() != emb(N).sign():
+            raise RuntimeError("Error in fix_sign")
+        return x
+
+    def unit_negative_at_split_place(self):
+        r"""
+        An element of the order whose reduced norm is a unit of the base field, negative at the split real place (and
+        positive at the ramified ones, as all reduced norms): the first one found by
+        :func:`~darmonpoints.qalg.search.search_elements_of_norm`. Cached per group. ``RuntimeError`` if there is
+        none. (The old method had a brute-force branch for the Magma backend, not needed: PARI is the only backend.)
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.fuchsian import NFQuaternionGroup
+            sage: from darmonpoints.qalg.algebra import QuaternionAlgebra
+            sage: from darmonpoints.qalg.orders import eichler_order
+            sage: F.<r> = QuadraticField(5)
+            sage: G = NFQuaternionGroup.from_order(eichler_order(QuaternionAlgebra(F, r, -1), 1), compute_presentation=False)
+            sage: x = G.unit_negative_at_split_place(); G.F_into_RR(x.reduced_norm()) < 0, G.F.ideal(x.reduced_norm()) == G.F.ideal(1)
+            (True, True)
+        """
+        if "unit_negative" not in self._cache:
+            F = self.F
+            self.get_archimedean_embedding(200)
+            v = self.F_into_RR
+
+            # The reduced norm generates the unit ideal and is negative at v.
+            # (The norms of such elements are only determined up to squares of
+            # units, so this is tested directly rather than against chosen units.)
+            def good(x):
+                n = x.reduced_norm()
+                return n != 0 and v(n) < 0
+
+            x = _qsearch.search_elements_of_norm(self._order, F(1), good)
+            if x is None:
+                raise RuntimeError("No element of the order of norm a unit negative at the split place")
+            self._cache["unit_negative"] = x
+        return self._cache["unit_negative"]
 
     # ------------------------------------------------------------------ geodesics: mat_list
 
@@ -668,3 +1025,50 @@ class FuchsianGroup(ArithGroup):
         if dist(z1, x2) < dist(z2, x2):
             z1, z2 = z2, z1
         return z2
+
+
+class NFQuaternionGroup(NFArithGroup, FuchsianGroup):
+    r"""
+    A Fuchsian group of a quaternion algebra over a number field (the old ``ArithGroup_nf_fuchsian``): the
+    quaternion algebra is split at exactly one real place. Layout B only. It is a
+    :class:`~darmonpoints.groups.base.NFArithGroup` (arithmetic over `F`) and a :class:`FuchsianGroup` (domain, word
+    problem, ``fix_sign``).
+
+    EXAMPLES::
+
+        sage: from darmonpoints.groups.fuchsian import NFQuaternionGroup
+        sage: [c.__name__ for c in NFQuaternionGroup.__mro__[:4]]
+        ['NFQuaternionGroup', 'NFArithGroup', 'FuchsianGroup', 'ArithGroup']
+    """
+
+    @classmethod
+    def from_order(
+        cls, order, level=None, grouptype="PSL2", compute_presentation=True, bitprec=128, word_prec=800, seed=None
+    ):
+        r"""
+        The group of the :class:`~darmonpoints.qalg.orders.Order` ``order`` over a number field `F` (as
+        :meth:`FuchsianGroup.from_order`; ``level``: an ideal of `F`, default ``order.level``).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.fuchsian import NFQuaternionGroup
+            sage: from darmonpoints.qalg.algebra import QuaternionAlgebra
+            sage: from darmonpoints.qalg.orders import eichler_order
+            sage: F.<r> = QuadraticField(5)
+            sage: G = NFQuaternionGroup.from_order(eichler_order(QuaternionAlgebra(F, r, -1), 1))
+            sage: G.layout, G.F, G.level, G.ngens(), G.ngquats
+            ('B', Number Field in r with defining polynomial x^2 - 5 with r = 2.236067977499790?, Fractional ideal (1), 3, 5)
+        """
+        if order.algebra.F is QQ:
+            raise ValueError("the base field is QQ: use FuchsianGroup.from_order")
+        G = cls()
+        G._init_from_order(order, level, grouptype, compute_presentation, bitprec, word_prec, seed)
+        return G
+
+    def _init_from_order(self, order, level, grouptype, compute_presentation, bitprec, word_prec, seed=None):
+        F = order.algebra.F
+        if F.signature()[1] > 1:
+            raise NotImplementedError("At most one complex place!")
+        # the arithmetic (set by NFArithGroup._init_nf) and the order data (set by FuchsianGroup)
+        self._init_nf(F, order.algebra.B.invariants()[0], order.algebra.B.invariants()[1], 1, grouptype or "PSL2")
+        FuchsianGroup._init_from_order(self, order, level, grouptype, compute_presentation, bitprec, word_prec, seed)

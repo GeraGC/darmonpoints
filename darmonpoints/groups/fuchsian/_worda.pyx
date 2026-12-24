@@ -14,11 +14,16 @@ Differences with the old function (named deviations, each pinned by a test):
   embeddings are computed once per group by the caller, not at every call;
 - the "VERY RARE" loop increments ``ii`` also when ``ii + ji == 0`` (the old loop did not, and could run forever);
   where the old function terminates the output is the same;
+- the main loop calls ``sig_check()`` and ``PyErr_CheckSignals()`` at every step, so that ``alarm``, a ``KeyboardInterrupt`` or a timeout stops a
+  non-terminating input (the old function could not be interrupted from Python);
 - ``_trace`` (a dictionary, test hook) counts the branches taken; ``_max_steps`` (test hook) bounds the number of
   side pairings applied (``RuntimeError`` beyond it): the algorithm has no termination guarantee on inconsistent data.
 """
 
 from bisect import bisect_left as bisect
+
+from cpython.exc cimport PyErr_CheckSignals
+from cysignals.signals cimport sig_check
 
 from sage.rings.complex_mpfr import ComplexField
 from sage.rings.real_mpfr import RealField
@@ -71,6 +76,10 @@ def word_rep_angular(delta, list gammas, list gammas_inv, list translate, list t
     emb = lambda q: phi(q[0]) + phi(q[1]) * mats[1] + phi(q[2]) * mats[2] + phi(q[3]) * mats[3]
     embgg = emb(delta)
     while not delta.is_one():
+        # the loop does not terminate on some inputs (old defect 7): let an alarm (cysignals or Python handlers),
+        # Ctrl-C or a timeout stop it
+        sig_check()
+        PyErr_CheckSignals()
         if (-delta).is_one():
             delta = B.one()
             if _trace is not None:

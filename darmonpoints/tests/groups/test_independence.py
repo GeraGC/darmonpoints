@@ -16,8 +16,9 @@ import darmonpoints
 PKG = os.path.dirname(darmonpoints.__file__)
 NEW_PACKAGES = {"core", "padic", "fields", "qalg", "groups", "qquadratic"}
 MODULES = ["darmonpoints.groups.base", "darmonpoints.groups.fuchsian", "darmonpoints.groups.fuchsian.domain",
-           "darmonpoints.groups.fuchsian._codec", "darmonpoints.groups.fuchsian._worda", "darmonpoints.groups.fuchsian._afuch"]
-FILES = ["groups/base.py", "groups/fuchsian/__init__.py", "groups/fuchsian/domain.py", "groups/fuchsian/_codec.py"]
+           "darmonpoints.groups.fuchsian._codec", "darmonpoints.groups.fuchsian._worda", "darmonpoints.groups.fuchsian._afuch",
+           "darmonpoints.groups._algdep"]
+FILES = ["groups/base.py", "groups/fuchsian/__init__.py", "groups/fuchsian/domain.py", "groups/fuchsian/_codec.py", "groups/_algdep.py"]
 
 CODE = r"""
 import sys, types, json

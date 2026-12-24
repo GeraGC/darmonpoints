@@ -34,6 +34,7 @@ __all__ = [
     "WordProblemError",
     "NotInOrderError",
     "DomainReductionError",
+    "EmbeddingError",
 ]
 
 
@@ -218,6 +219,19 @@ class WordProblemError(AssertionError):
 
         sage: from darmonpoints.core.errors import WordProblemError
         sage: issubclass(WordProblemError, AssertionError)
+        True
+    """
+
+
+class EmbeddingError(AssertionError):
+    r"""
+    A quadratic embedding or a norm-one element that a group method checks (``embed_order``, ``fix_sign``) is not what
+    it should be (old: a bare ``assert``, kept an ``AssertionError``).
+
+    EXAMPLES::
+
+        sage: from darmonpoints.core.errors import EmbeddingError
+        sage: issubclass(EmbeddingError, AssertionError)
         True
     """
 

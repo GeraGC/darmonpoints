@@ -251,3 +251,105 @@ def afuchfindoneelt(X, nm=1, C=None):
     return new_gen(c_afuchfindoneelt(X_.g, nm_.g, _opt(C_)))
 
 
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# the data of a Fuchsian group of an order (WP 2a2 part ii: ``quatorder.QuaternionAlgebraPari.fuchsian_group_data``
+# and ``word_problem``, with the algebra a ``qalg.algebra.QuaternionAlgebra``)
+
+from cypari2.handle_error import PariError
+from sage.libs.pari import pari as _pari
+from sage.rings.complex_mpfr import ComplexField as _ComplexField
+from sage.rings.integer_ring import ZZ as _ZZ
+from sage.rings.rational_field import QQ as _QQ
+from sage.rings.real_mpfr import RealField as _RealField
+
+# the base points tried, in this order, if Rickards' default one lies on a set of measure zero (as the old code)
+_RETRY_BASE_POINTS = [
+    (_QQ(3) / 7, _QQ(5) / 9),
+    (_QQ(-2) / 11, _QQ(7) / 13),
+    (_QQ(1) / 5, _QQ(9) / 10),
+    (_QQ(5) / 17, _QQ(3) / 7),
+]
+
+
+def group_data(QA, M, bitprec=128):
+    r"""
+    Fundamental domain and presentation of the norm one group of the order with matrix ``M`` (coordinates in the
+    basis of the maximal order of ``QA``), computed with Rickards' algorithm.
+
+    ``QA`` is a :class:`~darmonpoints.qalg.algebra.QuaternionAlgebra` over a totally real field, split at exactly
+    one real place. Returns a dictionary with the keys ``X`` (the PARI structure, needed by :func:`word_problem`),
+    ``gens``, ``relations`` (lists of signed 1-based indices, each multiplying out to `\pm 1`), ``side_elements``,
+    ``side_pairing``, ``signature`` (``(genus, elliptic orders, cusps)``), ``vertices`` (in the upper half plane, at
+    ``bitprec`` bits) and ``center`` (the base point). If Rickards' default base point lies on a set of measure
+    zero, the base points ``3/7 + 5/9 i``, ``-2/11 + 7/13 i``, ``1/5 + 9/10 i``, ``5/17 + 3/7 i`` are tried in turn.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.groups.fuchsian._afuch import group_data
+        sage: from darmonpoints.qalg.algebra import QuaternionAlgebra
+        sage: from darmonpoints.qalg.orders import eichler_order
+        sage: QA = QuaternionAlgebra(QQ, 6, 5)
+        sage: d = group_data(QA, eichler_order(QA, 1).matrix)
+        sage: d["signature"][0], len(d["gens"]), len(d["side_elements"])
+        (0, 3, 8)
+    """
+    CC = _ComplexField(bitprec)
+    pc = CC(_RealField(bitprec).pi() / 8, 1 / 2)  # Rickards' default base point
+    try:
+        X = afuchinit(QA.A, _pari(M), 0, 1, bitprec)
+    except PariError as err:
+        if "base point" not in str(err):
+            raise
+        # The base point lies on a set of measure zero: try other ones
+        X0 = afuchinit(QA.A, _pari(M), 0, 0, bitprec)
+        for x0, y0 in _RETRY_BASE_POINTS:
+            try:
+                X = afuchmakefdom(afuchnewp(X0, _pari(x0) + _pari(y0) * _pari("I")))
+                pc = CC(x0, y0)
+                break
+            except PariError as err2:
+                if "base point" not in str(err2):
+                    raise
+        else:
+            raise
+    P = afuchpresentation(X)
+    gens = [QA.from_pari(g) for g in P[0]]
+    rels = [[_ZZ(o) for o in r] for r in P[1]]
+    sides = [QA.from_pari(g) for g in afuchelts(X)]
+    sig = afuchsignature(X)
+    signature = (_ZZ(sig[0]), [_ZZ(o) for o in sig[1]], _ZZ(sig[2]))
+    verts = []
+    for w in afuchvertices(X, 1):
+        w = CC(w.real().sage(), w.imag().sage())
+        verts.append((pc - pc.conjugate() * w) / (1 - w))
+    return {
+        "X": X,
+        "gens": gens,
+        "relations": rels,
+        "side_elements": sides,
+        "side_pairing": [_ZZ(o) for o in afuchspair(X)],
+        "signature": signature,
+        "vertices": verts,
+        "center": pc,
+    }
+
+
+def word_problem(QA, X, x):
+    r"""
+    The word of ``x`` (a quaternion of reduced norm one in the order of ``X``) in the generators of the presentation
+    of :func:`group_data`, up to sign.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.groups.fuchsian._afuch import group_data, word_problem
+        sage: from darmonpoints.qalg.algebra import QuaternionAlgebra
+        sage: from darmonpoints.qalg.orders import eichler_order
+        sage: QA = QuaternionAlgebra(QQ, 6, 5)
+        sage: d = group_data(QA, eichler_order(QA, 1).matrix)
+        sage: g = d["gens"][0]
+        sage: word_problem(QA, d["X"], g)
+        [1]
+    """
+    return [_ZZ(o) for o in afuchword(X, QA.to_pari(x))]
