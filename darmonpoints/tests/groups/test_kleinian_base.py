@@ -31,10 +31,23 @@ from darmonpoints.groups.words import multiply_out
 from darmonpoints.qalg.algebra import QuaternionAlgebra as QalgAlgebra
 from darmonpoints.qalg.orders import order_from_basis
 
+from . import _rng_guard
 from ._h2 import count, dump_counts
 from ._kleinian_helpers import SEED, TIMEOUT, fixed_seed
 
 x = polygen(QQ)
+
+
+@contextlib.contextmanager
+def seeded_pari(seed):
+    """PARI's random generator set to ``seed`` for the block and restored after it: the old groups of the other test
+    modules draw random Eichler orders from the shared generator, so a test must leave its state as it found it."""
+    state = pari.getrand()
+    pari.setrand(seed)
+    try:
+        yield
+    finally:
+        pari.setrand(state)
 
 # name: (poly, (a, b) as polynomials in w, level as polynomial in w (None: 1), grouptype, p, ideal index of the usable prime)
 CASES = {
@@ -48,7 +61,12 @@ CASES = {
 _CACHE = {}
 
 
+def setUpModule():
+    _rng_guard.save('kbase')
+
+
 def tearDownModule():
+    _rng_guard.restore('kbase')
     dump_counts("test_kleinian_base")
 
 
@@ -66,8 +84,7 @@ def build(name):
     QA = QalgAlgebra(F, a, b)
     saved = gmpy2.get_context().precision
     try:
-        pari.setrand(QA.seed)
-        with fixed_seed(SEED):
+        with seeded_pari(QA.seed), fixed_seed(SEED):
             old = ArithGroup_nf_kleinian(F, a, b, lev, grouptype=gt, magma=None, compute_presentation=False)
             old._init_geometric_data(timeout=TIMEOUT)
         gmpy2.get_context().precision = saved
@@ -268,10 +285,10 @@ class TestArithmetic(unittest.TestCase):
         for name, Ds in (("qr2", (2, 3, 5, 6, 7, 10, 13)), ("d7", (2, 3, 5, 6, 7, 10, 13)), ("cubic", (2,))):
             F, old, new, O = build(name)
             for D in Ds:
-                pari.setrand(SEED)
-                o = outcome(old.compute_quadratic_embedding, D)
-                pari.setrand(SEED)
-                n = outcome(new.compute_quadratic_embedding, D)
+                with seeded_pari(SEED):
+                    o = outcome(old.compute_quadratic_embedding, D)
+                with seeded_pari(SEED):
+                    n = outcome(new.compute_quadratic_embedding, D)
                 self.assertEqual(o[0], n[0], (name, D, o, n))
                 if o[0] == "ok":
                     self.assertEqual(o[1], n[1], (name, D))

@@ -16,6 +16,7 @@ from sage.all import ZZ
 
 from darmonpoints.groups.kleinian import basis as NB
 
+from . import _rng_guard
 from ._h2 import count, dump_counts
 from ._sv_helpers import old_short_vectors
 
@@ -23,7 +24,12 @@ SEED = 20261224
 BITS = 100
 
 
+def setUpModule():
+    _rng_guard.save('svg')
+
+
 def tearDownModule():
+    _rng_guard.restore('svg')
     dump_counts("test_short_vectors_guard")
 
 

@@ -11,6 +11,7 @@ import unittest
 import sage.all  # noqa: F401
 
 from ._embed_table import CASES, classify
+from . import _rng_guard
 from ._h2 import count, dump_counts
 from .test_base_ii import big_subjects
 
@@ -108,7 +109,12 @@ TABLE = {
 }
 
 
+def setUpModule():
+    _rng_guard.save('embtab')
+
+
 def tearDownModule():
+    _rng_guard.restore('embtab')
     dump_counts("test_embed_order_table")
 
 

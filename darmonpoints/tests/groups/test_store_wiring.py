@@ -26,6 +26,7 @@ from darmonpoints.groups.schema import FuchsianRecord, SArithRecord, read_record
 from darmonpoints.groups.words import multiply_out
 from darmonpoints.mixed_extension import get_word_rep_fast
 
+from . import _rng_guard
 from ._h2 import count, dump_counts, new_fuchsian, rng, seed_of
 from ._helpers import DATASETS, SARITH_LEVELS, STORE, fuchsian_paths, require_store, stored_fuchsian, stored_sarith, type_tree
 from .test_schema import tampers
@@ -33,7 +34,12 @@ from .test_schema import tampers
 NRANDOM = int(os.environ.get("SW_N", 200))
 
 
+def setUpModule():
+    _rng_guard.save('swire')
+
+
 def tearDownModule():
+    _rng_guard.restore('swire')
     dump_counts("test_store_wiring")
 
 
