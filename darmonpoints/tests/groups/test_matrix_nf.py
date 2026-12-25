@@ -10,7 +10,8 @@ traces of the elements found, membership in the order, the cusp matrices lie in 
 representative, the p-adic splitting satisfies the quaternion relations.
 
 Old defects met (ported, not fixed; see the report): the old ``find_matrix_from_cusp`` of a number field cannot run (its
-symbol class is not iterable: ``TypeError``), compared here with the unpacking shimmed in the test only.
+symbol class is not iterable: ``TypeError``), compared here with the unpacking shimmed in the test only; the new symbol class
+can be unpacked, so the new method runs.
 """
 import contextlib
 import itertools

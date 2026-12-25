@@ -262,9 +262,10 @@ Named deviations (everything else is compared with the old code, value, type and
 - the old global `_level_cache` is gone: the data of a level is cached in a dictionary the caller owns (`P1NF` keeps one);
 - `P1NF.lift_to_sl2_Ok(i)` raises `NotImplementedError` (the old method called a method its symbol class does not have: it always
   raised `AttributeError`); use `lift_to_sl2_Ok(N, c, d)`;
-- `groups.matrix.find_matrix_from_cusp` reads the pair of a normalized point by `.tuple()` when it has one (the old code unpacked
-  the symbol: for a number field it always raised `TypeError`, so the old `find_matrix_from_cusp` of a Bianchi group never worked;
-  the tests compare with the old code with the unpacking shimmed in the test only);
+- `P1NFSymbol` can be unpacked (`c, d = symbol`; the old `MyMSymbol` only had `tuple()`): the old `find_matrix_from_cusp` of a
+  number field unpacks the result of `normalize` and therefore always raised `TypeError`, so it never worked for a Bianchi group.
+  `groups.matrix.find_matrix_from_cusp` is unchanged (the 2a3 test pins its `TypeError` for the old symbols); the group method
+  works through the new symbol class. The tests compare with the old code with the unpacking shimmed in the test only;
 - `cusp_reduction_table` prints no progress; the old bare `assert`s of `element_of_norm`, `wp_candidates` and
   `compute_quadratic_embedding` are `MatrixGroupError` / `EmbeddingError` (both `AssertionError`), the Heegner failure of
   `_matrix_embedding` is `NoSuchElementError` (a `ValueError`, as the old one; same message); `_position` formats its error message

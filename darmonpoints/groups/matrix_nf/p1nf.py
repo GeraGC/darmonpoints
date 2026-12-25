@@ -17,9 +17,10 @@ Differences from the old module (named deviations):
 - ``P1NFList.lift_to_sl2_Ok(i)`` of the old class called ``self[i].lift_to_sl2_Ok()``, a method that its symbol class
   (``MyMSymbol``, "gutted" in 2019) does not have: it always raised ``AttributeError``. :meth:`P1NF.lift_to_sl2_Ok`
   raises ``NotImplementedError`` (use :func:`lift_to_sl2_Ok` on ``(N, c, d)``). Old defect, listed in the report.
-- The symbol class (:class:`P1NFSymbol`) is, like the old ``MyMSymbol``, not iterable: ``c, d = symbol`` raises
-  ``TypeError`` (use ``symbol.tuple()``). The old ``find_matrix_from_cusp`` of a number field was therefore broken
-  (WP 2a4 part ii changed ``groups.matrix.find_matrix_from_cusp`` to unpack ``.tuple()``).
+- The symbol class (:class:`P1NFSymbol`) can be unpacked (``c, d = symbol``): the old ``MyMSymbol`` could not (it only had
+  ``tuple()``), so the old ``find_matrix_from_cusp`` of a number field, which unpacks the result of ``normalize``, always
+  raised ``TypeError`` (old defect, pinned by the 2a3 tests for the module function, which keeps that behaviour when it is
+  given an old ``P1NFList``). With a :class:`P1NF` it works, which is what :class:`BianchiMatrixGroup` relies on.
 
 EXAMPLES::
 
@@ -58,7 +59,7 @@ __all__ = [
 class P1NFSymbol:
     r"""
     A point `(c : d)` of the projective line, as the pair of its coordinates (the old ``MyMSymbol``: it does
-    essentially nothing but hold the pair).
+    essentially nothing but hold the pair; this class can also be unpacked).
 
     EXAMPLES::
 
@@ -66,10 +67,8 @@ class P1NFSymbol:
         sage: s = P1NFSymbol(1, 2)
         sage: s, s.tuple(), s == P1NFSymbol(1, 2), s == (1, 2), hash(s) == hash((1, 2))
         ((1, 2), (1, 2), True, False, True)
-        sage: c, d = s
-        Traceback (most recent call last):
-        ...
-        TypeError: cannot unpack non-iterable P1NFSymbol object
+        sage: c, d = s; c, d
+        (1, 2)
     """
 
     def __init__(self, c, d):
@@ -78,6 +77,10 @@ class P1NFSymbol:
 
     def __repr__(self):
         return "{}".format(self.tuple())
+
+    def __iter__(self):
+        # (a deviation from the old MyMSymbol, which had none: see the module docstring)
+        return iter(self.tuple())
 
     def tuple(self):
         r"""

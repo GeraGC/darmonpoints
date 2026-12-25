@@ -390,11 +390,17 @@ class TestClasses(unittest.TestCase):
         self.assertEqual((repr(s), s.tuple(), hash(s)), (repr(t), t.tuple(), hash(t)))
         self.assertEqual((s == old.MyMSymbol(1, 2), s == (1, 2), s == old.MyMSymbol(2, 1)), (t == new.P1NFSymbol(1, 2), t == (1, 2), t == new.P1NFSymbol(2, 1)))
         self.assertEqual((s == t, t == s), (False, False))
-        for X in (s, t):
-            with self.assertRaises(TypeError):
-                c, d = X
-            with self.assertRaises(TypeError):
-                X[0]
+        # the old symbol cannot be unpacked or indexed (old defect: it makes the old find_matrix_from_cusp of a number field
+        # fail); the new one can be unpacked (named deviation) and is still not indexable
+        with self.assertRaises(TypeError):
+            c, d = s
+        with self.assertRaises(TypeError):
+            s[0]
+        c, d = t
+        self.assertEqual((c, d), (1, 2))
+        self.assertEqual(tuple(t), t.tuple())
+        with self.assertRaises(TypeError):
+            t[0]
         count("p1nf.symbol")
 
     def test_no_global_state(self):
