@@ -758,6 +758,38 @@ class TestCusps(unittest.TestCase):
         m = Matrix(F, 2, 2, [1, w, 0, 1])
         self.assertEqual(old[1].compute_cusp_stabiliser(m), new[1].compute_cusp_stabiliser(m))
 
+    def test_cusp_stabiliser_equals_old_on_random_cusps(self):
+        """At least 30 cusp matrices of SL2(O_F) per group (random products of elementary matrices, mostly not in the cusp
+        set): the generators are those of the old code, and are parabolic elements of Gamma_0(N) fixing the cusp."""
+        for c in good():
+            F, w, old, new, _ = pair(c)
+            o, n = old[1], new[1]
+            if outcome(o.get_P1List)[0] != "ok":
+                continue
+            r = rng_of("stab" + c)
+            seen = []
+            done = 0
+            while done < 30:
+                m = Matrix(F, 2, 2, [1, 0, 0, 1])
+                for _ in range(r.randint(1, 3)):
+                    m = m * Matrix(F, 2, 2, [1, relt(F, r, 3), 0, 1]) * Matrix(F, 2, 2, [1, 0, relt(F, r, 3), 1])
+                if m in seen:
+                    continue
+                seen.append(m)
+                a = outcome(o.compute_cusp_stabiliser, m)
+                b = outcome(n.compute_cusp_stabiliser, m)
+                self.assertEqual(a[0], b[0], (c, m, a, b))
+                self.assertEqual(a[1:], b[1:], (c, m))
+                self.assertEqual(b[0], "ok", (c, m, b))
+                for g in b[1]:
+                    self.assertEqual(g.det(), 1)
+                    self.assertIn(g[1, 0], n.level)
+                    self.assertEqual(g.trace(), 2)
+                    self.assertEqual((g * m.column(0))[0] * m[1, 0], (g * m.column(0))[1] * m[0, 0])
+                done += 1
+                count("mnf.cusp_stabiliser_random")
+            self.assertEqual(done, 30, c)
+
     def test_mutable_input_is_not_mutated(self):
         F, w, old, new, _ = pair("qi_p5")
         n = new[1]
