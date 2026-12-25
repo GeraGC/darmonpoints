@@ -20,8 +20,11 @@ working version: ``AttributeError``).
 The three cusp algorithms (:func:`find_matrix_from_cusp`, :func:`compute_cusp_stabiliser`,
 :func:`cusp_reduction_table`) are module functions that take the projective line `\mathbb{P}^1(O_F/N)` object; the
 class methods call them with Sage's ``P1List(N)`` (the level is an integer). A level that is a number-field ideal
-needs a ``P1NFList`` and a lift to `SL_2(O_K)`, which nobody provides yet: the module functions accept them as
-arguments (``lift_to_sl2``), and :meth:`MatrixGroup.get_P1List` raises ``NotImplementedError`` for such a level.
+needs a projective line object and a lift to `SL_2(O_K)`: the module functions accept them as arguments
+(``lift_to_sl2``; WP 2a4 part ii provides :class:`~darmonpoints.groups.matrix_nf.p1nf.P1NF` and
+:func:`~darmonpoints.groups.matrix_nf.p1nf.lift_to_sl2_Ok`, used by
+:class:`~darmonpoints.groups.matrix_nf.group.BianchiMatrixGroup`), and :meth:`MatrixGroup.get_P1List` raises
+``NotImplementedError`` for such a level.
 
 Every comparison with the old class is by value, type and exception class (the tests of WP 2a3), with a few named
 deviations:
