@@ -441,6 +441,24 @@ class TestCacheAcrossLevels(unittest.TestCase):
                         count("p1nf.cache_across_levels")
 
 
+class TestRepeatedSymbols(unittest.TestCase):
+    def test_actions_equal_old_on_lists_with_repeated_symbols(self):
+        """Q(sqrt -5), levels (2), (3), (7): the list has repeated symbols (non-principal prime factors) and the actions
+        must return the first position, as the old linear search does."""
+        F, w = field("q5")
+        for M in (2, 3, 7):
+            Po, Pn = old.P1NFList(F.ideal(M)), new.P1NF(F.ideal(M))
+            syms = [s.tuple() for s in Pn.list()]
+            self.assertLess(len(set(syms)), len(syms), (M, "the level no longer has repeated symbols"))
+            for i in range(len(Pn)):
+                for meth in ("apply_S", "apply_TS", "apply_T_alpha"):
+                    self.assertEqual(outcome(getattr(Po, meth), i), outcome(getattr(Pn, meth), i), (M, meth, i))
+                    count("p1nf.actions_repeated")
+                for a in (F(0), w, F(-3)):
+                    self.assertEqual(outcome(Po.apply_T_alpha, i, a), outcome(Pn.apply_T_alpha, i, a), (M, i, a))
+                    count("p1nf.actions_repeated")
+
+
 class TestIndependence(unittest.TestCase):
     CODE = r"""
 import sys, types, json
