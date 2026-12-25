@@ -11,6 +11,10 @@ every group):
 """
 import os
 import random
+import select
+import signal
+import sys
+import time
 
 import sage.all  # noqa: F401
 from sage.all import QQ, QuadraticField, ZZ, polygen, pari
@@ -158,8 +162,37 @@ def same_list(a, b):
     return [list(x) for x in a] == [list(x) for x in b]
 
 
+TRIAL_GRACE = 60
+
+
 def with_alarm(seconds, f, *args, **kwargs):
-    """('ok', value) / ('err', class) / ('timeout', None): cysignals alarm, which also stops PARI calls."""
+    """('ok', value) / ('err', class) / ('timeout', None): the call under a cysignals alarm, which also stops PARI.
+
+    An alarm that interrupts a PARI computation can leave PARI in a state in which a later, unrelated call segfaults
+    (seen with ``qfminim`` after interrupting the old ``compute_quadratic_embedding``). So the call is first tried in a
+    forked child, which is the only process that is ever interrupted; a call that finishes there is repeated here (same
+    random state, so the same result). A child that dies before the alarm time is an error. ``f`` must not have effects outside the process; a keyword ``outfile`` is
+    replaced by ``os.devnull`` in the trial.
+    """
+    trial = dict(kwargs)
+    if "outfile" in trial:
+        trial["outfile"] = os.devnull
+    start = time.monotonic()
+    status = _trial_in_child(seconds, f, args, trial)
+    if status not in ("ok", "err", "timeout") and time.monotonic() - start >= seconds:
+        status = "timeout"  # the interrupt itself can crash the computation (seen with the same old call)
+    if status == "timeout":
+        return ("timeout", None)
+    if status not in ("ok", "err"):
+        raise AssertionError("the trial of %r in a child process died (%r)" % (f, status))
+    # the margin only guards against a hang: an interrupt here would damage this process, so it is an error
+    result = _alarmed(10 * seconds + 60, f, args, kwargs)
+    if result[0] == "timeout":
+        raise AssertionError("%r finished in the trial but not here" % (f,))
+    return result
+
+
+def _alarmed(seconds, f, args, kwargs):
     from cysignals.alarm import AlarmInterrupt, alarm, cancel_alarm
     from cysignals.signals import init_cysignals
 
@@ -174,3 +207,51 @@ def with_alarm(seconds, f, *args, **kwargs):
         return ("timeout", None)
     except Exception as e:  # noqa: BLE001
         return ("err", type(e))
+
+
+def _trial_in_child(seconds, f, args, kwargs):
+    """'ok' / 'err' / 'timeout' of ``_alarmed`` run in a forked child; anything else: the child died. A child that is
+    still busy ``TRIAL_GRACE`` seconds after the alarm time (an interrupt can also leave it deadlocked) is killed.
+
+    The child drops the parent's pexpect interfaces (``gp``, used by the old code): sharing their pipes would break the
+    parent's session. It starts its own and quits them before leaving.
+    """
+    from sage.interfaces.quit import expect_objects, invalidate_all
+
+    sys.stdout.flush()
+    sys.stderr.flush()
+    rfd, wfd = os.pipe()
+    pid = os.fork()
+    if pid == 0:
+        status = b"died"
+        try:
+            os.close(rfd)
+            invalidate_all()
+            for ref in expect_objects:  # Sage keeps gp's variable counter: the new session would index past its vector
+                if hasattr(ref(), "_Gp__var_store_len"):
+                    ref()._Gp__seq = ref()._Gp__var_store_len = 0
+            status = _alarmed(seconds, f, args, kwargs)[0].encode()
+        except BaseException as e:  # noqa: BLE001 (e.g. cysignals SignalError)
+            status = type(e).__name__.encode()
+        finally:
+            try:
+                os.write(wfd, status)
+                os.close(wfd)
+                signal.alarm(10)  # default action (termination) if quitting hangs
+                signal.signal(signal.SIGALRM, signal.SIG_DFL)
+                # not expect_quitall: it also kills every process the parent has spawned
+                for ref in expect_objects:
+                    if ref() is not None and ref()._expect is not None:
+                        ref().quit()
+            finally:
+                os._exit(0)
+    os.close(wfd)
+    status = ""
+    if select.select([rfd], [], [], seconds + TRIAL_GRACE)[0]:
+        status = os.read(rfd, 256).decode()
+    else:
+        os.kill(pid, signal.SIGKILL)
+        status = "hung"
+    os.close(rfd)
+    os.waitpid(pid, 0)
+    return status

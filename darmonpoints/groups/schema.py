@@ -208,7 +208,7 @@ def decode_padic_splitting(stored, p, prec, a, b):
     and p = 3 for stored matrices that satisfy the relations to fewer digits than the stored ``prec`` (on random
     matrices that are no splitting also once at p = 7). At or below the stored precision the entries are returned
     unchecked, as by the old function: they can satisfy the relations to fewer than ``prec`` digits. Matrices
-    far from a splitting can raise a bare ``TypeError``, as before.
+    far from a splitting raise :class:`~darmonpoints.core.errors.SplittingError` (a ``TypeError``, as the bare one before).
 
     EXAMPLES::
 

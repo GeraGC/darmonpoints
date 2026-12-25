@@ -8,10 +8,14 @@ Matrix groups (WP 2a3): the successor of ``arithgroup.ArithGroup_rationalmatrix`
 ``Ugens``, ``get_word_rep(q)``, ``get_relation_words()``, ``_is_in_order(q)``, ``get_archimedean_embedding(prec)``);
 ``embed`` and ``embedding_precision`` are assigned from outside (``BigArithGroup``), never defined here.
 
-**To move to ``groups.base``.** The block marked below holds the members that ``groups.base.ArithGroup`` (WP 2a2)
-will provide for every group class: ``base_ring``, ``quaternion_algebra``, ``one``, ``__call__``,
-``relation_matrix`` / ``get_relation_matrix``, ``check_word``, ``enumerate_elements``. They are here so that the class
-works on its own; once the base exists the block is deleted where the base has the member with the same behaviour.
+**Base class (WP 2a4).** :class:`MatrixGroup` derives from :class:`~darmonpoints.groups.base.ArithGroup`, which gives it
+``base_field``, ``base_ring``, ``quaternion_algebra``, ``gen``, ``gens``, ``one``, ``get_relation_words`` (a copy),
+``relation_matrix`` / ``get_relation_matrix`` / ``relation_lattice`` (built once), ``check_word`` and
+``enumerate_elements``. The overrides: ``__call__`` (an own element is returned as it is, ``G(0)`` raises
+``AttributeError``), ``_get_O_basis`` (matrix units, the lower left one times the level) and ``order_discriminant`` (the
+level), ``_is_in_order`` / ``_quaternion_to_list`` (matrix entries), and ``_get_basis_invmat``, ``_basis_order``,
+``compute_quadratic_embedding``, which have no meaning here and raise ``NotImplementedError`` (the old class had no
+working version: ``AttributeError``).
 
 The three cusp algorithms (:func:`find_matrix_from_cusp`, :func:`compute_cusp_stabiliser`,
 :func:`cusp_reduction_table`) are module functions that take the projective line `\mathbb{P}^1(O_F/N)` object; the
@@ -65,6 +69,7 @@ from ..padic.roots import our_sqrt
 from ..qalg.embeddings import initial_embedding_list, optimal_embeddings, order_and_unit
 from ..qalg.splitting import trivial_splitting
 from . import relations
+from .base import ArithGroup
 from .element import GroupElement
 from .hyperbolic import intersect_geodesic_arcs, perturb_point_on_arc
 from .words import cantor_diagonal, enumerate_words, multiply_out, syllables_to_tietze, tietze_to_syllables
@@ -191,7 +196,7 @@ def _sqrt_in_cp(x):
     return our_sqrt(x)
 
 
-class MatrixGroup:
+class MatrixGroup(ArithGroup):
     r"""
     The group `\Gamma_0(N)` (or `\Gamma_H(N)` for a level ``(N, nebentypus)``) of `SL_2(\ZZ)` (``"SL2"``) or its
     image in `PSL_2` (``"PSL2"``; in the old presentation `-1` is still a non-trivial element, see below), with the
@@ -230,6 +235,7 @@ class MatrixGroup:
         if grouptype not in ["SL2", "PSL2"]:
             raise MatrixGroupError("grouptype must be 'SL2' or 'PSL2', not %r" % (grouptype,))
         self._grouptype = grouptype
+        super().__init__()
         self._compute_presentation = compute_presentation
         self.magma = magma  # kept as an attribute (the old class had it); never used
         self.F = QQ
@@ -246,7 +252,6 @@ class MatrixGroup:
         self.B = MatrixSpace(QQ, 2, 2)
         self.Ugens = []
         self._gens = []
-        self._cache = {}
         temp_relation_words = []
         I = SL2Z([1, 0, 0, 1])
         E = SL2Z([-1, 0, 0, -1])
@@ -281,11 +286,11 @@ class MatrixGroup:
         self.F_unit_offset = len(self.Ugens)
         if minus_one is not None:
             self.minus_one_long = syllables_to_tietze(minus_one)
-        self._relation_words = []
+        relation_words = []
         for rel in temp_relation_words:
             sign = prod((self._gens[g].quaternion_rep ** a for g, a in rel), z=self.B.one())
             if sign == self.B.one() or "P" in self._grouptype:
-                self._relation_words.append(syllables_to_tietze(rel))
+                relation_words.append(syllables_to_tietze(rel))
             else:
                 if sign != self.B(-1):
                     raise MatrixGroupError("a relation word multiplies out to %s, not to +-1" % sign)
@@ -293,7 +298,8 @@ class MatrixGroup:
                 sign = prod((self._gens[g].quaternion_rep ** a for g, a in newrel), z=self.B.one())
                 if sign != self.B.one():
                     raise MatrixGroupError("a relation word times minus_one_long is %s, not 1" % sign)
-                self._relation_words.append(syllables_to_tietze(newrel))
+                relation_words.append(syllables_to_tietze(newrel))
+        self._relation_words = relation_words
 
     def __repr__(self):
         r"""
@@ -304,56 +310,6 @@ class MatrixGroup:
             Matrix Arithmetic Group of level = 7
         """
         return "Matrix Arithmetic Group of level = %s" % (self.level)
-
-    # ------------------------------------------------------------------ the parent protocol
-
-    def base_field(self):
-        r"""
-        The base field `\QQ`.
-
-        EXAMPLES::
-
-            sage: from darmonpoints.groups.matrix import MatrixGroup
-            sage: MatrixGroup(3, grouptype="SL2").base_field()
-            Rational Field
-        """
-        return self.F
-
-    def gen(self, i):
-        r"""
-        The ``i``-th generator (0-based).
-
-        EXAMPLES::
-
-            sage: from darmonpoints.groups.matrix import MatrixGroup
-            sage: MatrixGroup(3, grouptype="SL2").gen(0).quaternion_rep.list()
-            [1, 1, 0, 1]
-        """
-        return self._gens[i]
-
-    def gens(self):
-        r"""
-        The generators (a list of :class:`~darmonpoints.groups.element.GroupElement`).
-
-        EXAMPLES::
-
-            sage: from darmonpoints.groups.matrix import MatrixGroup
-            sage: len(MatrixGroup(3, grouptype="SL2").gens())
-            2
-        """
-        return self._gens
-
-    def get_relation_words(self):
-        r"""
-        The relation words (Tietze words in the generators).
-
-        EXAMPLES::
-
-            sage: from darmonpoints.groups.matrix import MatrixGroup
-            sage: MatrixGroup(2, grouptype="SL2").get_relation_words()
-            [[2, 2, 2, 2]]
-        """
-        return self._relation_words
 
     def get_word_rep(self, delta):
         r"""
@@ -431,6 +387,78 @@ class MatrixGroup:
         """
         return x.list()
 
+    def _get_O_basis(self):
+        r"""
+        The basis of the order of `M_2(\QQ)` (the matrix units, the lower left one times the level), as in the old
+        ``_get_O_basis`` for a matrix algebra; a new list of new matrices at each call.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.matrix import MatrixGroup
+            sage: [m.list() for m in MatrixGroup(5, grouptype="SL2")._get_O_basis()]
+            [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 5, 0], [0, 0, 0, 1]]
+        """
+        return [
+            matrix(ZZ, 2, 2, v)
+            for v in [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, self.level, 0], [0, 0, 0, 1]]
+        ]
+
+    def order_discriminant(self):
+        r"""
+        The level (the old value for a matrix algebra).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.matrix import MatrixGroup
+            sage: MatrixGroup(5, grouptype="SL2").order_discriminant()
+            5
+        """
+        return self.level
+
+    def _get_basis_invmat(self):
+        r"""
+        Not defined for a matrix group (the old code fails with ``AttributeError`` inside the method).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.matrix import MatrixGroup
+            sage: MatrixGroup(5, grouptype="SL2")._get_basis_invmat()
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: a matrix group has no basis matrix (its order is not given by quaternion coordinates)
+        """
+        raise NotImplementedError(
+            "a matrix group has no basis matrix (its order is not given by quaternion coordinates)"
+        )
+
+    def _basis_order(self):
+        r"""
+        Not defined for a matrix group (it has no qalg order).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.matrix import MatrixGroup
+            sage: MatrixGroup(5, grouptype="SL2")._basis_order()
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: a matrix group has no qalg order
+        """
+        raise NotImplementedError("a matrix group has no qalg order")
+
+    def compute_quadratic_embedding(self, D, **kwargs):
+        r"""
+        Not defined for a matrix group (the old class has no such method; use :meth:`embed_order`).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.matrix import MatrixGroup
+            sage: MatrixGroup(5, grouptype="SL2").compute_quadratic_embedding(5)
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: a matrix group has no quadratic embedding of its own: use embed_order
+        """
+        raise NotImplementedError("a matrix group has no quadratic embedding of its own: use embed_order")
+
     def get_archimedean_embedding(self, prec=None):
         r"""
         The identity (a matrix group acts through its matrices); ``prec`` is ignored.
@@ -442,44 +470,6 @@ class MatrixGroup:
             3
         """
         return lambda x: x
-
-    # ------------------------------------------------------------------ to move to groups.base (begin)
-
-    def base_ring(self):
-        r"""
-        The base field `\QQ` (the base class will provide it).
-
-        EXAMPLES::
-
-            sage: from darmonpoints.groups.matrix import MatrixGroup
-            sage: MatrixGroup(5, grouptype="SL2").base_ring()
-            Rational Field
-        """
-        return self.F
-
-    def quaternion_algebra(self):
-        r"""
-        The matrix algebra `M_2(\QQ)` (the base class will provide it).
-
-        EXAMPLES::
-
-            sage: from darmonpoints.groups.matrix import MatrixGroup
-            sage: MatrixGroup(5, grouptype="SL2").quaternion_algebra()
-            Full MatrixSpace of 2 by 2 dense matrices over Rational Field
-        """
-        return self.B
-
-    def one(self):
-        r"""
-        The identity (empty word, identity matrix).
-
-        EXAMPLES::
-
-            sage: from darmonpoints.groups.matrix import MatrixGroup
-            sage: e = MatrixGroup(5, grouptype="SL2").one(); e.word_rep, e.is_one()
-            ([], True)
-        """
-        return GroupElement(self, word_rep=[], quaternion_rep=self.B.one(), check=False)
 
     def __call__(self, x):
         r"""
@@ -529,76 +519,6 @@ class MatrixGroup:
             except AttributeError:
                 pass
             return GroupElement(self, quaternion_rep=x, check=False)
-
-    def relation_matrix(self):
-        r"""
-        The (abelian) relation matrix: one row per relation word.
-
-        EXAMPLES::
-
-            sage: from darmonpoints.groups.matrix import MatrixGroup
-            sage: MatrixGroup(5, grouptype="PSL2").relation_matrix()
-            [ 0  4  0]
-            [ 0  0  4]
-            [ 0  2 -2]
-        """
-        return self._relation_lattice().matrix
-
-    get_relation_matrix = relation_matrix
-
-    def _relation_lattice(self):
-        L = self._cache.get("relation_lattice")
-        if L is None:
-            L = relations.RelationLattice(self.get_relation_words(), len(self.gens()))
-            self._cache["relation_lattice"] = L
-        return L
-
-    def check_word(self, delta, wd):
-        r"""
-        ``wd`` if it multiplies out to ``delta`` in the generators, else
-        :class:`~darmonpoints.core.errors.WordCheckError`.
-
-        EXAMPLES::
-
-            sage: from darmonpoints.groups.matrix import MatrixGroup
-            sage: G = MatrixGroup(5, grouptype="SL2")
-            sage: G.check_word(G.B([1, 2, 0, 1]), [1, 1])
-            [1, 1]
-        """
-        return relations.check_word(self, delta, wd)
-
-    def enumerate_elements(self, **kwargs):
-        r"""
-        The elements (as matrices) given by the words in the generators and their inverses: by increasing length, or
-        with ``random=True`` words of random length (Sage's generator ``ZZ.random_element``, gaussian lengths; the
-        sequence is the old one under the same seed). With ``max_length`` the generator stops after that length (the
-        old one raised ``RuntimeError``).
-
-        EXAMPLES::
-
-            sage: from darmonpoints.groups.matrix import MatrixGroup
-            sage: G = MatrixGroup(5, grouptype="SL2")
-            sage: [m.list() for m in G.enumerate_elements(max_length=1)]
-            [[1, 0, 0, 1], [1, 1, 0, 1], [2, -1, 5, -2], [3, -2, 5, -3], [1, -1, 0, 1], [-2, 1, -5, 2], [-3, 2, -5, 3]]
-        """
-        gens = self.gens()
-        Ugens = [o.quaternion_rep for o in gens] + [o.quaternion_rep**-1 for o in gens if o.quaternion_rep != 1]
-        ngens = len(Ugens)
-        random = kwargs.get("random", False)
-        max_length = kwargs.get("max_length", None)
-        if random:
-            my_iter = (
-                [ZZ.random_element(ngens) for _ in range(1 + ZZ.random_element(10, distribution="gaussian").abs())]
-                for _ in ZZ
-            )
-        else:
-            my_iter = enumerate_words(range(ngens))
-        for v in my_iter:
-            if max_length is not None and len(v) > max_length:
-                return
-            yield prod([Ugens[i] for i in v], self.B.one())
-
-    # ------------------------------------------------------------------ to move to groups.base (end)
 
     # ------------------------------------------------------------------ fundamental domain
 

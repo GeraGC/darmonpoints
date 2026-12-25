@@ -7,9 +7,13 @@ quaternion algebra over a number field with one complex place, with the presenta
 normalized basis (Page's algorithm, :mod:`.basis`). A plain class that satisfies the parent protocol of
 ``groups/README.md`` by itself (``F``, ``base_field()``, ``B``, ``_grouptype``, ``level``, ``Ugens``, ``gens()``,
 ``gen(i)``, ``get_word_rep``, ``get_relation_words``, ``_is_in_order``); its elements are
-:class:`darmonpoints.groups.element.GroupElement`. It does not derive from ``groups.base`` (WP 2a4 does that); the
-members that are not Kleinian-specific are gathered in the block marked ``# --- BASE-CLASS BLOCK`` (``_repr_`` ...
-``relation_lattice``) so that the derivation is a deletion.
+:class:`darmonpoints.groups.element.GroupElement`. It derives from :class:`~darmonpoints.groups.base.NFArithGroup` (WP
+2a4), which supplies the members that are not Kleinian-specific (``base_field``, ``one``, ``gen``, ``ngens``,
+``relation_lattice``, ``_quaternion_to_list``, ``_is_in_order``, the order data, and the arithmetic ``element_of_norm``,
+``non_positive_unit``, ``compute_quadratic_embedding``, ``embed_order``). The arithmetic needs the qalg algebra and
+order: they are set by :meth:`KleinianGroup.from_order`; a group built from an explicit ``basis`` has no qalg data, and
+the members that need it (``compute_quadratic_embedding``, ``embed_order``, ``element_of_prime_norm`` and the search
+of ``element_of_norm``) raise ``NotImplementedError``; ``non_positive_unit`` and the shortcut of ``element_of_norm`` work.
 
 The word problem is the old one (``get_word_rep``: Sage quaternions over ``RealField``, the *first* improving face,
 ``eps = 2^(-prec/2)``, the check ``> 5.0``), not ``reduce_element``. ``magma=`` other than ``None`` is refused.
@@ -33,10 +37,7 @@ EXAMPLES:
     False
 """
 
-import functools
-
 from sage.matrix.constructor import matrix
-from sage.modules.free_module_element import vector
 from sage.matrix.matrix_space import MatrixSpace
 from sage.algebras.quatalg.quaternion_algebra import QuaternionAlgebra
 from sage.rings.complex_mpfr import ComplexField
@@ -47,8 +48,11 @@ from sage.rings.real_mpfr import RealField
 from sage.matrix.constructor import Matrix
 
 from ...core.errors import Timeout
+from ...qalg.algebra import QuaternionAlgebra as _QalgAlgebra
+from ...qalg.orders import Order
+from ..base import NFArithGroup
 from ..element import GroupElement
-from ..relations import RelationLattice, simplify_presentation
+from ..relations import simplify_presentation
 from ..words import multiply_out, syllables_to_tietze
 from .basis import normalized_basis, presentation
 from .geometry.upper import act_h3, jtop
@@ -57,7 +61,36 @@ from .order import order_data
 __all__ = ["KleinianGroup"]
 
 
-class KleinianGroup:
+class _QalgView:
+    r"""
+    The three methods that :func:`~.order.order_data` asks of ``QA`` (the old duck type: ``maximal_order_matrix``,
+    ``order_basis``, ``is_in_order``), on a :class:`~darmonpoints.qalg.algebra.QuaternionAlgebra`: the maximal order is
+    the one whose basis is PARI's (the coordinates of ``to_basis`` are those of the old ``QA``).
+
+    EXAMPLES::
+
+        sage: from darmonpoints.groups.kleinian.group import _QalgView
+        sage: from darmonpoints.qalg.algebra import QuaternionAlgebra
+        sage: F.<w> = NumberField(x^2 - x + 2)
+        sage: V = _QalgView(QuaternionAlgebra(F, -1 - 4*w, -33 + 12*w)); V.maximal_order_matrix().is_one()
+        True
+    """
+
+    def __init__(self, QA):
+        self.QA = QA
+
+    def maximal_order_matrix(self):
+        return matrix(ZZ, self.QA.dim, self.QA.dim, 1)
+
+    def order_basis(self, M):
+        return [self.QA.from_basis(c) for c in M.columns()]
+
+    def is_in_order(self, M, x):
+        v = M.solve_right(self.QA.to_basis(x))
+        return all(c in ZZ for c in v)
+
+
+class KleinianGroup(NFArithGroup):
     r"""
     The arithmetic Kleinian group of an order.
 
@@ -69,7 +102,10 @@ class KleinianGroup:
     - ``level`` -- an ideal of the base field (default: the unit ideal); decides, for `B = M_2(F)`, whether the order
       is maximal (:func:`~.order.order_data`)
     - ``QA``, ``O_mat`` -- the algebra with PARI data and the matrix of the order in PARI's maximal order basis
-      (division algebras; ``None`` for `M_2(F)`)
+      (division algebras; ``None`` for `M_2(F)`). ``QA`` is a :class:`~darmonpoints.qalg.algebra.QuaternionAlgebra` or
+      anything with ``maximal_order_matrix()``, ``order_basis(M)`` and ``is_in_order(M, x)`` (the old algebra); only a
+      qalg algebra becomes ``self.QA`` (and, with ``O_mat``, ``self._order``), so that the arithmetic of the base class
+      works; the old kind stays in ``self._QA`` and is used for the geometry only
     - ``center`` -- the point (3 or 4 rational coordinates) of the ball model used (default `(1/3, -1/2, 17/5, 0)`)
     - ``grouptype`` -- ``"SL2"``, ``"PSL2"``, ``"GL2"`` or ``"PGL2"``
     - ``precision`` -- digits of the fundamental domain computation (old ``kleinian_prec``, 60)
@@ -119,6 +155,8 @@ class KleinianGroup:
             raise ValueError("Magma is not supported: pass magma=None")
         if grouptype not in ["SL2", "PSL2", "GL2", "PGL2"]:
             raise ValueError("grouptype must be one of SL2, PSL2, GL2, PGL2")
+        super().__init__()
+        self.algorithm = "aurel"  # (as _init_nf, which is not called: it would change the errors of a bad input)
         self._grouptype = grouptype
         self.B = B
         self.F = B.base_ring()
@@ -129,7 +167,12 @@ class KleinianGroup:
         self._QA = QA
         self._O_mat = O_mat
         self._contains = contains
-        self._relation_lattice = None
+        qalg_algebra = isinstance(QA, _QalgAlgebra)
+        if qalg_algebra:
+            self.QA = QA
+        order = Order(QA, O_mat) if qalg_algebra and O_mat is not None else None
+        discriminant = self.level if B.invariants() == (1, 1) else B.discriminant() * self.level
+        self._set_order(None, self._basis, order, discriminant)
         self._init_geometric_data(
             center=center,
             timeout=timeout,
@@ -140,117 +183,62 @@ class KleinianGroup:
             simplify_method=simplify_method,
         )
 
-    # --- BASE-CLASS BLOCK: members that are not Kleinian-specific (moving them to groups.base is a deletion) -------
-    # _repr_, base_field, base_ring, _get_O_basis, _get_basis_invmat, _is_in_order, _quaternion_to_list, one, gens,
-    # gen, ngens, get_relation_words, relation_lattice (and the attributes F, B, a, b, abtuple, level, _grouptype,
-    # Ugens, _gens, _relation_words set in __init__ / _init_geometric_data).
-
-    def __repr__(self):
-        a, b = self.B.invariants()
-        return f"Arithmetic Group attached to quaternion algebra with a = {a}, b = {b} and level = {self.level}"
-
-    _repr_ = __repr__
-
-    def base_field(self):
+    @classmethod
+    def from_order(cls, order, level=None, grouptype="PSL2", **kwargs):
         r"""
-        The base number field.
+        The group of the :class:`~darmonpoints.qalg.orders.Order` ``order`` (of a qalg algebra over a field with one
+        complex place): the basis is ``order.basis()``, ``QA`` its algebra and ``O_mat`` its matrix, so that the
+        arithmetic (``element_of_norm``, ``compute_quadratic_embedding``, ``embed_order``) is available. ``level``
+        (an ideal of `F`) defaults to ``order.level`` (the unit ideal if that is ``None``). The other keywords are
+        those of the constructor.
 
         EXAMPLES::
 
             sage: from darmonpoints.groups.kleinian.group import KleinianGroup
-            sage: F.<w> = NumberField(x^2 + 1)
-            sage: B = QuaternionAlgebra(F, 1, 1); i, j, k = B.gens()
-            sage: G = KleinianGroup(B, [w^e * o for o in [(1+i)/2, (j+k)/2, (j-k)/2, (1-i)/2] for e in range(2)], seed=1, timeout=600)
-            sage: G.base_field() is F, G.base_ring() is F
-            (True, True)
+            sage: from darmonpoints.qalg.algebra import QuaternionAlgebra
+            sage: from darmonpoints.qalg.orders import maximal_order
+            sage: F.<w> = NumberField(x^2 - x + 2)
+            sage: G = KleinianGroup.from_order(maximal_order(QuaternionAlgebra(F, -1 - 4*w, -33 + 12*w)), seed=1, timeout=600)
+            sage: G.level, G.QA is not None, G._order is not None, G.ngens()
+            (Fractional ideal (1), True, True, 3)
         """
-        return self.F
+        if level is None:
+            level = order.level
+        QA = order.algebra
+        return cls(
+            QA.B,
+            order.basis(),
+            level=level,
+            QA=QA,
+            O_mat=order.matrix,
+            grouptype=grouptype,
+            **kwargs,
+        )
 
-    def base_ring(self):
-        r"""
-        The base number field (same as :meth:`base_field`).
+    def __repr__(self):
+        return NFArithGroup.__repr__(self)
 
-        EXAMPLES: see :meth:`base_field`.
-        """
-        return self.F
-
-    def _get_O_basis(self):
-        return list(self._basis)
-
-    @functools.cached_property
-    def _basis_invmat_cache(self):
-        Obasis = [
-            [u for o in elt.coefficient_tuple() for u in o.list()] for elt in self._basis
-        ]
-        n = 4 * self.F.degree()
-        return matrix(QQ, n, n, Obasis).transpose().inverse()
-
-    def _get_basis_invmat(self):
-        return self._basis_invmat_cache
-
-    def _is_in_order(self, x):
-        # x is in the order iff its coordinates in the Z-basis of the order are integers
-        xlist = [u for o in x.coefficient_tuple() for u in o.list()]
-        return (self._get_basis_invmat() * vector(QQ, xlist)).denominator() == 1
-
-    def _quaternion_to_list(self, x):
-        xlist = [u for o in x.coefficient_tuple() for u in o.list()]
-        V = (
-            self._get_basis_invmat() * matrix(QQ, 4 * self.F.degree(), 1, xlist)
-        ).list()
-        return [self.F(y) for y in zip(*[iter(V)] * self.F.degree())]
-
-    def one(self):
-        r"""
-        The identity element (empty word, ``B.one()``).
-
-        EXAMPLES: see the module docstring.
-        """
-        return GroupElement(self, word_rep=[], quaternion_rep=self.B.one(), check=False)
+    _repr_ = __repr__
 
     def gens(self):
         r"""
-        The generators, as elements with word ``[i + 1]``.
+        The generators, as elements with word ``[i + 1]`` (a copy of the list).
 
         EXAMPLES: see the module docstring.
         """
         return list(self._gens)
 
-    def gen(self, i):
+    def fix_sign(self, x, N):
         r"""
-        The ``i``-th generator.
+        ``x``: no sign conditions for fields with a complex place (``NFArithGroup._element_of_norm`` calls it).
 
-        EXAMPLES: see the module docstring.
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.kleinian.group import KleinianGroup
+            sage: KleinianGroup.fix_sign(None, 5, 3)
+            5
         """
-        return self._gens[i]
-
-    def ngens(self):
-        r"""
-        The number of generators.
-
-        EXAMPLES: see the module docstring.
-        """
-        return len(self._gens)
-
-    def get_relation_words(self):
-        r"""
-        The relators (Tietze words in the generators).
-
-        EXAMPLES: see the module docstring.
-        """
-        return self._relation_words
-
-    def relation_lattice(self):
-        r"""
-        The :class:`~darmonpoints.groups.relations.RelationLattice` of the relators, built once per instance.
-
-        EXAMPLES: see the module docstring.
-        """
-        if self._relation_lattice is None:
-            self._relation_lattice = RelationLattice(self._relation_words, len(self.Ugens))
-        return self._relation_lattice
-
-    # --- END OF BASE-CLASS BLOCK ---------------------------------------------------------------------------------
+        return x
 
     def _fix_sign(self, x, N):
         # No sign conditions for fields with a complex place
@@ -274,7 +262,8 @@ class KleinianGroup:
         grouptype = "Units" if "GL" in self._grouptype else "NormOne"
         contains = self._contains if self._contains is not None else self._is_in_order
         data = order_data(
-            self.B, self._basis, contains, self.level, QA=self._QA, O_mat=self._O_mat, center=center[:3]
+            self.B, self._basis, contains, self.level, QA=_QalgView(self._QA) if isinstance(self._QA, _QalgAlgebra) else self._QA,
+            O_mat=self._O_mat, center=center[:3]
         )
         try:
             res = normalized_basis(
@@ -330,7 +319,7 @@ class KleinianGroup:
                 for i, u in enumerate(self.F_units.gens())
                 if u.multiplicative_order() != Infinity
             ]
-            self._relation_words = []
+            relation_words = []
             for rel in temp_relation_words:
                 remaining_unit = self.F_units(
                     self.F(multiply_out(rel, self.Ugens, self.B.one()))
@@ -343,7 +332,8 @@ class KleinianGroup:
                 )
                 if multiply_out(newrel, self.Ugens, self.B.one()) != 1:
                     raise AssertionError("a corrected relator does not multiply out to 1")
-                self._relation_words.append(newrel)
+                relation_words.append(newrel)
+            self._relation_words = relation_words
         else:
             self._relation_words = [list(r) for r in new_rels]
         self._gens = [

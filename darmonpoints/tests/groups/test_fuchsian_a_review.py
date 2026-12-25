@@ -141,12 +141,19 @@ class TestGrouptype(unittest.TestCase):
             self.assertEqual(fmod.FuchsianGroup.from_data(d, validate=False)._grouptype, grouptype)
 
 
-class TestExportDeferred(unittest.TestCase):
-    def test_store_export_does_not_take_the_new_object_yet(self):
-        # store.export_arithgroup checks the old class; store.py is not edited here (WP 2a4 wires it)
-        label, data, old, new = new_fuchsian()[7]
-        with self.assertRaises(NotImplementedError):
-            store.export_arithgroup(new)
+class TestExportRoundTrip(unittest.TestCase):
+    """WP 2a4 (replaces ``TestExportDeferred``): ``store.export_arithgroup`` takes the new layout-A object and gives the
+    stored payload (the deferral of WP 2a2 is lifted)."""
+
+    def test_store_export_takes_the_new_object(self):
+        n = 0
+        for label, data, old, new in new_fuchsian():
+            exported = store.export_arithgroup(new)
+            self.assertEqual(store.payload(exported), store.payload(data), label)
+            self.assertEqual(store.payload(exported), store.payload(store.export_arithgroup(old)), label)
+            n += 1
+        count("export_round_trip_here", n)
+        self.assertEqual(n, 11)
 
 
 class TestElementsOnNewParent(test_element.TestStoredFuchsian):

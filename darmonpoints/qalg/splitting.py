@@ -36,7 +36,7 @@ from sage.rings.padics.factory import Qp
 from sage.rings.padics.precision_error import PrecisionError as _SagePrecisionError
 from sage.rings.rational_field import QQ
 
-from ..core.errors import OrderMismatchError, PrecisionError
+from ..core.errors import OrderMismatchError, PrecisionError, SplittingError
 from ..padic.roots import polynomial_roots
 
 __all__ = [
@@ -336,7 +336,10 @@ def lift_splitting(a, b, II0, JJ0, p, prec, strict=False):
 
     ``a``, ``b`` are elements of ``Qp(p, prec)``. ``PrecisionError`` if the iteration does not converge (as can
     happen at `p = 2`, where the linearised system loses a digit per step) or if the result does not satisfy the
-    relations to ``prec`` digits (checked at the end).
+    relations to ``prec`` digits (checked at the end). ``SplittingError`` (a ``TypeError``, as the bare ``TypeError`` of
+    the old lift) if the matrices are so far from a splitting that the residuals of the relations have negative
+    valuation (the Newton step is not defined: with a Python ``int`` ``p`` the old function raised ``TypeError`` there;
+    with a Sage ``Integer`` ``p`` it never did, the iteration then fails to converge and ``PrecisionError`` is raised).
 
     Old defect, kept by default for bit-for-bit equality: each Newton step solves an underdetermined `3 \times 6`
     system with Sage's ``solve_right``, whose solution can have negative valuation although integral ones exist,
@@ -352,6 +355,11 @@ def lift_splitting(a, b, II0, JJ0, p, prec, strict=False):
         sage: S = Qp(7, 30); II, JJ = lift_splitting(S(6), S(5), I, J, 7, 30)
         sage: II^2 == 6 and JJ^2 == 5 and II * JJ == -JJ * II, (II - I.change_ring(S)).list()[0].valuation() >= 5
         (True, True)
+        sage: try:
+        ....:     lift_splitting(S(6), S(5), matrix(S, 2, 2, [1, 2, 3, -1]) / 49, matrix(S, 2, 2, [1, 1, 5, -1]), int(7), 30)
+        ....: except TypeError as e:
+        ....:     print(type(e).__name__, "|", type(e.__cause__).__name__)
+        SplittingError | TypeError
     """
     R = a.parent()
     # the honest residual of the input (Sage tracks the precision of p-adic entries): the output must be congruent
@@ -377,17 +385,23 @@ def lift_splitting(a, b, II0, JJ0, p, prec, strict=False):
         x1, x2, x3, _ = (o.lift() for o in oldII.list())
         y1, y2, y3, _ = (o.lift() for o in oldJJ.list())
         B = matrix(R, 3, 6, [2 * x1, x3, x2, 0, 0, 0, 0, 0, 0, 2 * y1, y3, y2, 2 * y1, y3, y2, 2 * x1, x3, x2])
-        pn = p**n
-        A = -matrix(
-            R,
-            3,
-            1,
-            [
-                ZZ((x1**2 + x2 * x3 - a) / pn),
-                ZZ((y1**2 + y2 * y3 - b) / pn),
-                ZZ((2 * x1 * y1 + x2 * y3 + x3 * y2) / pn),
-            ],
-        )
+        try:
+            pn = p**n
+            A = -matrix(
+                R,
+                3,
+                1,
+                [
+                    ZZ((x1**2 + x2 * x3 - a) / pn),
+                    ZZ((y1**2 + y2 * y3 - b) / pn),
+                    ZZ((2 * x1 * y1 + x2 * y3 + x3 * y2) / pn),
+                ],
+            )
+        except TypeError as e:  # a negative valuation n: p**n is not an integer (far from a splitting)
+            raise SplittingError(
+                "the matrices are too far from a splitting at p = %s: the residuals of the relations have valuation %s"
+                % (p, n)
+            ) from e
         delta = B.solve_right(A)
         d1, d2, d3, e1, e2, e3 = delta.list()
         newII = oldII + pn * matrix(R, 2, 2, [d1, d2, d3, -d1])

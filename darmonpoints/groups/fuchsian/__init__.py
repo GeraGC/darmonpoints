@@ -76,6 +76,7 @@ from ...qalg.algebra import QuaternionAlgebra as _PariQuaternionAlgebra
 from ...qalg.orders import order_from_basis
 from ..base import ArithGroup, NFArithGroup
 from ..hyperbolic import intersect_geodesic_arcs, perturb_point_on_arc
+from ..schema import FuchsianRecord, fuchsian_invariants, validate_fuchsian
 from ..words import multiply_out, reduce_word_tietze
 from . import _codec
 from ._afuch import group_data as _group_data
@@ -308,7 +309,7 @@ class FuchsianGroup(ArithGroup):
         The group described by ``data`` (the dictionary of ``groups.store``, schema 1 or 2, kind
         ``fuchsian_rational_quaternion``), built without Magma and without PARI group structures.
 
-        With ``validate`` (default) the checks of ``groups.store.validate_arithgroup`` are run on the new object
+        With ``validate`` (default) the checks of :func:`~darmonpoints.groups.schema.validate_fuchsian` are run on the new object
         (``StoredGroupMismatch`` if one fails). ``word_prec`` is the precision of the word problem (old value 800).
 
         EXAMPLES::
@@ -322,9 +323,43 @@ class FuchsianGroup(ArithGroup):
         G = cls()
         G._init_from_data(data, word_prec)
         if validate:
-            from ..store import validate_arithgroup  # lazily: store imports the old util module
+            validate_fuchsian(G)
+        return G
 
-            validate_arithgroup(G)
+    @classmethod
+    def from_store(cls, data, validate=True, check_invariants=False, expected_order_basis=None, word_prec=800):
+        r"""
+        The group of a stored file: ``data`` is the dictionary read from the file (schema 1 or 2, see
+        ``groups.store``) or a :class:`~darmonpoints.groups.schema.FuchsianRecord`. The successor of
+        ``_restore_from_data``.
+
+        The checks of :func:`~darmonpoints.groups.schema.validate_fuchsian` run on the new object when ``validate``
+        is true, **or** when ``expected_order_basis`` is given (a requested order check is never dropped).
+        ``expected_order_basis`` is the basis the stored order must span. With ``check_invariants`` the object must
+        also reproduce the stored ``checks`` (``fuchsian_invariants``; data without ``checks`` is a mismatch),
+        independently of ``validate``. ``StoredGroupMismatch`` if a check fails.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.fuchsian import FuchsianGroup
+            sage: FuchsianGroup.from_store({"kind": "wrong"})
+            Traceback (most recent call last):
+            ...
+            StoredGroupMismatch: ...
+        """
+        if isinstance(data, FuchsianRecord):
+            data = data.to_data()
+        G = cls()
+        G._init_from_data(data, word_prec)
+        if validate or expected_order_basis is not None:
+            validate_fuchsian(G, expected_order_basis=expected_order_basis)
+        if check_invariants:
+            stored = data.get("checks")
+            if stored is None:
+                raise StoredGroupMismatch("the data has no stored checks to compare with")
+            computed = fuchsian_invariants(G)
+            if computed != stored:
+                raise StoredGroupMismatch("the invariants of the rebuilt group differ from the stored checks")
         return G
 
     def _init_from_data(self, data, word_prec):

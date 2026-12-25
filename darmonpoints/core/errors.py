@@ -35,6 +35,7 @@ __all__ = [
     "NotInOrderError",
     "DomainReductionError",
     "EmbeddingError",
+    "SplittingError",
 ]
 
 
@@ -232,6 +233,22 @@ class EmbeddingError(AssertionError):
 
         sage: from darmonpoints.core.errors import EmbeddingError
         sage: issubclass(EmbeddingError, AssertionError)
+        True
+    """
+
+
+class SplittingError(TypeError):
+    r"""
+    The matrices given to the Hensel lift of a splitting of a quaternion algebra (``qalg.splitting.lift_splitting``)
+    are too far from a splitting for the Newton iteration to start (the residuals of `I^2 = a`, `J^2 = b`,
+    `IJ = -JI` have negative valuation). The old lift (``util.lift_padic_splitting``) let a bare ``TypeError``
+    escape (when ``p`` is a Python ``int``: ``p**n`` is then a float; with a Sage ``Integer`` it did not occur); this is
+    a ``TypeError`` (the original is its ``__cause__``).
+
+    EXAMPLES::
+
+        sage: from darmonpoints.core.errors import SplittingError
+        sage: issubclass(SplittingError, TypeError)
         True
     """
 

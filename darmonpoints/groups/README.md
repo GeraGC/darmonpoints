@@ -124,8 +124,110 @@ loops forever on some elements of the order of norm other than 1 (old and new; n
 `find_fundom_rep` of layout B ignores `max_iters` (ported); (f) `compute_presentation=False` groups ask for the splitting at the
 first precision requested, which then fixes `_prec_inf` (ported); (g) the number-field `embed_order` raises `TypeError` for some `D` (`D = -1` and `D = -r - 3` over `QQ(sqrt 5)`: `w` of
 `O_K` is not of degree 1 over `F`); (h) `embed_order` over `QQ` never succeeds at a prime `p` ramified in `K` (old and new
-alike). The error depends on `p`, on `D` and on the group: `AssertionError` or `TypeError` from `our_algdep` (whose ramified
+alike; the table of every tested `(p, D, group)` is in the section "WP 2a4 part i" below). The error depends on `p`, on `D` and on the group: `AssertionError` or `TypeError` from `our_algdep` (whose ramified
 branch never completes), or `NotImplementedError` from the `p`-adic extension; at `p = 2` the new function raises the named
 `NotImplementedError`, the old one an `AssertionError` or `NotImplementedError` (`test_base_ii.TestEmbedOrderRamified`);
 (i) `our_algdep` can return a reducible multiple of the minimal polynomial for `z` of non-zero valuation (only the
 `tau_psi` comment line of `embed_order` uses it; `test_base_ii.TestAlgdepOracle`).
+
+
+## WP 2a4 part i: store wiring, common base class, small fixes
+
+**Store wiring (opt-in; defaults unchanged until 2c / Stage 5).** `store.import_arithgroup(data, magma=None, validate=True,
+group_class="legacy")`: `"new"` returns `FuchsianGroup.from_store(data, validate=validate)` (`magma` accepted, ignored), any
+other value is a `ValueError`; the default is still exactly the old class. `FuchsianGroup.from_store(data_or_record,
+validate=True, check_invariants=False, expected_order_basis=None, word_prec=800)` reads a dict (schema 1 or 2) or a
+`schema.FuchsianRecord`; it runs `schema.validate_fuchsian` iff `validate` or `expected_order_basis is not None` (a requested
+order check is never dropped), and with `check_invariants` also requires `schema.fuchsian_invariants(G) == data["checks"]`
+(missing `checks` is a mismatch); `from_data(validate=True)` validates the same way (no more function-level import of `store`).
+`store.export_arithgroup` also accepts a layout-A `FuchsianGroup` (through `schema.fuchsian_data`); layout B,
+`NFQuaternionGroup`, `MatrixGroup`, `KleinianGroup` keep the `NotImplementedError`. New entry points (the successors of the
+Fuchsian half of lc's `load_arith_group`): `Store.load_fuchsian(D, M, grouptype="PSL2", check_orders=True)` and
+`Store.load_parts(p, D, N, grouptype="PSL2", check_orders=True)`, which returns `(SArithRecord, Gn, Gpn)` with the two new groups
+(levels `N` and `pN`) and is what 2c builds on (`store.load_fuchsian_new`, `store.load_parts_new` take the search roots).
+`load_group`, `Store.load`, `verify_stored_group`, `save_group` are unchanged: the old `BigArithGroup` and lc need the old
+`Gn`/`Gpn` (the new class has no `_compute_padic_splitting`, `get_hecke_reps`(`.set_cache`), `get_hecke_data`, `abelianization`;
+2c must supply them before the defaults can switch). Tests: `test_store_wiring.py`.
+
+**Base classes.** `MatrixGroup(ArithGroup)`: the block "to move to groups.base" is deleted; `__call__` (an own element is
+returned as it is, `G(0)` raises `AttributeError`), `_get_O_basis`, `order_discriminant`, `_is_in_order`,
+`_quaternion_to_list` are overrides; `_get_basis_invmat`, `_basis_order`, `compute_quadratic_embedding` raise
+`NotImplementedError` (the old class gives `AttributeError` there). `KleinianGroup(NFArithGroup)`: the base-class block is
+deleted; `KleinianGroup.from_order(order, level=None, grouptype="PSL2", **kw)` builds the group of a `qalg.orders.Order` (the
+arithmetic needs `QA` and `_order`; the qalg algebra cannot represent `M_2(F)`, so `from_order` is for division algebras). A
+group built from an explicit `basis` has no qalg data: `non_positive_unit` and the `phi1`/`phi2` shortcut of `element_of_norm`
+work, `compute_quadratic_embedding`, `embed_order`, `element_of_prime_norm` and the search of `element_of_norm` raise
+`NotImplementedError` (the old code embeds into `M_2(F)` with `_matrix_embedding`: part ii ports it for Bianchi groups).
+`KleinianGroup.fix_sign(x, N)` is the identity. Relation words are read through the base class: `get_relation_words()` is a
+copy and `_relation_words` a tuple of tuples (an old test that compared the private attribute with a list now calls the
+method). Tests: `test_matrix_base.py`, `test_kleinian_base.py`.
+
+**`core.errors.SplittingError(TypeError)`** is raised by `qalg.splitting.lift_splitting` (and passed on by
+`schema.decode_padic_splitting`) for matrices so far from a splitting that the residuals of the relations have negative
+valuation (the old `util.lift_padic_splitting` let a bare `TypeError` escape): `test_splitting_error.py`.
+
+**`kleinian.basis.short_vectors`.** A segmentation fault of PARI's `qfminim` seen in long test runs came from PARI's state
+after a computation interrupted by a cysignals alarm (the test helper `with_alarm` now only interrupts in a child
+process), not from the form; no form is known to crash a fresh process. Product code that uses such an alarm
+(`qalg.search.normalizer_element_of_norm`, as the old `quatorder` one) still has this hazard. As a precaution the Gram
+matrix (the
+decimal strings PARI would receive) is tested for positive definiteness by exact `LDL^T` pivots over `QQ`; if all pivots are
+positive `qfminim` runs in-process as before, otherwise in a forked child (`[]` if the child raises or is killed by a signal).
+No result changes. `test_short_vectors_guard.py`.
+
+**Old defect (h), the error classes of `embed_order` at a prime `p` ramified in `K = QQ(sqrt D)`** (groups: Gn and Gpn of the
+BigArithGroups of `test_base_ii.BIGS`; precision 20; every row is pinned by `test_embed_order_table.py`, which also separates
+Sage's generic `NotImplementedError` (`create_object`, "Extensions by general polynomials not yet supported") from the named
+ones). Codes: AE-algdep / TE-algdep = `AssertionError` / `TypeError` inside `our_algdep` (its ramified branch never completes);
+NIE-sage = Sage's generic `NotImplementedError`; NIE-sqrt2 = the named `NotImplementedError` of `our_sqrt` ("square roots for
+p = 2 are ..."); NIE-order = the `NotImplementedError` of `compute_quadratic_embedding` ("Only the maximal order of ..."); AE-sqrt =
+`AssertionError` in `our_sqrt` (old, `p = 2`); VE-noembed / NSE-noembed = `F(sqrt D)` does not embed in the algebra at all (old
+`ValueError`, new `NoSuchElementError`: old defect (c)); these rows are not about ramification.
+
+| p | group (p, D, N) | D | old `Gn` | new `Gn` | old `Gpn` | new `Gpn` |
+|---|---|---|---|---|---|---|
+| 2 | 2, 15, 1 | 2 | AE-algdep | NIE-sqrt2 | AE-algdep | NIE-sqrt2 |
+| 2 | 2, 15, 1 | 3 | NIE-sage | NIE-sage | NIE-sage | NIE-sage |
+| 2 | 2, 15, 1 | 6 | VE-noembed | NSE-noembed | VE-noembed | NSE-noembed |
+| 2 | 2, 15, 1 | 7 | VE-noembed | NSE-noembed | VE-noembed | NSE-noembed |
+| 2 | 2, 15, 1 | 8 | AE-algdep | NIE-sqrt2 | AE-algdep | NIE-sqrt2 |
+| 2 | 2, 15, 1 | 10 | VE-noembed | NSE-noembed | VE-noembed | NSE-noembed |
+| 2 | 2, 15, 1 | 11 | VE-noembed | NSE-noembed | VE-noembed | NSE-noembed |
+| 2 | 2, 15, 1 | 12 | NIE-sage | NIE-sage | NIE-sage | NIE-sage |
+| 2 | 2, 15, 1 | 14 | VE-noembed | NSE-noembed | VE-noembed | NSE-noembed |
+| 2 | 2, 15, 1 | 15 | NIE-sage | NIE-sage | NIE-sage | NIE-sage |
+| 2 | 2, 15, 1 | 24 | VE-noembed | NSE-noembed | VE-noembed | NSE-noembed |
+| 2 | 2, 15, 1 | 60 | NIE-sage | NIE-sage | NIE-sage | NIE-sage |
+| 2 | 2, 21, 1 | 2 | VE-noembed | NSE-noembed | VE-noembed | NSE-noembed |
+| 2 | 2, 21, 1 | 3 | NIE-sage | NIE-sage | NIE-sage | NIE-sage |
+| 2 | 2, 21, 1 | 6 | AE-sqrt | NIE-sqrt2 | AE-sqrt | NIE-sqrt2 |
+| 2 | 2, 21, 1 | 7 | VE-noembed | NSE-noembed | VE-noembed | NSE-noembed |
+| 2 | 2, 21, 1 | 8 | VE-noembed | NSE-noembed | VE-noembed | NSE-noembed |
+| 2 | 2, 21, 1 | 10 | VE-noembed | NSE-noembed | VE-noembed | NSE-noembed |
+| 2 | 2, 21, 1 | 11 | VE-noembed | NSE-noembed | VE-noembed | NSE-noembed |
+| 2 | 2, 21, 1 | 12 | NIE-sage | NIE-sage | NIE-sage | NIE-sage |
+| 2 | 2, 21, 1 | 14 | AE-sqrt | NIE-sqrt2 | AE-sqrt | NIE-sqrt2 |
+| 2 | 2, 21, 1 | 15 | VE-noembed | NSE-noembed | VE-noembed | NSE-noembed |
+| 2 | 2, 21, 1 | 24 | AE-sqrt | NIE-sqrt2 | AE-sqrt | NIE-sqrt2 |
+| 2 | 2, 21, 1 | 60 | VE-noembed | NSE-noembed | VE-noembed | NSE-noembed |
+| 3 | 3, 10, 1 | 3 | AE-algdep | AE-algdep | AE-algdep | AE-algdep |
+| 3 | 3, 10, 1 | 6 | VE-noembed | NSE-noembed | VE-noembed | NSE-noembed |
+| 3 | 3, 10, 1 | 12 | AE-algdep | AE-algdep | AE-algdep | AE-algdep |
+| 3 | 3, 10, 1 | 15 | TE-algdep | TE-algdep | AE-algdep | AE-algdep |
+| 3 | 3, 10, 1 | 21 | VE-noembed | NSE-noembed | VE-noembed | NSE-noembed |
+| 3 | 3, 10, 1 | 24 | VE-noembed | NSE-noembed | VE-noembed | NSE-noembed |
+| 3 | 3, 10, 1 | 30 | AE-algdep | AE-algdep | AE-algdep | AE-algdep |
+| 3 | 3, 10, 1 | 60 | TE-algdep | TE-algdep | AE-algdep | AE-algdep |
+| 5 | 5, 6, 1 | 5 | NIE-sage | NIE-sage | NIE-sage | NIE-sage |
+| 5 | 5, 6, 1 | 10 | VE-noembed | NSE-noembed | VE-noembed | NSE-noembed |
+| 5 | 5, 6, 1 | 15 | TE-algdep | TE-algdep | AE-algdep | AE-algdep |
+| 5 | 5, 6, 1 | 20 | NIE-order | NIE-order | NIE-order | NIE-order |
+| 5 | 5, 6, 1 | 30 | TE-algdep | TE-algdep | AE-algdep | AE-algdep |
+| 5 | 5, 6, 1 | 35 | TE-algdep | TE-algdep | AE-algdep | AE-algdep |
+| 5 | 5, 6, 1 | 60 | TE-algdep | TE-algdep | AE-algdep | AE-algdep |
+| 7 | 7, 6, 5 | 7 | VE-noembed | NSE-noembed | VE-noembed | NSE-noembed |
+| 7 | 7, 6, 5 | 14 | TE-algdep | TE-algdep | AE-algdep | AE-algdep |
+| 7 | 7, 6, 5 | 21 | NIE-sage | NIE-sage | NIE-sage | NIE-sage |
+| 7 | 7, 6, 5 | 28 | VE-noembed | NSE-noembed | VE-noembed | NSE-noembed |
+| 7 | 7, 6, 5 | 35 | TE-algdep | TE-algdep | AE-algdep | AE-algdep |
+| 7 | 7, 6, 5 | 56 | TE-algdep | TE-algdep | AE-algdep | AE-algdep |
