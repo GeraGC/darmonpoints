@@ -378,7 +378,8 @@ class BigArithGroup:
     def local_splitting(self, prec):
         r"""
         The matrices ``(1, I, J, K)`` of the splitting `B \to M_2(\QQ_p)` at precision ``prec``, with `K = IJ`:
-        the cached ones if ``prec`` is at most the current :meth:`embedding_precision`, else the stored splitting
+        the cached ones if ``prec`` is at most the current :meth:`embedding_precision` (after a clear, they are
+        decoded again at that precision, never at a lower one; ``prec = None`` too), else the stored splitting
         decoded (and Hensel-lifted if ``prec`` is above the stored precision; non-strict: the stored splitting of
         ``7_6_5`` is a lift only modulo `7^{199}`, see the REPORT) from the record. Computing a precision above the
         current one does not raise it (as old: only :meth:`get_embedding` does). ``NotImplementedError`` at `p = 2`.
@@ -401,6 +402,8 @@ class BigArithGroup:
         if prec is None or prec <= self._prec:
             if self._current_splitting is not None:
                 return self._current_splitting
+            if self._prec > 0:  # after a clear: a low request must not become the current splitting
+                prec = self._prec
         if prec is None:
             raise ValueError("a precision is needed to compute the splitting")
         res = self._split_memo.get(prec)
@@ -424,6 +427,8 @@ class BigArithGroup:
             sage: G = BigArithGroup.from_parts(rec, Gn, Gpn)
             sage: a = G.local_splitting(200)[1]; G.clear_local_splitting(); G.local_splitting(200)[1] == a
             True
+            sage: G.clear_local_splitting(); G.local_splitting(10)[1].base_ring()
+            5-adic Field with capped relative precision 200
         """
         self._current_splitting = None
         self._split_memo.clear()
