@@ -498,6 +498,27 @@ class TestSplitting(unittest.TestCase):
                 self.assertEqual(J * I, -K)
                 count("mnf.splitting_lift_p%d" % p)
 
+    def test_local_splitting_at_high_precision(self):
+        """Precisions 40 and 60 (above the 20-25 of the other tests): the field, the precision of the root and of the
+        matrices are those of the old code and reach the request (``==`` alone holds across p-adic precisions)."""
+        for c, p in (("q7_1", 2), ("q2_1", 3), ("qi_1", 5), ("q3_1", 7)):
+            F, w, old, new, _ = pair(c)
+            for prec in (40, 60):
+                (I1, J1, K1), v1 = old[1]._compute_padic_splitting(p, prec)
+                (I2, J2, K2), v2 = new[1].local_splitting(p, prec)
+                self.assertGreaterEqual(v2(w).precision_absolute(), prec, (c, p, prec))
+                self.assertGreaterEqual(I2.base_ring().precision_cap(), prec, (c, p, prec))
+                self.assertEqual(v1(w).precision_absolute(), v2(w).precision_absolute(), (c, p, prec))
+                self.assertEqual(I1.base_ring().precision_cap(), I2.base_ring().precision_cap(), (c, p, prec))
+                self.assertEqual((I1, J1, K1), (I2, J2, K2))
+                for m1, m2 in zip((I1, J1, K1), (I2, J2, K2)):
+                    self.assertEqual(
+                        [a.precision_absolute() for a in m1.list()], [a.precision_absolute() for a in m2.list()], (c, p, prec)
+                    )
+                self.assertEqual(v1(w), v2(w))
+                self.assertGreaterEqual(F.gen().minpoly()(v2(w)).valuation(), prec, (c, p, prec))
+                count("mnf.splitting_high_precision")
+
     def test_named_primes(self):
         """p = 2, 3, 5 by name: Q(i) at 5 splits, Q(sqrt -2) at 3 splits, Q(sqrt -7) at 2 splits; the others fail alike."""
         for c, p, splits in (("qi_1", 5, True), ("q2_1", 3, True), ("q7_1", 2, True), ("qi_1", 3, False), ("qi_1", 2, False), ("q2_1", 5, False)):
