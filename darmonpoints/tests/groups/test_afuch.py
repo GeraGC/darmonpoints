@@ -6,6 +6,7 @@ of the 22 ``afuch*`` functions, on the order matrices of the 11 stored groups an
 Outputs are compared as PARI objects (``==``) and by their printed form (bit-for-bit for the real numbers).
 """
 import os
+import shutil
 import subprocess
 import sys
 import unittest
@@ -162,10 +163,15 @@ class TestAfuch(unittest.TestCase):
         for mod in (old, new):
             so = mod.__file__
             try:
-                out = subprocess.run(["nm", "-C", "--defined-only", so], capture_output=True, text=True, timeout=60).stdout
+                nm = shutil.which("nm") or shutil.which("x86_64-conda-linux-gnu-nm")  # a13 has only the conda one
+                if nm is None:
+                    continue
+                out = subprocess.run([nm, "-C", "--defined-only", so], capture_output=True, text=True, timeout=60).stdout
             except (OSError, subprocess.TimeoutExpired):
                 continue
-            data_syms = [l for l in out.splitlines() if re.match(r"^[0-9a-f]+ [bBdD] ", l) and "fdom" in l.lower()]
+            # Cython's own module objects (e.g. ``__pyx_mdef_..._afuchmakefdom``, the PyMethodDef) are not fdom.c state
+            data_syms = [l for l in out.splitlines()
+                         if re.match(r"^[0-9a-f]+ [bBdD] ", l) and "fdom" in l.lower() and "__pyx_" not in l]
             self.assertEqual(data_syms, [], so)
 
 
