@@ -14,6 +14,7 @@ symbol class is not iterable: ``TypeError``), compared here with the unpacking s
 """
 import contextlib
 import itertools
+import os
 import random
 import unittest
 
@@ -108,8 +109,9 @@ class TestBuild(unittest.TestCase):
             self.assertIs(n.B, o.B)
             self.assertEqual(len(n.gens()), len(o.gens()))
             count("mnf.build")
-        self.assertGreaterEqual(count_of("mnf.build"), 8)
-        self.assertGreaterEqual(len(set(CASES[c][0] for c in good())), 5, "all five fields")
+        if not os.environ.get("MNF_CASES"):  # (mutation runs restrict the cases)
+            self.assertGreaterEqual(count_of("mnf.build"), 8)
+            self.assertGreaterEqual(len(set(CASES[c][0] for c in good())), 5, "all five fields")
 
     def test_the_case_matrix_covers_the_prompt(self):
         """>= 8 (field, level) pairs with level 1, a prime above 2, above 3, a composite and a non-prime-ideal-power level;
@@ -467,6 +469,32 @@ class TestSplitting(unittest.TestCase):
         # p = 2, 3, 5 each have successes and failures in these fields
         self.assertGreater(ok, 10)
         self.assertGreater(errs, 10)
+
+    def test_splitting_is_sound_for_every_lift(self):
+        """Random LIFT test (p = 2, 3, 5, 7 by name, not drawn from a list): the root ``v(w)`` of the defining polynomial that
+        ``local_splitting`` returns is known to the absolute precision ``n`` it claims; every integer completion
+        ``a + p^n t`` of it is a root of the polynomial modulo ``p^n`` (so the claim is sound), and ``n`` is at least the
+        requested ``prec``. The matrices satisfy the quaternion relations of B = (1, 1) exactly."""
+        r = random.Random(SEEDR)
+        for c, p in (("q7_1", 2), ("q2_1", 3), ("qi_1", 5), ("q3_1", 7), ("q7_1", 11), ("qi_p5", 13)):
+            F, w, old, new, _ = pair(c)
+            n_ = new[1]
+            f = F.gen().minpoly()
+            for prec in (3, 10, 25):
+                (I, J, K), v = n_.local_splitting(p, prec)
+                root = v(w)
+                n = root.precision_absolute()
+                self.assertGreaterEqual(n, prec, (c, p, prec))
+                a = ZZ(root)
+                for _ in range(8):
+                    xx = a + ZZ(p) ** n * ZZ(r.randint(-50, 50))
+                    self.assertEqual(f(xx) % ZZ(p) ** n, 0, (c, p, prec))
+                self.assertEqual(I * I, 1)
+                self.assertEqual(J * J, 1)
+                self.assertEqual(K * K, -1)
+                self.assertEqual(I * J, K)
+                self.assertEqual(J * I, -K)
+                count("mnf.splitting_lift_p%d" % p)
 
     def test_named_primes(self):
         """p = 2, 3, 5 by name: Q(i) at 5 splits, Q(sqrt -2) at 3 splits, Q(sqrt -7) at 2 splits; the others fail alike."""
