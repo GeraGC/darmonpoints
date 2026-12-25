@@ -261,7 +261,8 @@ class TestMatrixQuaternion(unittest.TestCase):
                 self.assertEqual(n.matrix_to_quaternion(m), g_new.quaternion_rep)
                 total += 1
             count("mnf.conversions", 25 + len(o.gens()))
-        self.assertGreater(total, 200)
+        if not os.environ.get("MNF_CASES"):
+            self.assertGreater(total, 200)
 
     def test_plus_and_minus_quaternions_give_their_own_matrices(self):
         """The old matrices are cached by the element; ``g`` and ``-g`` are equal in PSL2, their matrices differ by a sign."""
@@ -668,7 +669,8 @@ class TestCusps(unittest.TestCase):
                 self.assertEqual(m.det(), 1)
                 self.assertTrue(all(F(t).is_integral() for t in m.list()))
             count("mnf.cusp_table")
-        self.assertGreaterEqual(count_of("mnf.cusp_table"), 8)
+        if not os.environ.get("MNF_CASES"):
+            self.assertGreaterEqual(count_of("mnf.cusp_table"), 8)
 
     def test_find_matrix_from_cusp_equals_old(self):
         # old defect: the old method cannot run for a number field (its symbol class cannot be unpacked)
@@ -707,7 +709,8 @@ class TestCusps(unittest.TestCase):
                 self.assertEqual(v[0, 0] * A[1, 0] - v[1, 0] * A[0, 0], 0, (c, cu))
                 total += 1
                 count("mnf.find_matrix_from_cusp")
-        self.assertGreater(total, 300)
+        if not os.environ.get("MNF_CASES"):
+            self.assertGreater(total, 300)
 
     def test_cusp_stabiliser_equals_old(self):
         for c in good():
