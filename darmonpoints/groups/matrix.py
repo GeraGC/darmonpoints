@@ -22,6 +22,11 @@ The three cusp algorithms (:func:`find_matrix_from_cusp`, :func:`compute_cusp_st
 class methods call them with Sage's ``P1List(N)`` (the level is an integer). A level that is a number-field ideal
 needs a ``P1NFList`` and a lift to `SL_2(O_K)`, which nobody provides yet: the module functions accept them as
 arguments (``lift_to_sl2``), and :meth:`MatrixGroup.get_P1List` raises ``NotImplementedError`` for such a level.
+The projective line and the lift now exist (WP 2a4 part ii: :class:`~darmonpoints.groups.matrix_nf.p1nf.P1NF` and
+:func:`~darmonpoints.groups.matrix_nf.p1nf.lift_to_sl2_Ok`); the Bianchi group class
+(:class:`~darmonpoints.groups.matrix_nf.group.BianchiMatrixGroup`) calls these module functions with them. For a number field
+the pair of a normalized point is read by ``.tuple()`` (the old ``find_matrix_from_cusp`` unpacked the symbol and failed:
+named deviation).
 
 Every comparison with the old class is by value, type and exception class (the tests of WP 2a3), with a few named
 deviations:
@@ -1000,6 +1005,24 @@ def _number_field_of(P):
     return QQ
 
 
+def _pair(symbol):
+    r"""
+    The pair of a normalized point: the symbols of a number field (:class:`~darmonpoints.groups.matrix_nf.p1nf.P1NFSymbol`,
+    like the old ``MyMSymbol``) cannot be unpacked and give their pair by ``.tuple()``; over `\QQ` the point already is
+    a pair.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.groups.matrix import _pair
+        sage: _pair((1, 2)), _pair(P1List(6).normalize(2, 3))
+        ((1, 2), (2, 3))
+    """
+    try:
+        return symbol.tuple()
+    except AttributeError:
+        return symbol
+
+
 def find_matrix_from_cusp(cusp, P, reduction_table):
     r"""
     ``(gamma, A)``: ``A`` is the cusp representative (a matrix of the cusp set of the table) of the class of the
@@ -1024,7 +1047,7 @@ def find_matrix_from_cusp(cusp, P, reduction_table):
     if c == 0:  ## case cusp infinity: (a,c) should equal (1,0)
         a = 1
         g = matrix(2, 2, [1, 0, 0, 1])
-        c1, d1 = P.normalize(0, 1)
+        c1, d1 = _pair(P.normalize(0, 1))
     else:
         if K == QQ:
             g0, d, b = ZZ(a).xgcd(-c)
@@ -1041,7 +1064,7 @@ def find_matrix_from_cusp(cusp, P, reduction_table):
             b = (a * d - 1) / c
 
         g = matrix(2, 2, [[d, -b], [-c, a]])  # the inverse
-        c1, d1 = P.normalize(c, d)
+        c1, d1 = _pair(P.normalize(c, d))
     if g.determinant() != 1:
         raise MatrixGroupError("find_matrix_from_cusp: the matrix g has determinant %s" % g.determinant())
 

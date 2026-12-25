@@ -231,3 +231,50 @@ p = 2 are ..."); NIE-order = the `NotImplementedError` of `compute_quadratic_emb
 | 7 | 7, 6, 5 | 28 | VE-noembed | NSE-noembed | VE-noembed | NSE-noembed |
 | 7 | 7, 6, 5 | 35 | TE-algdep | TE-algdep | AE-algdep | AE-algdep |
 | 7 | 7, 6, 5 | 56 | TE-algdep | TE-algdep | AE-algdep | AE-algdep |
+
+## WP 2a4 part ii: `matrix_nf/` (Bianchi matrix groups and `P1NF`)
+
+`matrix_nf/p1nf.py` is the projective line `P^1(O_F/N)` over the ring of integers of a number field (old `my_p1list_nf.py`):
+`P1NF` (old `P1NFList`), `P1NFSymbol` (old `MyMSymbol`), `p1nf_list`, `lift_to_sl2_Ok`, `make_coprime`, `psi`,
+`normalize_tuple`, `is_coprime_ideals`, `is_zero_ideal`. A faithful port: same list, same order of the representatives (they enter
+the cusp tables), same normal forms, same errors. `matrix_nf/group.py` is `BianchiMatrixGroup(KleinianGroup)`: `Gamma_0(N)` of
+`M_2(F)` as the Kleinian group of the order of `_order_basis` (the old `_get_O_basis` branch `invariants() == (1, 1)`), with
+`matrix_to_quaternion`, `quaternion_to_matrix`, `matrix_basis`, `element_of_norm` (`diag(N, 1)`), `non_positive_unit`,
+`wp_candidates`, `compute_quadratic_embedding` / `_matrix_embedding` (the override that `embed_order` of the base class needs),
+`local_splitting`, and the cusp methods, which call the module functions of `groups.matrix` with a `P1NF`. The group built by
+`BianchiMatrixGroup(F, level, seed=s)` has the same `Ugens`, relation words, order basis, fundamental domain data and word
+problem as the old `ArithGroup_nf_matrix` under the same seed (`test_matrix_nf.TestBuild`).
+
+Which old class provides which member (`ArithGroup_nf_matrix.__mro__` = `nf_matrix, nf_kleinian, nf_generic, matrix_generic,
+generic`, printed from the oracle; the first class that defines a member wins):
+
+| member(s) | old provider | new |
+|---|---|---|
+| `matrix_to_quaternion`, `quaternion_to_matrix`, `matrix_basis`, `element_of_norm`, `non_positive_unit`, `generate_wp_candidates` | `nf_matrix` (shadow `matrix_generic` and `nf_generic`) | `BianchiMatrixGroup` (`wp_candidates`) |
+| `_init_geometric_data`, `get_word_rep`, `_kleinianmatrix`, `fundamental_domain`, `_fix_sign` | `nf_kleinian` | `KleinianGroup` |
+| `_is_in_order`, `_quaternion_to_list`, `embed_order`, `element_of_prime_norm`, `_repr_` | `nf_generic` | base class |
+| `compute_quadratic_embedding`, `_matrix_embedding` | `nf_generic` | `BianchiMatrixGroup` (the base class has no matrix algebra) |
+| `_compute_padic_splitting`, `get_P1List`, `cusp_reduction_table`, `find_matrix_from_cusp`, `compute_cusp_stabiliser` | `matrix_generic` | `BianchiMatrixGroup` (`local_splitting`; module functions of `groups.matrix`) |
+| `gens`, `gen`, `one`, `get_relation_words`, `get_relation_matrix`, `enumerate_elements`, `order_discriminant`, `_get_O_basis`, `_get_basis_invmat`, `abelianization`, `get_hecke_*` | `generic` | base class (`abelianization`, `get_hecke_*`: later WPs) |
+
+Named deviations (everything else is compared with the old code, value, type and exception):
+
+- the old global `_level_cache` is gone: the data of a level is cached in a dictionary the caller owns (`P1NF` keeps one);
+- `P1NF.lift_to_sl2_Ok(i)` raises `NotImplementedError` (the old method called a method its symbol class does not have: it always
+  raised `AttributeError`); use `lift_to_sl2_Ok(N, c, d)`;
+- `groups.matrix.find_matrix_from_cusp` reads the pair of a normalized point by `.tuple()` when it has one (the old code unpacked
+  the symbol: for a number field it always raised `TypeError`, so the old `find_matrix_from_cusp` of a Bianchi group never worked;
+  the tests compare with the old code with the unpacking shimmed in the test only);
+- `cusp_reduction_table` prints no progress; the old bare `assert`s of `element_of_norm`, `wp_candidates` and
+  `compute_quadratic_embedding` are `MatrixGroupError` / `EmbeddingError` (both `AssertionError`), the Heegner failure of
+  `_matrix_embedding` is `NoSuchElementError` (a `ValueError`, as the old one; same message); `_position` formats its error message
+  for a tuple argument (the old formatting raised `TypeError` there);
+- `non_positive_unit(radius=-1)` accepts and ignores `radius` (the base class has it).
+
+Old defects found (ported, not fixed): the list of `P^1(O/N)` for the unit ideal is `[(0 : 1), (1 : 0)]` (two names of the one
+point; `psi` is 1); for a level with a non-principal prime factor (class number > 1) the list has repeated symbols and the normal
+form of a pair can be outside the list; the construction of the list fails with `ZeroDivisionError` for some levels with
+non-principal divisors (`Q(sqrt -23)`, level 6); `lift_to_sl2_Ok` accepts Python `int` or field elements, a Sage `Integer` fails
+inside the ideal arithmetic when the level's generator is not an integer; a Bianchi group over a field whose ring of integers is
+not `Z[w]` is wrong (Kleinian defect 3); for a non-principal level the order basis is the one of the first reduced generator, and
+`_matrix_embedding` raises `NotImplementedError("The level must be principal")`.
