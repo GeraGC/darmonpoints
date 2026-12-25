@@ -474,7 +474,8 @@ def normalize_tuple(N, elt, with_scalar=False, cache=None):
     The normalized representative of the class of the pair ``elt = (c, d)`` in `\mathbb{P}^1(R/N)`, as a
     :class:`P1NFSymbol`; with ``with_scalar`` the pair ``(u, symbol)`` with `(u c', u d')` congruent to `(c, d)`
     modulo `N`. **No check**: see the module docstring. ``cache`` is an optional dictionary (the caller's) in which
-    the factorization data of ``N`` is kept between calls.
+    the factorization data of ``N`` is kept between calls. The data is keyed by the level, so one dictionary may be used
+    for several levels.
 
     EXAMPLES::
 
@@ -485,6 +486,10 @@ def normalize_tuple(N, elt, with_scalar=False, cache=None):
         ((1, -w - 1), (0, 1), (0, 1))
         sage: normalize_tuple(N, (2, 4 + w), with_scalar=True)
         (-1, (1, -w - 1))
+        sage: cache = {}
+        sage: a = normalize_tuple(F.ideal(6), (2, 3), cache=cache)
+        sage: normalize_tuple(F.ideal(15), (3, 5), cache=cache) == normalize_tuple(F.ideal(15), (3, 5))
+        True
     """
     k = N.number_field()
     R = k.ring_of_integers()
@@ -509,15 +514,16 @@ def normalize_tuple(N, elt, with_scalar=False, cache=None):
         else:
             return P1NFSymbol(1, N.reduce(d * cinv))
 
-    if cache is not None and "level_data" in cache:
-        Lfacs, Lxs = cache["level_data"]
+    data = None if cache is None else cache.get("level_data", {}).get(N)
+    if data is not None:
+        Lfacs, Lxs = data
     else:
         Lfacs = [p**e for p, e in N.factor()]
         Lxs = [(N / p).element_1_mod(p) for p in Lfacs]
         # Lfacs, Lxs only depend of the ideal: same lists every time we
         # call normalize for a given level, so the caller may store the lists.
         if cache is not None:
-            cache["level_data"] = (Lfacs, Lxs)
+            cache.setdefault("level_data", {})[N] = (Lfacs, Lxs)
     u = 0  # normalizer factor
     p_i = 0
     for p in Lfacs:

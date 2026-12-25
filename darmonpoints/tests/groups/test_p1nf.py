@@ -422,6 +422,25 @@ class TestClasses(unittest.TestCase):
         self.assertEqual(new.normalize_tuple(N, (F(2), F(3))), new.normalize_tuple(N, (F(2), F(3)), cache={}))
 
 
+class TestCacheAcrossLevels(unittest.TestCase):
+    def test_one_cache_for_several_levels(self):
+        """One dictionary of the caller used for several levels (in both orders): every result is that of no cache and of
+        the old code, so the data of a level is never used for another one."""
+        rng = random.Random(SEED + 7)
+        F, w = field("qi")
+        for levels_ in ((6, 15), (15, 6), (9, 6)):
+            mine = {}
+            todo = [(F.ideal(M), pairs(F, F.ideal(M), rng, 40)) for M in levels_]
+            # fill the cache at every level first, so that each later call finds the data of another level there as well
+            for N, ps in todo + todo:
+                for c, d in ps:
+                    for ws in (False, True):
+                        cached = outcome(new.normalize_tuple, N, (c, d), ws, mine)
+                        self.assertEqual(cached, outcome(new.normalize_tuple, N, (c, d), ws), (levels_, N, c, d, ws))
+                        self.assertEqual(cached, outcome(old.normalize_tuple, N, (c, d), ws), (levels_, N, c, d, ws))
+                        count("p1nf.cache_across_levels")
+
+
 class TestIndependence(unittest.TestCase):
     CODE = r"""
 import sys, types, json
