@@ -571,12 +571,30 @@ def totally_positive_associate(algebra, N):
     return None
 
 
-def normalizer_element_of_norm(order, N, timeout=None, settings=None, seed=None):
+def normalizer_element_of_norm(order, N, timeout=None, settings=None, seed=None, isolate=True):
     r"""
     An element of ``order`` normalizing it whose reduced norm is a totally positive generator of `(N)` (e.g. an
     Atkin-Lehner element), found with Rickards' ``afuchfindoneelt``; ``None`` if none is found within ``timeout``
     seconds (default ``qalg.normalizer_timeout``) or if the algebra is not split at exactly one real place.
     ``afuchfindoneelt`` is random: PARI's generator is seeded with ``seed`` (default ``qalg.seed``) and restored.
+
+    **Interrupts (``isolate``, default True).** The search is stopped by an in-process cysignals alarm, and an
+    interrupted PARI computation can leave the process in a state in which a later, unrelated PARI call (``qfminim``,
+    ``afuch``) segfaults or hangs. So by default the search runs in a forked child (the only process that is ever
+    interrupted), which returns the element as PARI text; the calling process never sees an interrupt. The element is the
+    same as the in-process one for the same seed (the child starts from the same generator state). ``isolate=False``
+    keeps the old in-process alarm: after a timeout the process must be treated as damaged.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.qalg.algebra import QuaternionAlgebra
+        sage: from darmonpoints.qalg.orders import eichler_order
+        sage: from darmonpoints.qalg.search import normalizer_element_of_norm
+        sage: O = eichler_order(QuaternionAlgebra(QQ, 6, 5), 7)
+        sage: w = normalizer_element_of_norm(O, 7, timeout=30, seed=4); w.reduced_norm(), O.contains(w), O.normalizes(w)
+        (7, True, True)
+        sage: w == normalizer_element_of_norm(O, 7, timeout=30, seed=4, isolate=False)
+        True
     """
     from cysignals.alarm import AlarmInterrupt, alarm, cancel_alarm
 
@@ -592,15 +610,105 @@ def normalizer_element_of_norm(order, N, timeout=None, settings=None, seed=None)
         return None
     if seed is None:
         seed = _qalg_settings(settings).seed
-    with _pari_alg.pari_seed(seed):
-        X = afuchinit(QA.A, pari(order.matrix), 0, 0)
-        try:
-            alarm(timeout)
-            e = afuchfindoneelt(X, QA.F_to_pari(nm))
-            cancel_alarm()
-        except AlarmInterrupt:
+
+    def search():
+        with _pari_alg.pari_seed(seed):
+            X = afuchinit(QA.A, pari(order.matrix), 0, 0)
+            return afuchfindoneelt(X, QA.F_to_pari(nm))
+
+    if isolate:
+        text = _in_child(lambda: str(search()), timeout)
+        if text is None:
             return None
+        return QA.from_pari(pari(text))
+    try:
+        alarm(timeout)
+        e = search()
+        cancel_alarm()
+    except AlarmInterrupt:
+        return None
     return QA.from_pari(e)
+
+
+def _in_child(f, timeout, grace=60):
+    r"""
+    ``f()`` (a string) computed in a forked child with a cysignals alarm of ``timeout`` seconds; ``None`` if the alarm
+    went off in the child or if it did not finish within ``timeout + grace`` seconds (then it is killed);
+    ``RuntimeError`` if ``f`` raised or the child died. Only the child is interrupted. The child never returns to the caller's code: it leaves with
+    ``os._exit``.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.qalg.search import _in_child
+        sage: _in_child(lambda: "7", 5)
+        '7'
+        sage: _in_child(lambda: 1 / 0, 5)
+        Traceback (most recent call last):
+        ...
+        RuntimeError: the isolated search failed (child status b'E')
+    """
+    import os
+    import select
+    import signal
+    import sys
+    import time
+
+    sys.stdout.flush()
+    sys.stderr.flush()
+    rfd, wfd = os.pipe()
+    pid = os.fork()
+    if pid == 0:  # the child
+        status = 1
+        try:
+            os.close(rfd)
+            from cysignals.alarm import AlarmInterrupt, alarm, cancel_alarm
+
+            try:
+                alarm(timeout)
+                try:
+                    out = f()
+                finally:
+                    cancel_alarm()
+                payload = b"R" + out.encode()
+            except AlarmInterrupt:
+                payload = b"T"
+            except BaseException:  # noqa: BLE001
+                payload = b"E"
+            with os.fdopen(wfd, "wb") as w:
+                w.write(payload)
+            status = 0
+        finally:
+            os._exit(status)
+    os.close(wfd)
+    chunks = []
+    killed = False
+    deadline = time.monotonic() + timeout + grace
+    try:
+        with os.fdopen(rfd, "rb") as r:
+            fd = r.fileno()
+            while True:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    os.kill(pid, signal.SIGKILL)
+                    killed = True
+                    break
+                ready, _, _ = select.select([fd], [], [], min(left, 1.0))
+                if ready:
+                    data = os.read(fd, 65536)
+                    if not data:
+                        break
+                    chunks.append(data)
+    finally:
+        try:
+            os.waitpid(pid, 0)
+        except ChildProcessError:
+            pass
+    data = b"".join(chunks)
+    if data[:1] == b"R":
+        return data[1:].decode()
+    if data[:1] == b"T" or killed:
+        return None
+    raise RuntimeError("the isolated search failed (child status %r)" % (data[:1],))
 
 
 # ---------------------------------------------------------------------------------------------------------------

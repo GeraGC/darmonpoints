@@ -24,9 +24,16 @@ The splitting is read from the record, never computed: ``local_splitting`` at `p
 (the strict Hensel lift is needed there and no stored level has `p = 2`).
 """
 
+from sage.algebras.quatalg.quaternion_algebra import QuaternionAlgebra as SageQuaternionAlgebra
 from sage.all import QQ, ZZ, Qp, matrix
 
 from ..core.errors import StoredGroupMismatch
+from ..groups.fuchsian import FuchsianGroup
+from ..groups.matrix import MatrixGroup
+from ..qalg import search as qsearch
+from ..qalg import splitting as qsplitting
+from ..qalg.algebra import QuaternionAlgebra
+from ..qalg.orders import eichler_order, order_from_basis
 from . import amalgam, hecke
 from ._local import is_in_gamma0loc, set_immutable
 from .bt_tree import BruhatTitsTree, Edge
@@ -60,6 +67,9 @@ class BigArithGroup:
         self._cache = {}
         self._split_memo = {}
         self._current_splitting = None
+        self._splitting0 = None  # (prec, I, J): the first splitting of a from-scratch group (never cleared)
+        self._found_BT_reps = None  # the reps found by the search (never cleared, as the stored ones)
+        self._iter_candidates = None
         self.BT = BruhatTitsTree(self.p) if self.p.is_prime() else None
 
     # ------------------------------------------------------------------ construction
@@ -122,6 +132,107 @@ class BigArithGroup:
             self._check_parts()
         return self
 
+    @classmethod
+    def from_orders(
+        cls,
+        p,
+        D,
+        N,
+        grouptype="PSL2",
+        use_shapiro=False,
+        seed=None,
+        wp=None,
+        BT_reps=None,
+        splitting=None,
+        base=None,
+        abtuple=None,
+        outfile=None,
+        GnBasis=None,
+        GpnBasis=None,
+        Gn=None,
+        Gpn=None,
+        validate=True,
+    ):
+        r"""
+        The S-arithmetic group of `(p, D, N)` built from scratch, without Magma: ``Gn`` is the group of an Eichler order of
+        level `N` and ``Gpn`` the group of level `pN` (the intersection of ``Gn``'s order with an Eichler order of level
+        `p`, as the old code), the p-adic splitting is computed by :func:`darmonpoints.qalg.splitting.local_splitting` (so
+        that ``Gpn``'s order goes to the Eichler order of level `p` and ``Gn``'s to `M_2(\ZZ_p)`) and every increase of
+        the precision is the **strict** Hensel lift (:func:`~darmonpoints.qalg.splitting.lift_splitting`); then ``wp`` and
+        the BT representatives are searched (or given: ``wp=``, ``BT_reps=``, checked) and the groups are validated.
+
+        - `D = 1`: the groups are :class:`~darmonpoints.groups.matrix.MatrixGroup` of levels `N`, `pN`;
+        - `D > 1`: :meth:`FuchsianGroup.from_order` (layout B) of the orders; ``abtuple`` (a pair `(a, b)`) overrides
+          Sage's ``QuaternionAlgebra(D)``; ``seed`` seeds the algebra, the orders and Rickards' algorithm (default: the
+          ``qalg`` seed for the algebra and the orders, PARI's global generator for Rickards' algorithm);
+        - ``use_shapiro``: ``Gpn`` is built without presentation (``compute_presentation=False``);
+        - ``splitting``: a pair `(I, J)` of matrices over a ``Qp(p, prec)`` (an existing splitting, known to the least absolute
+          precision of its entries; higher precisions are its strict lift; it is checked by :meth:`check_orders`), ``Gn``, ``Gpn``: ready-made groups (as the old keywords), ``GnBasis``, ``GpnBasis``: a
+          `\ZZ`-basis of the order (turned into an :class:`~darmonpoints.qalg.orders.Order`; checked to be the Eichler order
+          of the level by :meth:`check_orders`, ``ValueError`` otherwise: the old code accepted any basis);
+        - ``base`` other than `\QQ`: ``NotImplementedError`` (number fields: not covered, see the REPORT); `p = 2` with
+          `D > 1`: ``NotImplementedError`` (a splitting is needed; `D = 1` needs none); `p \mid N`: ``ValueError`` before
+          anything is built (old: an endless search for `D = 1`, a bare ``RuntimeError`` otherwise);
+        - with ``validate`` the checks of :meth:`_check_parts` run (``StoredGroupMismatch``).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.sgroups.bigarith import BigArithGroup
+            sage: G = BigArithGroup.from_orders(5, 6, 1, seed=2)
+            sage: G
+            S-Arithmetic Rational Group attached to data p = 5,  disc = 6, level = 1
+            sage: len(G.get_BT_reps()), G.embedding_precision(), G.wp().reduced_norm()
+            (6, 200, 5)
+            sage: BigArithGroup.from_orders(5, 6, 1, base=QuadraticField(5))
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: number fields: not covered by sgroups (WP 2c part ii)
+            sage: BigArithGroup.from_orders(2, 6, 1)
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: p = 2: the p-adic splitting of an S-arithmetic group is not implemented (D2)
+        """
+        if base is not None and base != QQ:
+            raise NotImplementedError("number fields: not covered by sgroups (WP 2c part ii)")
+        p, D, N = ZZ(p), ZZ(D), ZZ(N)
+        if not p.is_prime():
+            raise ValueError("p (=%s) must be prime" % p)
+        if D != 1 and p == 2:
+            raise NotImplementedError("p = 2: the p-adic splitting of an S-arithmetic group is not implemented (D2)")
+        if N % p == 0:
+            raise ValueError("p (=%s) must not divide the level N (=%s)" % (p, N))
+        if grouptype is None:
+            grouptype = "PSL2"
+        if Gn is None or Gpn is None:
+            Gn, Gpn = _build_groups(p, D, N, grouptype, use_shapiro, seed, abtuple, GnBasis, GpnBasis, Gn, Gpn)
+        self = cls(p, D, N, Gn, Gpn, grouptype=grouptype, use_shapiro=use_shapiro, seed=seed)
+        self._attach_to_groups()
+        self._prec = -1
+        if splitting is not None:
+            II, JJ = splitting
+            # the precision of a given splitting is the least absolute precision of its entries (the cap of the ring says nothing:
+            # ``change_ring`` keeps the precision of each entry), so an inexact input is never certified at its ring's precision
+            cap = int(II.base_ring().precision_cap())
+            prec0 = int(min([cap] + [x.precision_absolute() for x in II.list() + JJ.list()]))
+            R0 = Qp(p, prec0)
+            self._splitting0 = (prec0, II.change_ring(R0), JJ.change_ring(R0))
+        if BT_reps is not None:
+            self._stored_BT_reps = [set_immutable(Gn.B(o)) for o in BT_reps]
+        iotap = self.get_embedding(200)
+        if validate and D != 1:
+            # before the searches: with a splitting that does not send ``Gpn`` to Gamma_0(p) no ``wp`` is accepted and the enumeration of
+            # candidates (no iteration bound, as old) would never end
+            self.check_orders()
+        if outfile is not None:
+            self._write_header(outfile, iotap)
+        if wp is not None:
+            self.set_wp(wp)
+        else:
+            self.wp()
+        if validate:
+            self._check_parts()
+        return self
+
     def _write_header(self, outfile, iotap):
         r"""
         EXAMPLES::
@@ -136,8 +247,11 @@ class BigArithGroup:
         from ..core.logging import fwrite
 
         B = self.Gn.B
-        fwrite("# B = F<i,j,k>, with i^2 = %s and j^2 = %s" % (B.gens()[0] ** 2, B.gens()[1] ** 2), outfile)
-        fwrite("# disc(B) = %s" % B.discriminant(), outfile)
+        if self.discriminant == 1:
+            fwrite("# B = M_2(F)", outfile)
+        else:
+            fwrite("# B = F<i,j,k>, with i^2 = %s and j^2 = %s" % (B.gens()[0] ** 2, B.gens()[1] ** 2), outfile)
+            fwrite("# disc(B) = %s" % B.discriminant(), outfile)
         fwrite(
             "# Local embedding B to M_2(Q_p) sends i to %s and j to %s"
             % (
@@ -169,6 +283,7 @@ class BigArithGroup:
             H.embed = self.embed
             H.get_embedding = self.get_embedding
             H.embedding_precision = self.embedding_precision
+            H._wp_hook = self.wp
         self.Gn.get_Up_reps = self.get_Up_reps
         if not self.use_shapiro():
             self.Gpn.get_Up_reps = self.get_Up_reps
@@ -338,6 +453,18 @@ class BigArithGroup:
             val = self._cache[key] = f()
             return val
 
+    def _norm(self, x):
+        r"""
+        The reduced norm of ``x`` (its determinant for the matrix algebra `D = 1`).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.sgroups.bigarith import BigArithGroup
+            sage: BigArithGroup.from_orders(5, 1, 11, seed=2)._norm(matrix(QQ, 2, 2, [1, 2, 3, 7]))
+            1
+        """
+        return x.determinant() if self.discriminant == 1 else x.reduced_norm()
+
     def _lam(self, wp):
         r"""
         Minus the reduced norm of ``wp`` (minus its determinant for the matrix algebra over `\QQ`).
@@ -408,13 +535,47 @@ class BigArithGroup:
             raise ValueError("a precision is needed to compute the splitting")
         res = self._split_memo.get(prec)
         if res is None:
-            if self._record is None:
-                raise NotImplementedError("a splitting from scratch: part ii")
-            II, JJ = self._record.splitting(prec)
+            if self._record is not None:
+                II, JJ = self._record.splitting(prec)
+            else:
+                II, JJ = self._scratch_splitting(prec)
             res = (II.parent()(1), II, JJ, II * JJ)
             self._split_memo[prec] = res
         self._current_splitting = res
         return res
+
+    def _scratch_splitting(self, prec):
+        r"""
+        The splitting `(I, J)` of a group built from scratch at precision ``prec``: the first one is computed (or given) once,
+        at the first precision asked, by :func:`darmonpoints.qalg.splitting.local_splitting` for the order of ``Gpn``
+        (level `p^e`, `e` the valuation of the level of ``Gpn`` at `p`) and kept (never cleared); every precision above it is
+        its **strict** Hensel lift (``PrecisionError`` if the lift does not converge: no silent over-claim, D2), so a splitting
+        recomputed after :meth:`clear_cache` is the same one. A precision below the first one is the truncation of the first.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.sgroups.bigarith import BigArithGroup
+            sage: G = BigArithGroup.from_orders(5, 6, 1, seed=2)
+            sage: I, J = G._scratch_splitting(250); I.base_ring().precision_cap()
+            250
+            sage: a, b = G.Gn.B.invariants()
+            sage: I * J == -J * I, I**2 == a, J**2 == b
+            (True, True, True)
+        """
+        p = self.p
+        if self._splitting0 is None:
+            Gpn = self.Gpn
+            e = ZZ(Gpn.level).valuation(p)
+            (II, JJ, _), _phi = qsplitting.local_splitting(Gpn._order, p, e, prec)
+            self._splitting0 = (prec, II, JJ)
+        prec0, II0, JJ0 = self._splitting0
+        if prec == prec0:
+            return II0, JJ0
+        R = Qp(p, prec)
+        if prec < prec0:
+            return II0.change_ring(R), JJ0.change_ring(R)
+        a, b = self.Gn.B.invariants()
+        return qsplitting.lift_splitting(R(a), R(b), II0, JJ0, p, prec, strict=True)
 
     def clear_local_splitting(self):
         r"""
@@ -583,7 +744,7 @@ class BigArithGroup:
 
     def wp(self, **kwargs):
         r"""
-        The Atkin-Lehner element (set by :meth:`set_wp`). Part i has no search: ``NotImplementedError`` if none was set.
+        The Atkin-Lehner element (set by :meth:`set_wp`), searched for by :meth:`_search_wp` if none was set.
 
         EXAMPLES::
 
@@ -596,7 +757,60 @@ class BigArithGroup:
         try:
             return self._wp
         except AttributeError:
-            raise NotImplementedError("the search for wp is part ii of WP 2c")
+            pass
+        return self._search_wp(**kwargs)
+
+    def _search_wp(self, **kwargs):
+        r"""
+        The search of the old ``wp`` (without the number-field closed form): for a group of layout B (the order is known
+        to PARI) ``qalg.search.normalizer_element_of_norm`` of the order of ``Gpn`` (in a forked child: an interrupt never
+        reaches this process), then ``qalg.search.search_elements_of_norm`` (the first short element of norm `p` accepted
+        by :meth:`set_wp`), then, as in every other case, the first candidate accepted of ``Gn.wp_candidates(p, p)`` (the
+        random enumeration, kept as an iterator on the object). ``RuntimeError`` after ``max_iterations`` candidates
+        (default: no bound, as old). Over `\QQ` only.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.sgroups.bigarith import BigArithGroup
+            sage: G = BigArithGroup.from_orders(5, 6, 1, seed=2)
+            sage: G.wp().reduced_norm(), G.Gpn._is_in_order(G.wp())
+            (5, True)
+        """
+        if self.F != QQ:
+            raise NotImplementedError("number fields: not covered by sgroups (WP 2c part ii)")
+        pgen = self.ideal_p
+        Gpn = self.Gpn
+        if getattr(Gpn, "layout", None) == "B" and getattr(Gpn, "QA", None) is not None:
+            w = qsearch.normalizer_element_of_norm(Gpn._order, pgen, seed=self.seed)
+            if w is not None:
+                try:
+                    return self.set_wp(w)
+                except TypeError:
+                    pass  # as old: fall back to the search
+
+            def test(x):
+                try:
+                    self.set_wp(x)
+                    return True
+                except TypeError:
+                    return False
+
+            w = qsearch.search_elements_of_norm(Gpn._order, pgen, test)
+            if w is not None:
+                return self._wp
+        i = 0
+        max_iterations = kwargs.get("max_iterations", -1)
+        if self._iter_candidates is None:
+            self._iter_candidates = self.Gn.wp_candidates(self.p, self.ideal_p)
+        for wp in self._iter_candidates:
+            if i == max_iterations:
+                raise RuntimeError("Trouble finding wp by enumeration")
+            i += 1
+            try:
+                return self.set_wp(wp)
+            except TypeError:
+                continue
+        raise RuntimeError("Trouble finding wp by enumeration")
 
     # ------------------------------------------------------------------ BT representatives
 
@@ -617,7 +831,59 @@ class BigArithGroup:
         """
         if self._stored_BT_reps is not None:
             return list(self._stored_BT_reps)
-        raise NotImplementedError("the search for the BT representatives is part ii of WP 2c")
+        if self._found_BT_reps is None:
+            self._found_BT_reps = self._search_BT_reps()
+        return list(self._found_BT_reps)
+
+    def _search_BT_reps(self):
+        r"""
+        The search of the old ``get_BT_reps``: a random walk in ``Gn`` (``Gn.enumerate_elements(random=p > 17)``, products
+        ``r1 * elt0 * r2`` with ``r1``, ``r2`` random among the representatives found so far) keeping the elements
+        ``elt`` with ``(iota(elt)[0, 0] - 1)`` of positive valuation, not in the same coset of ``Gpn`` as a representative
+        already found, and such that ``iota(elt) * [[i, 1], [-1, 0]]`` lies in `\Gamma_0(p)` for a matrix not yet used (one
+        representative for each of the `p` matrices, `p + 1` in all with the identity). The draws are those of the old code
+        (the Sage random generator): the same ``set_random_seed`` gives the same representatives. No iteration bound (an
+        old defect, kept: a level with no solution never ends).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.sgroups.bigarith import BigArithGroup
+            sage: G = BigArithGroup.from_orders(5, 6, 1, seed=2)
+            sage: reps = G.get_BT_reps(); len(reps), reps[0], all(r.reduced_norm() == 1 for r in reps)
+            (6, 1, True)
+        """
+        if hasattr(self.Gpn, "nebentypus"):
+            raise NotImplementedError("a level with a nebentypus: not ported (WP 2c)")
+        reps = [self.Gpn.B(1)] + [None for i in range(self.p)]
+        emb = self.get_embedding(20)
+        matrices = [(i + 1, matrix(QQ, 2, 2, [i, 1, -1, 0])) for i in range(self.p)]
+        wp = self.wp()
+        lam = self._lam(wp)
+        n_iters = 0
+        random = False if self.p <= 17 else True  # as old: hardcoded bound
+        for elt0 in self.Gn.enumerate_elements(random=random):
+            replist = [r for r in reps if r is not None]
+            elt = replist[ZZ.random_element(0, len(replist))] * elt0 * replist[ZZ.random_element(0, len(replist))]
+            n_iters += 1
+            new_inv = elt**-1
+            embelt = emb(elt)
+            sk = lam * new_inv * wp**-1
+            if (embelt[0, 0] - 1).valuation() > 0 and all(
+                not self.is_in_Gpn_order(o * new_inv) for o in reps if o is not None
+            ):
+                local_condition = getattr(self, "local_condition", None)  # plectic hook (Stage 4), as old
+                if local_condition is not None and (
+                    (local_condition(sk)[0, 0] - 1).valuation() == 0 or (local_condition(sk)[1, 0]).valuation() == 0
+                ):
+                    continue
+                for idx, o1 in enumerate(matrices):
+                    i, mat = o1
+                    if is_in_gamma0loc(embelt * mat, det_condition=False):
+                        reps[i] = set_immutable(elt)
+                        del matrices[idx]
+                        if len(matrices) == 0:
+                            return reps
+                        break
 
     def do_tilde(self, g, wp=None):
         r"""
@@ -944,8 +1210,8 @@ class BigArithGroup:
         for b in basis_pn:
             if not self.Gn._is_in_order(b):
                 raise StoredGroupMismatch("the order of Gpn is not contained in the order of Gn")
-        dn = matrix(QQ, [list(b) for b in basis_n]).determinant()
-        dpn = matrix(QQ, [list(b) for b in basis_pn]).determinant()
+        dn = matrix(QQ, [_flat(b) for b in basis_n]).determinant()
+        dpn = matrix(QQ, [_flat(b) for b in basis_pn]).determinant()
         index = abs(dpn / dn)
         if index != p:
             raise StoredGroupMismatch("the index of the order of Gpn in the order of Gn is %s, not %s" % (index, p))
@@ -978,12 +1244,15 @@ class BigArithGroup:
         """
         Gn, Gpn = self.Gn, self.Gpn
         p = self.p
-        a, b = Gn.B.invariants()
-        prec = int(self._record.padic_splitting["prec"])
-        _, II, JJ, KK = self.local_splitting(prec)
-        one = II.parent()(1)
-        if II * II != a * one or JJ * JJ != b * one or II * JJ != -JJ * II:
-            raise StoredGroupMismatch("The p-adic splitting is not a splitting of the quaternion algebra")
+        if self.discriminant == 1:
+            prec = 20
+        else:
+            a, b = Gn.B.invariants()
+            prec = int(self._record.padic_splitting["prec"]) if self._record is not None else self._prec
+            _, II, JJ, KK = self.local_splitting(prec)
+            one = II.parent()(1)
+            if II * II != a * one or JJ * JJ != b * one or II * JJ != -JJ * II:
+                raise StoredGroupMismatch("The p-adic splitting is not a splitting of the quaternion algebra")
         for o in Gpn._get_O_basis():
             if not is_in_gamma0loc(self.embed(o, prec), det_condition=False):
                 raise StoredGroupMismatch("The p-adic splitting does not send the order of level pN to an Eichler order")
@@ -991,7 +1260,7 @@ class BigArithGroup:
         if len(reps) != p + 1 or reps[0] != 1:
             raise StoredGroupMismatch("Expected %s representatives of the Bruhat-Tits edges, starting with 1" % (p + 1))
         for r in reps:
-            if r.reduced_norm() != 1 or not Gn._is_in_order(r):
+            if self._norm(r) != 1 or not Gn._is_in_order(r):
                 raise StoredGroupMismatch("BT representative %s is not a unit of norm 1 of the order of level N" % r)
         for i, r in enumerate(reps):
             rinv = r**-1
@@ -1000,6 +1269,115 @@ class BigArithGroup:
                     raise StoredGroupMismatch("Two BT representatives are in the same coset")
         self.check_orders()
         return True
+
+
+def _build_groups(p, D, N, grouptype, use_shapiro, seed, abtuple, GnBasis, GpnBasis, Gn, Gpn):
+    r"""
+    The two arithmetic groups of :meth:`BigArithGroup.from_orders` (those not given): ``MatrixGroup`` for `D = 1`, the
+    Fuchsian groups of the orders of level `N` and `pN` (``Gpn``'s order inside ``Gn``'s: the intersection with an Eichler
+    order of level `p`, or a given basis) for `D > 1`.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.sgroups.bigarith import _build_groups
+        sage: Gn, Gpn = _build_groups(ZZ(5), ZZ(6), ZZ(1), "PSL2", True, 2, None, None, None, None, None)
+        sage: Gn.level, Gpn.level, Gpn.ngens(), Gn.B is Gpn.B
+        (1, 5, 0, True)
+    """
+    if D == 1:
+        if Gn is None:
+            Gn = MatrixGroup(N, grouptype=grouptype)
+        if Gpn is None:
+            Gpn = MatrixGroup(p * N, grouptype=grouptype, compute_presentation=not use_shapiro)
+        return Gn, Gpn
+    seedkw = {} if seed is None else {"seed": seed}
+    if Gn is not None:
+        QA = Gn.QA
+    elif abtuple is not None:
+        QA = QuaternionAlgebra(QQ, *abtuple, **seedkw)
+    else:
+        QA = QuaternionAlgebra(QQ, *SageQuaternionAlgebra(D).invariants(), **seedkw)
+    if QA.B.discriminant() != D:
+        raise ValueError("the quaternion algebra has discriminant %s, not %s" % (QA.B.discriminant(), D))
+    if Gn is None:
+        On = order_from_basis(QA, GnBasis) if GnBasis is not None else eichler_order(QA, N, **seedkw)
+        Gn = FuchsianGroup.from_order(On, level=N, grouptype=grouptype, seed=seed)
+    if Gpn is None:
+        if GpnBasis is not None:
+            Opn = order_from_basis(QA, GpnBasis)
+        else:
+            Opn = Gn._order.intersect(eichler_order(QA, p, **seedkw))
+        Gpn = FuchsianGroup.from_order(
+            Opn, level=p * N, grouptype=grouptype, compute_presentation=not use_shapiro, seed=seed
+        )
+    Gpn.B = Gn.B  # one algebra object (as the old: info_magma.B)
+    return Gn, Gpn
+
+
+def make_big_arith_group(
+    p, quat_data, level, base=None, grouptype=None, seed=None, use_sage_db=False, magma=None, logfile=None, **kwargs
+):
+    r"""
+    The keyword-compatible successor of the old factory ``sarithgroup.BigArithGroup(p, quat_data, level, base, grouptype,
+    seed, use_sage_db, magma, logfile, **kwargs)``: ``quat_data`` is a discriminant or a pair `(a, b)`; returns
+    :meth:`BigArithGroup.from_orders`, or :meth:`BigArithGroup.from_parts` if ``store=`` (a
+    :class:`~darmonpoints.groups.store.Store`, looked up for `(p, D, N)`) is given and holds the level (then ``None`` from the
+    store raises ``ValueError``). ``magma``, ``use_sage_db``, ``logfile``, ``backend``, ``implementation`` ``"pari"``
+    are accepted and ignored (no Magma; ``logfile`` was a Magma log); ``outfile``, ``use_shapiro``, ``GnBasis``,
+    ``GpnBasis``, ``Gn``, ``Gpn``, ``wp``, ``BT_reps`` as in :meth:`from_orders`; ``padic_splitting`` (the old stored-splitting
+    dictionary) is not accepted: use ``splitting=(I, J)``; ``Omax_magma``, ``info_magma``, ``extra_q``: ``extra_q != 1`` and
+    ``character``, ``nscartan`` raise ``NotImplementedError`` (MAP row 374, not ported).
+
+    EXAMPLES::
+
+        sage: from darmonpoints.sgroups.bigarith import make_big_arith_group
+        sage: G = make_big_arith_group(5, 6, 1, seed=2, magma=None, use_sage_db=False); G.p, G.discriminant
+        (5, 6)
+        sage: make_big_arith_group(5, 6, 1, nscartan=3)
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: nscartan: not ported (MAP row 374)
+    """
+    for key in ("nscartan", "character"):
+        if kwargs.pop(key, None) is not None:
+            raise NotImplementedError("%s: not ported (MAP row 374)" % key)
+    if kwargs.pop("implementation", None) not in (None, "pari"):
+        raise NotImplementedError("implementation: not ported (MAP row 374)")
+    if kwargs.pop("backend", None) not in (None, "pari"):
+        raise NotImplementedError("backend: no Magma backend (WP 2c)")
+    if kwargs.pop("extra_q", 1) != 1:
+        raise NotImplementedError("extra_q: not ported (MAP row 374)")
+    kwargs.pop("Omax_magma", None)
+    kwargs.pop("info_magma", None)
+    store = kwargs.pop("store", None)
+    abtuple = None
+    try:
+        D = ZZ(quat_data)
+    except TypeError:
+        abtuple = tuple(quat_data)
+        D = ZZ(SageQuaternionAlgebra(QQ, *abtuple).discriminant())
+    if store is not None:
+        parts = store.load_parts(p, D, level, grouptype or "PSL2")
+        if parts is None:
+            raise ValueError("(p, D, N) = (%s, %s, %s) is not in the store" % (p, D, level))
+        record, Gn, Gpn = parts
+        return BigArithGroup.from_parts(record, Gn, Gpn, seed=seed, outfile=kwargs.get("outfile"))
+    return BigArithGroup.from_orders(
+        p, D, level, grouptype=grouptype or "PSL2", seed=seed, base=base, abtuple=abtuple, **kwargs
+    )
+
+
+def _flat(b):
+    r"""
+    The coordinates of a basis element of an order: the entries of a matrix (`D = 1`), the coefficients of a quaternion.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.sgroups.bigarith import _flat
+        sage: _flat(matrix(QQ, 2, 2, [1, 2, 3, 4])), _flat(QuaternionAlgebra(QQ, 6, 5)([1, 2, 3, 4]))
+        ([1, 2, 3, 4], [1, 2, 3, 4])
+    """
+    return b.list() if hasattr(b, "rows") else list(b)
 
 
 def _as_integer(d):

@@ -146,7 +146,7 @@ Fuchsian half of lc's `load_arith_group`): `Store.load_fuchsian(D, M, grouptype=
 `Store.load_parts(p, D, N, grouptype="PSL2", check_orders=True)`, which returns `(SArithRecord, Gn, Gpn)` with the two new groups
 (levels `N` and `pN`) and is what 2c builds on (`store.load_fuchsian_new`, `store.load_parts_new` take the search roots).
 `load_group`, `Store.load`, `verify_stored_group`, `save_group` are unchanged: the old `BigArithGroup` and lc need the old
-`Gn`/`Gpn` (the new class has no `_compute_padic_splitting`, `get_hecke_reps`(`.set_cache`), `get_hecke_data`, `abelianization`;
+`Gn`/`Gpn` (the new class has no `_compute_padic_splitting`, `abelianization`; since 2c part ii it has `get_hecke_reps` (a callable object with `set_cache` / `clear_cache`), `get_hecke_data`, `get_hecke_ti`, in `groups/hecke_reps.py`;
 2c must supply them before the defaults can switch). Tests: `test_store_wiring.py`.
 
 **Base classes.** `MatrixGroup(ArithGroup)`: the block "to move to groups.base" is deleted; `__call__` (an own element is

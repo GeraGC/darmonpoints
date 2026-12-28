@@ -23,8 +23,8 @@ from ._helpers import SARITH_LEVELS, count, dump_counts, new_group
 PKG = os.path.dirname(darmonpoints.__file__)
 NEW_PACKAGES = {"core", "padic", "fields", "qalg", "groups", "qquadratic", "sgroups"}
 MODULES = ["darmonpoints.sgroups", "darmonpoints.sgroups._local", "darmonpoints.sgroups.bt_tree", "darmonpoints.sgroups.amalgam",
-           "darmonpoints.sgroups.hecke", "darmonpoints.sgroups.bigarith"]
-FILES = ["sgroups/__init__.py", "sgroups/_local.py", "sgroups/bt_tree.py", "sgroups/amalgam.py", "sgroups/hecke.py", "sgroups/bigarith.py"]
+           "darmonpoints.sgroups.hecke", "darmonpoints.sgroups.bigarith", "darmonpoints.groups.hecke_reps"]
+FILES = ["sgroups/__init__.py", "sgroups/_local.py", "sgroups/bt_tree.py", "sgroups/amalgam.py", "sgroups/hecke.py", "sgroups/bigarith.py", "groups/hecke_reps.py"]
 
 CODE = r"""
 import sys, types, json
@@ -133,6 +133,39 @@ class TestNoMagma(unittest.TestCase):
 
         self.assertIsNone(getattr(m.magma, "_expect", None), "a Magma session was started")
         count("magma.levels_built", len(SARITH_LEVELS))
+
+    def test_no_magma_for_groups_built_from_scratch_and_hecke_reps(self):
+        # part ii: from_orders, the searches (wp, BT reps), the Hecke representatives and the normalizer search (a forked child) start no Magma
+        from darmonpoints.sgroups.bigarith import BigArithGroup
+
+        self.assertEqual(os.environ.get("DARMONPOINTS_FORBID_MAGMA"), "1")
+        me = os.getpid()
+
+        def children():
+            out = []
+            for pid in os.listdir("/proc"):
+                if not pid.isdigit():
+                    continue
+                try:
+                    with open("/proc/%s/stat" % pid) as f:
+                        ppid = int(f.read().rsplit(")", 1)[1].split()[1])
+                    if ppid != me:
+                        continue
+                    with open("/proc/%s/cmdline" % pid, "rb") as f:
+                        out.append(f.read().replace(b"\0", b" ").decode(errors="replace"))
+                except (OSError, ValueError, IndexError):
+                    continue
+            return out
+
+        for p, D, N, sh in ((5, 6, 1, False), (3, 10, 1, True), (5, 1, 11, False)):
+            G = BigArithGroup.from_orders(p, D, N, use_shapiro=sh, seed=2)
+            G.Gn.get_hecke_reps(7)
+            G.get_Up_reps()
+            self.assertFalse([c for c in children() if "magma" in c.lower()], (p, D, N))
+        import sage.interfaces.magma as m
+
+        self.assertIsNone(getattr(m.magma, "_expect", None), "a Magma session was started")
+        count("magma.scratch_cases", 3)
 
 
 if __name__ == "__main__":

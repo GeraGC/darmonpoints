@@ -272,6 +272,84 @@ class TestOthers(unittest.TestCase):
         count("normalizer_elements")
 
 
+class TestNormalizerIsolation(unittest.TestCase):
+    """WP 2c (director note, interrupt damage): ``normalizer_element_of_norm`` runs its search in a forked child by default; a timeout
+    interrupts only the child and the calling process stays usable (``qfminim`` and ``afuch`` afterwards)."""
+
+    def test_isolated_equals_in_process_and_old(self):
+        QA = NewQA(QQ, 6, 5)
+        for N in (5, 7, 11):  # Atkin-Lehner elements of the Eichler order of level N
+            O = eichler_order(QA, N)
+            a = se.normalizer_element_of_norm(O, N, timeout=30, seed=4)
+            b = se.normalizer_element_of_norm(O, N, timeout=30, seed=4, isolate=False)
+            self.assertIsNotNone(a)
+            self.assertEqual(a, b)
+            self.assertTrue(O.contains(a) and O.normalizes(a) and a.reduced_norm() == N)
+            self.assertEqual(a, se.normalizer_element_of_norm(O, N, timeout=30, seed=4))  # default isolate=True, repeatable
+            count("normalizer.isolated_equals")
+        # the same seed gives the same element as the old code (tests the child starts from the same generator state)
+        lv = [lv for lv in stored_levels() if lv["label"] == "EO_6_5"][0]
+        QA, QO, O, M = stored_orders(lv)
+        y = se.normalizer_element_of_norm(O, 5, timeout=30, seed=4)
+        pari.setrand(4)
+        old = QO.normalizer_element_of_norm(M, 5, timeout=30)
+        self.assertEqual(y, QA.B(list(old)))
+
+    def test_timeout_in_the_child_leaves_this_process_usable(self):
+        QA = NewQA(QQ, 6, 5)
+        O = maximal_order(QA)
+        t0 = time.time()
+        # no element of reduced norm 7 normalises the maximal order of the algebra of discriminant 6 (the normaliser has norms 2, 3, 6 mod squares): afuch loops
+        self.assertIsNone(se.normalizer_element_of_norm(O, 7, timeout=2, seed=1))
+        self.assertLess(time.time() - t0, 60)
+        # an interrupted PARI call in this process would now crash a qfminim / afuch call, as seen in WP 2a4-i; here both succeed
+        for _ in range(3):
+            vecs = se.short_vectors(QA, O.basis(), 10)
+            self.assertIsNotNone(vecs)
+            x = se.element_of_norm(O, 11)
+            self.assertEqual(ZZ(x.reduced_norm()).abs(), 11)
+            w = se.normalizer_element_of_norm(eichler_order(QA, 5), 5, timeout=30, seed=2)
+            self.assertEqual(w.reduced_norm(), 5)
+        count("normalizer.timeout_then_usable")
+
+    def test_the_search_runs_in_another_process_by_default(self):
+        import os
+        import tempfile
+
+        from darmonpoints import afuch
+
+        QA = NewQA(QQ, 6, 5)
+        O = eichler_order(QA, 5)
+        orig = afuch.afuchfindoneelt
+        fd, path = tempfile.mkstemp()
+        os.close(fd)
+
+        def spy(X, nm):
+            with open(path, "a") as f:
+                f.write("%d\n" % os.getpid())
+            return orig(X, nm)
+
+        afuch.afuchfindoneelt = spy
+        try:
+            a = se.normalizer_element_of_norm(O, 5, timeout=30, seed=4)
+            b = se.normalizer_element_of_norm(O, 5, timeout=30, seed=4, isolate=False)
+        finally:
+            afuch.afuchfindoneelt = orig
+        pids = [int(x) for x in open(path).read().split()]
+        os.remove(path)
+        self.assertEqual(len(pids), 2)
+        self.assertNotEqual(pids[0], os.getpid())  # isolate=True (default): a child
+        self.assertEqual(pids[1], os.getpid())  # isolate=False: this process
+        self.assertEqual(a, b)
+        count("normalizer.runs_in_child")
+
+    def test_child_errors_are_not_swallowed(self):
+        with self.assertRaises(RuntimeError):
+            se._in_child(lambda: 1 // 0, 5)
+        self.assertEqual(se._in_child(lambda: "ok", 5), "ok")
+        self.assertIsNone(se._in_child(lambda: __import__("time").sleep(30) or "late", 1, grace=1))  # killed after timeout + grace
+
+
 class TestNaiveEnumeration(unittest.TestCase):
     def test_long_enumeration_equal_group(self):
         """The use_magma=False path of ArithGroup_rationalquaternion.element_of_norm (lc calls it with

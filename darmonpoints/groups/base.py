@@ -30,7 +30,8 @@ The members that were in ``ArithGroup_generic`` and are here under the same name
 ``_denominator_valuation``, ``order_discriminant`` (``_is_in_order`` and the denominators use the inverse matrix of the
 basis, as the old code, rather than ``Order.contains`` / ``Order.denominator``: same values, faster; ``_order`` is the
 :class:`~darmonpoints.qalg.orders.Order` for the qalg-facing methods of part ii). Not here: ``abelianization``, ``find_bounding_cycle`` (3a),
-``get_hecke_*`` (2c), the Magma helpers (discarded).
+the Magma helpers (discarded). ``get_hecke_reps`` (a callable object with ``set_cache``), ``get_hecke_data`` and ``get_hecke_ti``
+are delegations to :mod:`darmonpoints.groups.hecke_reps` (WP 2c part ii).
 
 Cached state and its keys (all per object, plain dictionaries; no ``cached_method``): ``_cache["invmat"]`` (the
 inverse of the matrix of the basis of the order, one entry), ``failed_actions``, ``_lattice``.
@@ -70,6 +71,7 @@ from ..qalg import search as _qsearch
 from ..qalg.orders import Order, maximal_order
 from ._algdep import our_algdep
 from .element import GroupElement
+from . import hecke_reps as _hecke
 from .relations import (
     RelationLattice,
     calculate_relation,
@@ -768,6 +770,61 @@ class ArithGroup:
         for v1, v2 in cantor_diagonal(self.enumerate_elements(), self.enumerate_elements()):
             for tmp in all_initial:
                 yield v1 * tmp * v2
+
+    # ---- Hecke representatives (WP 2c part ii: the functions are in groups/hecke_reps.py) ----
+
+    _wp_hook = None  # set by BigArithGroup._attach_to_groups (the Atkin-Lehner element, for get_hecke_reps(-oo))
+
+    @property
+    def get_hecke_reps(self):
+        r"""
+        The callable ``get_hecke_reps(l, use_magma=True, g0=None, progress=False)`` of the group, with ``set_cache`` and
+        ``clear_cache`` (:class:`~darmonpoints.groups.hecke_reps.HeckeRepsCache`).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.base import ArithGroup
+            sage: G = ArithGroup(); G.get_hecke_reps is G.get_hecke_reps
+            True
+        """
+        try:
+            return self.__dict__["_hecke_cache_obj"]
+        except KeyError:
+            self.__dict__["_hecke_cache_obj"] = _hecke.HeckeRepsCache(self)
+            return self.__dict__["_hecke_cache_obj"]
+
+    def get_hecke_data(self, ell, hecke_reps=None, use_magma=True, g0=None):
+        r"""
+        See :func:`darmonpoints.groups.hecke_reps.hecke_data`.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.fuchsian import FuchsianGroup
+            sage: from darmonpoints.qalg.algebra import QuaternionAlgebra
+            sage: from darmonpoints.qalg.orders import eichler_order
+            sage: G = FuchsianGroup.from_order(eichler_order(QuaternionAlgebra(QQ, 6, 5), 1))
+            sage: len(G.get_hecke_data(7)) == len(G.gens()) * 8
+            True
+        """
+        return _hecke.hecke_data(self, ell, hecke_reps=hecke_reps, use_magma=use_magma, g0=g0)
+
+    def get_hecke_ti(self, gk1, gamma, l=None, use_magma=False, reps=None, embedding=None, conservative=False):
+        r"""
+        See :func:`darmonpoints.groups.hecke_reps.hecke_ti`.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.fuchsian import FuchsianGroup
+            sage: from darmonpoints.qalg.algebra import QuaternionAlgebra
+            sage: from darmonpoints.qalg.orders import eichler_order
+            sage: G = FuchsianGroup.from_order(eichler_order(QuaternionAlgebra(QQ, 6, 5), 1))
+            sage: reps = G.get_hecke_reps(7)
+            sage: G.get_hecke_ti(reps[0], G.gen(0), 7, reps=reps).quaternion_rep in [reps[0]**-1 * G.gen(0).quaternion_rep * r for r in reps]
+            True
+        """
+        return _hecke.hecke_ti(
+            self, gk1, gamma, l=l, use_magma=use_magma, reps=reps, embedding=embedding, conservative=conservative
+        )
 
     # ---- quadratic embeddings ----
 
