@@ -34,7 +34,7 @@ from ..qalg import search as qsearch
 from ..qalg import splitting as qsplitting
 from ..qalg.algebra import QuaternionAlgebra
 from ..qalg.orders import eichler_order, order_from_basis
-from . import amalgam, hecke
+from . import _validate, amalgam, hecke
 from ._local import is_in_gamma0loc, set_immutable
 from .bt_tree import BruhatTitsTree, Edge
 
@@ -81,7 +81,7 @@ class BigArithGroup:
         and ``Gn``, ``Gpn`` the two Fuchsian groups of
         :meth:`~darmonpoints.groups.store.Store.load_parts` (levels `N` and `pN`). The splitting, ``wp`` (checked by
         :meth:`set_wp`) and the BT representatives come from the record. With ``validate`` the checks of
-        :meth:`_check_parts` run (``StoredGroupMismatch``). ``NotImplementedError`` at `p = 2`. With ``outfile``, the
+        :func:`darmonpoints.sgroups.store.validate_sarithgroup` run (``StoredGroupMismatch``). ``NotImplementedError`` at `p = 2`. With ``outfile``, the
         commentary lines of the old constructor are appended to that file.
 
         EXAMPLES::
@@ -102,6 +102,26 @@ class BigArithGroup:
             Traceback (most recent call last):
             ...
             TypeError: Wrong wp (code 2)
+        """
+        self = cls._from_record(record, Gn, Gpn, seed=seed, outfile=outfile)
+        self.set_wp(record.wp)
+        if validate:
+            _validate.validate_group(self)
+        return self
+
+    @classmethod
+    def _from_record(cls, record, Gn, Gpn, seed=None, outfile=None):
+        r"""
+        The object of :meth:`from_parts` before ``wp`` is set and before the validation (used by :meth:`from_parts`
+        and by :func:`darmonpoints.sgroups.store.validate_sarithgroup`, which check ``wp`` themselves).
+
+        EXAMPLES::
+
+            sage: import os; from darmonpoints.groups.store import Store; from darmonpoints.sgroups.bigarith import BigArithGroup
+            sage: rec, Gn, Gpn = Store([os.path.expanduser("~/DarmonVonk/datasets/arith_groups_v2")]).load_parts(5, 6, 1)
+            sage: G = BigArithGroup._from_record(rec, Gn, Gpn)
+            sage: G._wp_code(rec.wp), G._wp_code(Gn.B(1))
+            (0, 1)
         """
         p = ZZ(record.p)
         if p == 2:
@@ -127,9 +147,6 @@ class BigArithGroup:
         iotap = self.get_embedding(200)
         if outfile is not None:
             self._write_header(outfile, iotap)
-        self.set_wp(record.wp)
-        if validate:
-            self._check_parts()
         return self
 
     @classmethod
@@ -510,6 +527,7 @@ class BigArithGroup:
         decoded (and Hensel-lifted if ``prec`` is above the stored precision; non-strict: the stored splitting of
         ``7_6_5`` is a lift only modulo `7^{199}`, see the REPORT) from the record. Computing a precision above the
         current one does not raise it (as old: only :meth:`get_embedding` does). ``NotImplementedError`` at `p = 2`.
+        For `D = 1` the matrices are ``diag(1, -1)``, ``[[0, 1], [1, 0]]`` over ``Qp(p, prec + 10)`` at every `p`.
 
         EXAMPLES::
 
@@ -523,7 +541,17 @@ class BigArithGroup:
             5-adic Field with capped relative precision 250
             sage: G.embedding_precision()  # not raised by local_splitting
             200
+            sage: BigArithGroup.from_orders(7, 1, 3, seed=2).local_splitting(20)[1].base_ring()
+            7-adic Field with capped relative precision 30
         """
+        if self.F == QQ and self.discriminant == 1:
+            # M_2(QQ) needs no splitting: the exact matrices of the old matrix groups, over ``Qp(p, prec + 10)`` (also p = 2)
+            if prec is None:
+                prec = self._prec
+            if prec < 1:
+                raise ValueError("a precision is needed to compute the splitting")
+            (II, JJ, KK), _ = qsplitting.trivial_splitting(QQ, self.p, prec)
+            return II.parent()(1), II, JJ, KK
         if self.p == 2:
             raise NotImplementedError("p = 2: the p-adic splitting is not implemented (D2)")
         if prec is None or prec <= self._prec:
@@ -727,6 +755,26 @@ class BigArithGroup:
             True
         """
         wp = self.quaternion_algebra()(wp)
+        set_immutable(wp)
+        ans = self._wp_code(wp)
+        if ans > 0:
+            raise TypeError("Wrong wp (code %s)" % ans)
+        self._wp = wp
+        self._cache.clear()
+        return self._wp
+
+    def _wp_code(self, wp):
+        r"""
+        The code of the three tests of :meth:`set_wp` on ``wp`` (0 if all pass). Changes nothing.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.sgroups.bigarith import BigArithGroup
+            sage: G = BigArithGroup.from_orders(5, 6, 1, seed=2)
+            sage: G._wp_code(G.wp())
+            0
+        """
+        wp = self.quaternion_algebra()(wp)
         epsinv = matrix(QQ, 2, 2, [0, -1, self.prime(), 0]) ** -1
         set_immutable(wp)
         ans = 0
@@ -736,11 +784,7 @@ class BigArithGroup:
             ans += 2
         if not self.Gpn._is_in_order(wp):
             ans += 4
-        if ans > 0:
-            raise TypeError("Wrong wp (code %s)" % ans)
-        self._wp = wp
-        self._cache.clear()
-        return self._wp
+        return ans
 
     def wp(self, **kwargs):
         r"""

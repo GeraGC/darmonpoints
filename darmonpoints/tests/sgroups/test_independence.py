@@ -23,8 +23,8 @@ from ._helpers import SARITH_LEVELS, count, dump_counts, new_group
 PKG = os.path.dirname(darmonpoints.__file__)
 NEW_PACKAGES = {"core", "padic", "fields", "qalg", "groups", "qquadratic", "sgroups"}
 MODULES = ["darmonpoints.sgroups", "darmonpoints.sgroups._local", "darmonpoints.sgroups.bt_tree", "darmonpoints.sgroups.amalgam",
-           "darmonpoints.sgroups.hecke", "darmonpoints.sgroups.bigarith", "darmonpoints.groups.hecke_reps"]
-FILES = ["sgroups/__init__.py", "sgroups/_local.py", "sgroups/bt_tree.py", "sgroups/amalgam.py", "sgroups/hecke.py", "sgroups/bigarith.py", "groups/hecke_reps.py"]
+           "darmonpoints.sgroups.hecke", "darmonpoints.sgroups.bigarith", "darmonpoints.sgroups._validate", "darmonpoints.groups.hecke_reps"]
+FILES = ["sgroups/__init__.py", "sgroups/_local.py", "sgroups/bt_tree.py", "sgroups/amalgam.py", "sgroups/hecke.py", "sgroups/bigarith.py", "sgroups/_validate.py", "groups/hecke_reps.py"]
 
 CODE = r"""
 import sys, types, json
@@ -95,6 +95,24 @@ class TestIndependence(unittest.TestCase):
                     self.assertNotIn("interfaces", name or "", f)
         # the only imports inside functions are the lazy fwrite of ``_write_header`` (core.logging, a new package)
         self.assertEqual([x for x in found if x[1] != "_write_header"], [])
+
+
+class TestStoreImports(unittest.TestCase):
+    def test_the_store_brings_only_what_groups_store_brings(self):
+        # ``sgroups.store`` extends ``groups.store.Store``, so it imports ``groups.store`` (and through it the old ``util``);
+        # it must not bring in anything old beyond that
+        base = run(["darmonpoints.groups.store"])
+        res = run(["darmonpoints.sgroups.store"])
+        self.assertIn("darmonpoints.sgroups.store", res["loaded"])
+        # ``darmonpoints.moments``: the old Cython module reached through groups.element (see above)
+        self.assertEqual(sorted(set(res["old"]) - set(base["old"]) - {"darmonpoints.moments"}), [])
+        self.assertEqual(sorted(set(res["bad"]) - set(base["bad"])), [])
+        with open(os.path.join(PKG, "sgroups/store.py")) as fh:
+            tree = ast.parse(fh.read())
+        inner = [ast.unparse(s) for f in ast.walk(tree) if isinstance(f, ast.FunctionDef)
+                 for s in ast.walk(f) if isinstance(s, (ast.Import, ast.ImportFrom))]
+        self.assertEqual(inner, [])
+        count("independence.store")
 
 
 class TestNoMagma(unittest.TestCase):

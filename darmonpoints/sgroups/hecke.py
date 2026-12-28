@@ -285,7 +285,10 @@ def elements_of_norm_p(Gn, ell):
         ...
         ValueError: l = 3 divides ...
     """
-    return tuple(set_immutable(_conj(x)) for x in hecke_reps(Gn, ell))
+    reps = hecke_reps(Gn, ell)
+    if len(reps) != ZZ(ell).abs() + 1:
+        raise ValueError("l = %s divides the level of the order: there are no l + 1 classes of norm-l elements" % (ell,))
+    return tuple(set_immutable(_conj(x)) for x in reps)
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -309,8 +312,8 @@ def decode_hecke_reps(B, entry):
 def validate_hecke_reps(Gn, ell, reps, full=False):
     r"""
     Check that ``reps`` can represent `T_\ell` of ``Gn``: the right number of elements of the order of reduced norm `\ell`,
-    and with ``full`` in pairwise distinct cosets. ``StoredGroupMismatch`` otherwise (the number is `\ell + 1`; stored
-    entries only exist for `\ell` prime to the discriminant).
+    and with ``full`` in pairwise distinct cosets. ``StoredGroupMismatch`` otherwise (the number is `\ell + 1`, and `\ell`
+    for `\ell` dividing the level; ``ValueError`` for `\ell` dividing the discriminant of the algebra).
 
     EXAMPLES::
 

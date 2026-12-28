@@ -1,6 +1,7 @@
 """WP 2c part ii review fix: Hecke representatives and data of the Fuchsian groups over real quadratic fields, against the old classes
 (no Magma), and the number-field branch of ``number_of_hecke_reps``.
 """
+import multiprocessing
 import unittest
 
 import sage.all  # noqa: F401
@@ -47,9 +48,54 @@ class TestNFHecke(unittest.TestCase):
                     count("nf_hecke.data")
                 count("nf_hecke.reps")
             for P in (P for P in primes if P.divides(disc)):
-                with self.assertRaises(ValueError):
-                    number_of_hecke_reps(new, P.gens_reduced()[0])
-                count("nf_hecke.ramified")
+                if P + F.ideal(new.discriminant) == F.ideal(1):  # divides the level only: U_l (author decision 12)
+                    self.assertEqual(number_of_hecke_reps(new, P.gens_reduced()[0]), P.norm(), (lab, P))
+                    count("nf_hecke.level")
+                else:
+                    with self.assertRaises(ValueError):
+                        number_of_hecke_reps(new, P.gens_reduced()[0])
+                    count("nf_hecke.ramified")
+
+
+    def test_l_dividing_the_level(self):
+        pairs = {lab: (old, new) for lab, old, new in built()}
+        # the first element of norm 3 does not normalise the order: U_3, the same as the old code
+        old, new = pairs["Q(sqrt5) (r,-1) N=3"]
+        l = new.F.ideal(3).gens_reduced()[0]
+        set_random_seed(1)
+        ro = old.get_hecke_reps(l, use_magma=False)
+        set_random_seed(1)
+        rn = new.get_hecke_reps(l)
+        self.assertEqual(len(rn), 9)
+        self.assertEqual(rn, ro)
+        d_old = old.get_hecke_data(l, hecke_reps=ro, use_magma=False)
+        d_new = new.get_hecke_data(l, hecke_reps=rn)
+        self.assertEqual(set(d_new), set(d_old))
+        for k, v in d_old.items():
+            self.assertEqual(d_new[k].quaternion_rep, v.quaternion_rep, k)
+        count("nf_hecke.U_l")
+        # here it does: one coset only, the old loop does not end (not called). In a child, so that a missing check fails.
+        new = pairs["Q(sqrt2) (1+s,-1) N=(3)"][1]
+        l = new.F.ideal(3).gens_reduced()[0]
+
+        def child(q):
+            try:
+                new.get_hecke_reps(l)
+                q.put("returned")
+            except ValueError as e:
+                q.put(str(e))
+
+        ctx = multiprocessing.get_context("fork")
+        q = ctx.Queue()
+        proc = ctx.Process(target=child, args=(q,))
+        proc.start()
+        proc.join(60)
+        if proc.is_alive():
+            proc.kill()
+            proc.join()
+            self.fail("get_hecke_reps does not end although the first element of norm l normalises the order")
+        self.assertIn("normalises the order", q.get(timeout=10))
+        count("nf_hecke.normalising")
 
 
 if __name__ == "__main__":

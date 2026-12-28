@@ -51,8 +51,7 @@ class TestNumberOfReps(unittest.TestCase):
             number_of_hecke_reps(G6, 2)  # p = 2 divides D = 6: by name
         self.assertEqual(number_of_hecke_reps(G6, 5), 6)
         G14 = new_group(14, 3)  # level 3: l = 3 | N, divides D N = 42
-        with self.assertRaises(ValueError):
-            number_of_hecke_reps(G14, 3)
+        self.assertEqual(number_of_hecke_reps(G14, 3), 3)  # U_3, as old (author decision 12; part iii)
         count("number_of_hecke_reps")
 
 

@@ -18,14 +18,13 @@ What is the same as the old code (and tested against it, value for value):
 
 What differs (named):
 
-- **deliberate deviation, `\ell \mid D N`** (binding correction C2 of WP 2c): for `\ell` dividing the reduced
-  discriminant of the order the old loop asks for `\ell` cosets of norm-`\ell` elements. For ramified `\ell \mid D`
-  there is only one, so the loop does not terminate (probed: `\ell = 2, 3` at `5\_6\_1` over 60 s). For
-  `\ell \mid N` the old loop **does** terminate when its first element does not normalise the order, and then
-  returns representatives of `U_\ell` (checked against :func:`darmonpoints.sgroups.hecke.orbit_reps_U` on stored
-  levels and on `M_2(\QQ)`). The new :func:`hecke_reps` raises ``ValueError`` at once in both cases (the message names
-  `\ell` and the discriminant): use :func:`darmonpoints.sgroups.hecke.orbit_reps_U` (`U_\ell`, `\ell \mid N`) or
-  ``atkin_lehner_rep`` (`W_\ell`);
+- **ramified `\ell \mid D`**: the old loop asks for `\ell` cosets of norm-`\ell` elements where there is only one,
+  so it does not terminate (probed: `\ell = 2, 3` at `5\_6\_1` over 60 s). The new :func:`hecke_reps` raises
+  ``ValueError`` at once (the message names `\ell` and the discriminant and points to the `U_\ell` / `W_\ell`
+  representatives, ``darmonpoints.sgroups.hecke.atkin_lehner_rep``). For `\ell \mid N`, `\ell \nmid D`, the old
+  behaviour is kept (author decision 12): `\ell` representatives of `U_\ell`, the same as the old ones (and with the
+  characteristic polynomial of ``orbit_reps_U``); only the case where the old loop could not end (the first element
+  normalises the order) raises ``ValueError``;
 - ``l = -oo`` needs the Atkin-Lehner element of the S-arithmetic object: the group provides it through
   ``G._wp_hook`` (set by ``BigArithGroup._attach_to_groups``). The old base method called ``self.wp()`` on a group
   that has none (``AttributeError: no attribute wp``): the new one raises ``AttributeError`` with a clear message;
@@ -71,8 +70,9 @@ def _is_infinity(l, sign=1):
 def number_of_hecke_reps(G, l):
     r"""
     The number of representatives of `T_\ell`: `\ell + 1` (the norm of the ideal `(\ell)` plus one over a number
-    field), and `\ell` when `\ell` divides the reduced discriminant of the order. Raises ``ValueError`` for the
-    latter (see the module): it is the number the old loop waited for and never found.
+    field); `\ell` when `\ell` divides the reduced discriminant of the order but not the discriminant `D` of the
+    algebra (the level: these are representatives of `U_\ell`). ``ValueError`` when `\ell` shares a factor with `D`
+    and divides the reduced discriminant (ramified: the old loop never ended there).
 
     EXAMPLES::
 
@@ -83,6 +83,8 @@ def number_of_hecke_reps(G, l):
         sage: G = FuchsianGroup.from_order(eichler_order(QuaternionAlgebra(QQ, 6, 5), 1))
         sage: number_of_hecke_reps(G, 7), number_of_hecke_reps(G, -11)
         (8, 12)
+        sage: number_of_hecke_reps(FuchsianGroup.from_order(eichler_order(QuaternionAlgebra(QQ, 6, 5), 7)), 7)
+        7
         sage: number_of_hecke_reps(G, 3)
         Traceback (most recent call last):
         ...
@@ -95,25 +97,28 @@ def number_of_hecke_reps(G, l):
             disc = ZZ(disc)
         except TypeError:
             disc = ZZ(disc.gen())
-        if lnorm == 0 or disc % lnorm == 0:
-            D = getattr(G, "discriminant", None)
-            if lnorm > 1 and D is not None and lnorm.gcd(ZZ(D)) == 1:
-                raise ValueError(
-                    "l = %s divides the level (reduced discriminant %s of the order): hecke_reps does not give U_l; "
-                    "use darmonpoints.sgroups.hecke.orbit_reps_U" % (l, disc)
-                )
-            raise ValueError(
-                "l = %s divides the reduced discriminant %s of the order: T_l is not defined by cosets of norm-l "
-                "elements (use U_l / W_l reps for such l)" % (l, disc)
-            )
-        return lnorm + 1
-    ideal = G.F.ideal(l)
-    if ideal.divides(disc):
-        raise ValueError(
-            "l = %s divides the reduced discriminant %s of the order: T_l is not defined by cosets of norm-l "
-            "elements (use U_l / W_l reps for such l)" % (l, disc)
-        )
-    return ideal.norm() + 1
+        if lnorm != 0 and disc % lnorm != 0:
+            return lnorm + 1
+        D = getattr(G, "discriminant", None)
+        if lnorm != 0 and D is not None and lnorm.gcd(ZZ(D)) == 1:
+            return lnorm  # l divides the level only: U_l, with l cosets (author decision 12)
+    else:
+        ideal = G.F.ideal(l)
+        if not ideal.divides(disc):
+            return ideal.norm() + 1
+        D = getattr(G, "discriminant", None)
+        if D is not None and ideal + G.F.ideal(D) == G.F.ideal(1):
+            return ideal.norm()
+    raise ValueError(
+        "l = %s divides the reduced discriminant %s of the order: T_l is not defined by cosets of norm-l "
+        "elements (use U_l / W_l reps for such l)" % (l, disc)
+    )
+
+
+def _normalises_order(G, x):
+    """Whether ``x`` normalises the order of ``G``: then ``Gamma x Gamma`` is the single coset ``x Gamma``."""
+    xi = x**-1
+    return all(G._is_in_order(x * b * xi) and G._is_in_order(xi * b * x) for b in G._get_O_basis())
 
 
 def stored_hecke_g0(G, l):
@@ -151,8 +156,10 @@ def hecke_reps(G, l, g0=None, progress=False, use_magma=None):
     the Magma-free path of the old code) and continue with the first products ``next(I) * g0`` that lie in a new
     coset, ``I`` being ``G.enumerate_elements()`` (the same random draws as the old code).
 
-    ``l = oo``: ``(G.non_positive_unit(),)``; ``l = -oo``: ``(wp,)``. ``ValueError`` for `\ell` dividing the discriminant
-    of the order (see the module). ``progress`` prints a counter to ``stderr`` every 100 iterations. ``use_magma`` is ignored.
+    For `\ell` dividing the level (but not `D`) there are `\ell` of them, the representatives of `U_\ell`, found by the
+    same loop (as old). ``l = oo``: ``(G.non_positive_unit(),)``; ``l = -oo``: ``(wp,)``. ``ValueError`` for `\ell` sharing
+    a factor with `D`, and when the first element of norm `\ell` normalises the order although `\ell` divides the level
+    (there is then one coset only: the old loop never ended). ``progress`` prints a counter to ``stderr`` every 100 iterations. ``use_magma`` is ignored.
 
     EXAMPLES::
 
@@ -187,6 +194,12 @@ def hecke_reps(G, l, g0=None, progress=False, use_magma=None):
         g0 = stored_hecke_g0(G, l)
     if g0 is None:
         g0 = G.element_of_norm(l, use_magma=False, force_sign=True)
+    lnorm = ZZ(l).abs() if G.F == QQ else G.F.ideal(l).norm()
+    if 1 < num_reps == lnorm and _normalises_order(G, g0):  # l divides the level only
+        raise ValueError(
+            "l = %s divides the level and %s normalises the order, so there is one coset only and U_l cannot be "
+            "built from it: give another g0 (over QQ: darmonpoints.sgroups.hecke.orbit_reps_U)" % (l, g0)
+        )
     reps = [g0]
     I = G.enumerate_elements()
     n_iters = 0

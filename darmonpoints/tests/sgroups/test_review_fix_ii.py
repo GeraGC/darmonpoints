@@ -1,4 +1,4 @@
-"""WP 2c part ii review fixes: ``l | N`` (old loop against ``orbit_reps_U``, ``M_2(QQ)`` included), ``p | N`` in ``from_orders``, the
+"""WP 2c part ii review fixes: ``l | N`` (kept as old since part iii; old loop against ``orbit_reps_U``, ``M_2(QQ)`` included), ``p | N`` in ``from_orders``, the
 strict lift and the precision of a given splitting, the checks of ``validate_hecke_reps``, and old-against-new for the ``D = 1``
 Hecke representatives and data and for the ``U_p`` data of the stored levels. Tests that build an old group run in a forked child.
 """
@@ -46,9 +46,7 @@ class TestLDividingLevel(unittest.TestCase):
             T_old = H.abelianization_hecke_matrix(G, l, hecke_reps=ro)
             T_new = H.abelianization_hecke_matrix(G, l, hecke_reps=H.orbit_reps_U(G.Gn, l))
             self.assertEqual(Qx(T_new.charpoly()), Qx(T_old.charpoly()), (level, l))
-            with self.assertRaises(ValueError) as cm:
-                G.Gn.get_hecke_reps(l)
-            self.assertIn("orbit_reps_U", str(cm.exception))
+            self.assertEqual(G.Gn.get_hecke_reps(l), ro)  # author decision 12: the old U_l (part iii)
             count("l_divides_N.stored")
         # a ramified l: U_l is not the replacement, the message does not name it
         with self.assertRaises(ValueError) as cm:
@@ -66,9 +64,7 @@ class TestLDividingLevel(unittest.TestCase):
             T_old = H.abelianization_hecke_matrix(G, l, hecke_reps=ro)
             T_new = H.abelianization_hecke_matrix(G, l, hecke_reps=rn)
             self.assertEqual(Qx(T_new.charpoly()), Qx(T_old.charpoly()), (N, l))
-            with self.assertRaises(ValueError) as cm:
-                G.get_hecke_reps(l)
-            self.assertIn("orbit_reps_U", str(cm.exception))
+            self.assertEqual(G.get_hecke_reps(l), ro)  # author decision 12: the old U_l (part iii)
             with self.assertRaises(ValueError):  # no enumeration of elements on MatrixGroup: W_l is not given
                 H.atkin_lehner_rep(G, l)
             count("l_divides_N.matrix")

@@ -194,22 +194,22 @@ class TestStored561(unittest.TestCase):
 
 class TestErrors(unittest.TestCase):
     def test_hecke_reps_errors_for_l_dividing_DN(self):
-        # C2: the new code raises at once for l | D N (old: an endless loop for l | D; for l | N a deliberate deviation)
-        for level, ls in (((5, 6, 1), (2, 3)), ((3, 10, 7), (5,)), ((3, 10, 7), (2, 7)), ((7, 6, 5), (5, 2, 3))):
+        # the new code raises at once for ramified l | D (old: an endless loop); l | N is U_l as old (test_l_divides_level)
+        for level, ls in (((5, 6, 1), (2, 3)), ((3, 10, 7), (5,)), ((3, 10, 7), (2,)), ((7, 6, 5), (2, 3))):
             G = new_group(level)
             for l in ls:
                 with self.assertRaises(ValueError) as cm:
                     G.Gn.get_hecke_reps(l)
                 self.assertIn("l = %s" % l, str(cm.exception))
                 self.assertIn(str(level[1] * level[2]), str(cm.exception))
+                self.assertIn("U_l / W_l", str(cm.exception))
                 with self.assertRaises(ValueError):
                     G.Gn.get_hecke_data(l)
                 count("errors.l_divides_DN")
-        # l = p divides p N, so it is an error for Gpn and fine for Gn
+        # l = p divides the level of Gpn: there are p representatives (U_p), p + 1 for Gn
         G = new_group((5, 6, 1))
         self.assertEqual(len(G.Gn.get_hecke_reps(5)), 6)
-        with self.assertRaises(ValueError):
-            G.Gpn.get_hecke_reps(5)
+        self.assertEqual(len(G.Gpn.get_hecke_reps(5)), 5)
 
     def test_wp_hook_and_infinity(self):
         from sage.all import Infinity
