@@ -7,7 +7,10 @@ V2. w_p and scalars: w_p acts in both directions between e0 and ebar; M and lamb
     are not both e0 (e0 alone keeps the old rule: p I raises there).
 V3. p-adic and Zmod matrices on the chart path: equal to the integer matrix; d zero to its precision raises
     PrecisionError; digits lost by the scaling raise PrecisionError; an exact zero d raises ValueError.
-V5. (new finding of the lift audit) a Zmod matrix whose determinant is 0 modulo m is zero to its precision, not
+V4. random lift / oracle audit of every chart pair (p = 2 and p = 3 by name, also 5, 7): every lift of a p-adic,
+    Zmod or rational matrix and of a moment vector of lower precision gives the answered digits (projective oracle
+    over QQ, independent of the moments code); a ValueError is never raised when some lift is admissible.
+V5. (new finding of the V4 audit) a Zmod matrix whose determinant is 0 modulo m is zero to its precision, not
     singular: it acts as its nonsingular lifts (e0 and ebar).
 """
 import unittest
@@ -300,6 +303,119 @@ class V5ZmodZeroDeterminant(unittest.TestCase):
 
     def test_p7(self):
         self._check(7)
+
+
+def _random_matrix(r, p, n, c0, c1):
+    # mostly matrices that act from c0 to c1 (adj(P1) g P0 times a power of p or a unit), sometimes any matrix
+    if r.random() < 0.25:
+        N = p ** (n + 2)
+        return Matrix(ZZ, 2, 2, [r.randrange(-N, N) for _ in range(4)])
+    g = rand_admissible(r, p, n, "int")
+    M = adj(c1.matrix) * g * c0.matrix
+    return M * r.choice([ZZ(1), ZZ(p), ZZ(p) ** 2, ZZ(-1), rand_unit(r, p, 50)])
+
+
+def _as_kind(r, p, n, M, kind):
+    # (the input matrix, a function giving a random exact lift of it)
+    if kind == "int":
+        return M, lambda: M.change_ring(QQ)
+    if kind == "rational":
+        u = rand_unit(r, p, 30) if p != 2 else 3
+        k = r.choice([0, 0, 1, 2])
+        Mq = M.change_ring(QQ) / (u * ZZ(p) ** k)
+        return Mq, lambda: Mq
+    if kind == "padic":
+        K = Qp(p, n + 30)
+        precs = [n + r.randint(-1, 4) for _ in range(4)]
+        MK = Matrix(K, 2, 2, [K(e).add_bigoh(A) for e, A in zip(M.list(), precs)])
+
+        def lift():
+            out = []
+            for e in MK.list():
+                A = e.precision_absolute()
+                base = ZZ(0) if e.is_zero() else ZZ(e.lift())
+                out.append(QQ(base + p**A * r.randrange(-p**3, p**3)))
+            return Matrix(QQ, 2, 2, out)
+
+        return MK, lift
+    if kind == "zmod":
+        m = p ** (n + r.randint(0, 3)) * r.choice([1, 1, 5 if p != 5 else 7])
+        MZ = Matrix(Zmod(m), 2, 2, M.list())
+
+        def liftz():
+            return Matrix(QQ, 2, 2, [ZZ(e.lift()) + m * r.randrange(-3, 4) for e in MZ.list()])
+
+        return MZ, liftz
+    raise ValueError(kind)
+
+
+class V4LiftOracle(unittest.TestCase):
+    """Soundness audit of the chart path: answered / raised / checks / unsound (= 0)."""
+
+    def _check(self, p, reps_total):
+        r = seeded("vfix_lift_p%s" % p)
+        ch = _charts(p)
+        names = list(ch)
+        stats = {"answered": 0, "ValueError": 0, "PrecisionError": 0, "checks": 0, "unsound": 0, "overclaim": 0, "empty": 0}
+        bad = []
+        for _ in range(scaled(reps_total)):
+            n = r.choice([0, 1, 1, 2, 3, 4, 5])
+            c0, c1 = ch[r.choice(names)], ch[r.choice(names)]
+            S = MomentModule(p, n + 1, chart=c0)
+            kind = r.choice(["int", "rational", "padic", "zmod"])
+            Min, lift = _as_kind(r, p, n, _random_matrix(r, p, n, c0, c1), kind)
+            full = r.random() < 0.5
+            reps, precs = random_moments(r, p, n, full=full)
+            v = S(moments_input(p, n, reps, precs))
+            try:
+                res = S.act(Min, v, to_chart=c1)
+            except PrecisionError:
+                stats["PrecisionError"] += 1
+                continue
+            except ValueError:
+                stats["ValueError"] += 1
+                # a ValueError claims that no lift acts: check some lifts
+                for _ in range(4):
+                    stats["checks"] += 1
+                    if _admissible(_oracle_x(lift(), c0, c1, p), p):
+                        stats["overclaim"] += 1
+                        bad.append(("ValueError", kind, c0.name, c1.name, n, Min.list()))
+                        break
+                continue
+            self.assertEqual(res.chart, c1)
+            if max(res.precisions()) <= 0:
+                stats["empty"] += 1  # no digit claimed (n = 0)
+                continue
+            stats["answered"] += 1
+            for _ in range(4):
+                stats["checks"] += 1
+                x = _oracle_x(lift(), c0, c1, p)
+                if not _admissible(x, p, need_det=(kind in ("int", "rational"))):
+                    stats["unsound"] += 1
+                    bad.append(("not admissible", kind, c0.name, c1.name, n, Min.list()))
+                    break
+                mu = [QQ(rep + p ** A * r.randrange(-p**2, p**2)) for rep, A in zip(reps, precs)]
+                if not _agrees(res, _oracle_moments(x, mu, p, n), p):
+                    stats["unsound"] += 1
+                    bad.append(("digits", kind, c0.name, c1.name, n, Min.list(), res.list(), res.precisions()))
+                    break
+        print("SERIES-LIFT test_verify_fix_i p=%s %s" % (p, stats))
+        for k, val in stats.items():
+            count("vfix.lift.p%s.%s" % (p, k), val)
+        self.assertEqual((stats["unsound"], stats["overclaim"]), (0, 0), bad[:5])
+        self.assertGreater(stats["answered"], scaled(reps_total) // 5)
+
+    def test_p2(self):
+        self._check(2, 400)
+
+    def test_p3(self):
+        self._check(3, 400)
+
+    def test_p5(self):
+        self._check(5, 200)
+
+    def test_p7(self):
+        self._check(7, 200)
 
 
 if __name__ == "__main__":
