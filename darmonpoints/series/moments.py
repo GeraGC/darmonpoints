@@ -148,8 +148,8 @@ def _tracked(g, p):
 
         sage: from darmonpoints.series.moments import _tracked
         sage: g = _tracked(matrix(ZpFM(2, 3), 2, 2, [4, 6, 4, 4]), 2); g
-        [2^2 + O(2^3)   2 + O(2^3)]
-        [2^2 + O(2^3) 2^2 + O(2^3)]
+        [    2^2 + O(2^3) 2 + 2^2 + O(2^3)]
+        [    2^2 + O(2^3)     2^2 + O(2^3)]
         sage: (g / 4)[0, 0].precision_absolute()        # the ZpFM matrix / 4 would claim 4 digits
         1
         sage: h = matrix(ZZ, 2, 2, [1, 2, 3, 4]); _tracked(h, 2) is h
