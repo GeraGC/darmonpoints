@@ -219,6 +219,84 @@ class F3TruncationTailP7(_F3, unittest.TestCase):
     p = 7
 
 
+# -- F4 ----------------------------------------------------------------------------------------------------------------
+
+
+def _default_fields(p):
+    out = [(Qp(p, 30), None), (Qq(ZZ(p) ** 2, 30, names="g"), None)]
+    out.append((_ramified(p, 30), _id_chart(p)))
+    return out
+
+
+class _F4:
+    p = None
+
+    def test_default_tails_against_exact_series(self):
+        p = self.p
+        st = {"checks": 0, "attained_log": 0, "attained_mer": 0, "attained_dlog": 0}
+        for K, chart in _default_fields(p):
+            e = int(K.absolute_e())
+            pi = _pi(K)
+            U = 3 * p**2 + 3
+            mods = {k: SeriesModule(K, p, 2, k, chart=chart) for k in ("mer", "log", "dlog")}
+            # log(1 - pi t) = -sum pi^m t^m / m: v = m - e v_p(m), equal to the default m - e floor(log_p m) at p^k
+            ell = [K(0)] + [-pi**m / m for m in range(1, U + 1)]
+            L = mods["log"](ell[:2])
+            self.assertEqual(L.tail, MER.default_tail("log", K))
+            for m in range(2, U):
+                b = L.tail.at(m, p)
+                v = ell[m].valuation()
+                st["checks"] += 1
+                self.assertLessEqual(b, v, ("log", K, m))
+                if ZZ(m).is_power_of(p):
+                    self.assertEqual(b, v, ("log default not attained", K, m))
+                    st["attained_log"] += 1
+            # 1/(1 - pi t) = sum pi^m t^m: v(F_m) = m, the mer default everywhere
+            F = mods["mer"]([1, pi])
+            for m in range(2, U):
+                self.assertEqual(F.tail.at(m, p), m)
+                st["checks"] += 1
+                st["attained_mer"] += 1
+            # dlog: the derivative of the log default (the documented derivation), sound on the derivative of a
+            # series that attains the log default at every index (ell_j = pi^j / p^floor(log_p j))
+            fl = lambda j: MER._floor_log(j, p)  # noqa: E731
+            lt = [K(0)] + [pi**j / ZZ(p) ** fl(j) for j in range(1, U + 2)]
+            D = [(m + 1) * lt[m + 1] for m in range(U + 1)]
+            d = mods["dlog"](D[:2])
+            self.assertEqual(d.tail, MER.derivative_tail(MER.default_tail("log", K), p, e))
+            self.assertEqual(d.tail, MER.derivative_tail(mods["log"](lt[:2]).tail, p, e))
+            for m in range(2, U):
+                b = d.tail.at(m, p)
+                v = D[m].valuation()
+                st["checks"] += 1
+                self.assertLessEqual(b, v, ("dlog", K, m))
+                st["attained_dlog"] += v - b <= 1
+            # the dlog of 1 - pi t: -pi^(m+1), valuation m + 1
+            dd = mods["dlog"]([-pi, -pi**2])
+            for m in range(2, U):
+                self.assertLessEqual(dd.tail.at(m, p), m + 1)
+                st["checks"] += 1
+        for k, v in st.items():
+            count("rfii.f4.%s" % k, v)
+        self.assertGreater(st["attained_log"], 0)
+
+
+class F4DefaultTailsP2(_F4, unittest.TestCase):
+    p = 2
+
+
+class F4DefaultTailsP3(_F4, unittest.TestCase):
+    p = 3
+
+
+class F4DefaultTailsP5(_F4, unittest.TestCase):
+    p = 5
+
+
+class F4DefaultTailsP7(_F4, unittest.TestCase):
+    p = 7
+
+
 # -- F5 ----------------------------------------------------------------------------------------------------------------
 
 
