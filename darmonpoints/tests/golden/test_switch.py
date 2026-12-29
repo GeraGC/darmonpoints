@@ -24,7 +24,8 @@ LC = os.environ.get("GOLDEN_LC_TREE", os.path.expanduser("~/DarmonVonk/level-com
 if LC not in sys.path:
     sys.path.insert(0, LC)
 
-HOOK = "/home/ggonzalo/DarmonVonk/darmonpoints_rework_plan/stage2/gate/dump_hook"
+# directory of the value-dump ``sitecustomize.py`` of the Stage 2 gate (kept outside the repository)
+HOOK = os.environ.get("GOLDEN_DUMP_HOOK")
 NEW = ("darmonpoints.groups.", "darmonpoints.sgroups.")
 COUNTS = Counter()
 
@@ -49,6 +50,15 @@ def dp_probe(prec, disc):
 
     set_random_seed(7)
     return cases.dp_points("30a1", (5, 6, 1), [disc], [1], prec, embeddings=[0])
+
+
+def padic_images(x):
+    """A p-adic point, or a divisor, with all its precisions: ``==`` of p-adics only compares up to the lower one."""
+    from darmonpoints.tests.golden.cases import padic_json
+
+    if hasattr(x, "_ptdict"):
+        return sorted((int(n), json.dumps(padic_json(P))) for P, n in x)
+    return padic_json(x)
 
 
 def run_child(func, params=None, **env):
@@ -78,10 +88,18 @@ class TestEnvironment(unittest.TestCase):
 
     def test_old_with_dump_log_installs_no_seam(self):
         with tempfile.TemporaryDirectory() as d:
-            r, p = run_child("seam_probe", GOLDEN_GROUP_CLASS="old", GOLDEN_SWITCH_LOG=d, hook=True)
+            r, p = run_child("seam_probe", GOLDEN_GROUP_CLASS="old", GOLDEN_SWITCH_LOG=d, hook=bool(HOOK))
             self.assertEqual(r["status"], "pass", p.stderr[-2000:])
             self.assertEqual([r[k] for k in ("darmonpoints", "darmonvonk", "load_group", "guard")], [True] * 4)
-            self.assertEqual(sorted(os.listdir(d)), ["PROBE.dump.jsonl"])  # the hook ran, the switch did not
+            # with GOLDEN_DUMP_HOOK the dump hook ran; in either case the switch did not
+            self.assertEqual(sorted(os.listdir(d)), ["PROBE.dump.jsonl"] if HOOK else [])
+
+    def test_no_personal_paths(self):
+        here = Path(__file__).resolve().parent
+        files = [here / "test_switch.py", here / "compare_switch.py", here / "check_switch_log.py"]
+        files += sorted((here / "switch").glob("*.py"))
+        for path in files:
+            self.assertNotIn("/" + "home" + "/", path.read_text(), path.name)
 
     def test_new_is_installed_in_the_child(self):
         with tempfile.TemporaryDirectory() as d:
@@ -168,6 +186,38 @@ class TestSeams(Switched):
             self.assertRaises(switch.SwitchGap, factory, 5, 6, 1, **kwargs)
         self.assertTrue(any(r.get("event") == "gap" for r in self.log()))
 
+    def test_order_check_reaches_the_new_loader(self):
+        from darmonpoints.core.errors import StoredGroupMismatch
+
+        orig = self.ags._order_basis
+        for level in ((3, 10, 1), (5, 6, 1)):
+            asked = []
+
+            def wrong(D, M):  # the Eichler order of level 7M: a genuine order, but not the stored one
+                asked.append(M)
+                basis = orig(D, 7 * M)
+                self.assertIsNotNone(basis, (D, 7 * M))
+                return basis
+
+            with mock.patch.object(self.ags, "_order_basis", wrong):
+                self.assertRaises(StoredGroupMismatch, self.ags.load_arith_group, *level)
+            self.assertTrue(asked, level)
+            COUNTS["order_checks"] += 1
+
+    def test_factory_passes_the_seed(self):
+        sbig = _mod("darmonpoints.sgroups.bigarith")
+        factory = _mod("darmonpoints.darmonvonk").BigArithGroup
+        for p in (2, 3, 5, 7):
+            with mock.patch.object(sbig, "make_big_arith_group") as make:
+                factory(p, 1, 11, seed=4, outfile=None, use_shapiro=False, logfile=None)
+            self.assertEqual(make.call_args.args, (p, 1, 11))
+            self.assertEqual(make.call_args.kwargs, {"base": None, "grouptype": None, "seed": 4, "logfile": None,
+                                                     "outfile": None, "use_shapiro": False}, p)
+            COUNTS["factory_keywords"] += 1
+        for p, D, N in ((3, 10, 1), (2, 1, 11)):
+            G = factory(p, D, N, seed=4, outfile=None)
+            self.assertEqual((G.p, G.discriminant, G.level, G.seed), (p, D, N, 4))
+
     def test_factory_failure_is_not_caught(self):
         sbig = _mod("darmonpoints.sgroups.bigarith")
         for err in (RuntimeError, TypeError, ValueError, NotImplementedError):
@@ -252,6 +302,9 @@ class TestAdapterAgainstOld(Switched):
                     self.assertEqual(O.embed(q, 25), N.embed(b, 25))
                     self.assertEqual(a * tau, b * tau)
                     self.assertEqual(a * D, b * D)
+                    for x in (tau, D):
+                        self.assertEqual(padic_images(a * x), padic_images(b * x), (level, key))
+                        self.assertEqual(padic_images(b * x), padic_images(b.new.act(x)), (level, key))
                     COUNTS["actions"] += 2
                     if a * D != (a**-1) * D:
                         COUNTS["actions_not_inverse_invariant"] += 1
@@ -324,6 +377,7 @@ class TestMatrixAdapterAgainstOld(Switched):
             self.assertEqual(S.embed(q, 20) * S.embed(r, 20), S.embed(c * d, 20))
             moebius = lambda m: (m[0, 0] * tau + m[0, 1]) / (m[1, 0] * tau + m[1, 1])
             self.assertEqual(c * tau, moebius(S.embed(q, S.embedding_precision())))
+            self.assertEqual(padic_images(c * tau), padic_images(c.new.act(tau)))
             COUNTS["matrix_elements"] += 1
         for l in (2, 3, 7):
             reps = old.get_hecke_reps(l, use_magma=False)
@@ -425,6 +479,25 @@ class TestCompare(unittest.TestCase):
             self.assertEqual(compare_switch.compare(e, e, items).status, 3)
             # a value difference wins over a gap
             self.assertEqual(compare_switch.compare(c, e, items).status, 1)
+
+    def test_precision_and_valuation_differences(self):
+        J = padic(5, [(7, 20), (11, 20)])
+        minus = padic(5, [(5**20 - 7, 20), (5**20 - 11, 20)])
+        self.assertTrue(compare_switch.is_negation(J, minus))
+        for key, value in (("valuation", "1"), ("precision_absolute", "19"), ("p", 7), ("modulus", "x^2 - 2")):
+            self.assertFalse(compare_switch.is_negation(J, dict(minus, **{key: value})), key)
+            self.assertFalse(compare_switch.is_negation(dict(J, **{key: value}), minus), key)
+        self.assertFalse(compare_switch.is_negation(J, dict(minus, coords=minus["coords"][:1])))
+
+        lower = copy.deepcopy(J)
+        lower["coords"][0]["prec"] = "19"
+        for other in (dict(J, valuation="1"), dict(J, precision_absolute="19"), lower):
+            with tempfile.TemporaryDirectory() as t:
+                a, b = os.path.join(t, "a"), os.path.join(t, "b")
+                self.dumps(a, {"0": {"J": J}})
+                self.dumps(b, {"0": {"J": other}})
+                cmp = compare_switch.compare(a, b, ["T1-12", "T1-16"])
+                self.assertEqual((cmp.status, len(cmp.bad)), (1, 2), other)  # T1-12 J and T1-16 J
 
     def test_store_negation_only_at_listed_points(self):
         keys = compare_switch.negated_keys()
