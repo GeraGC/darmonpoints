@@ -297,7 +297,8 @@ def _valuation(x, p):
 def _scale_out_d(x, p, n):
     # x / p^v with v = v_p(x[1, 1]) (the representative of the Moebius map of x whose d is a p-adic unit; v of
     # either sign); x itself when v = 0 or d is an exact zero (check_admissible then decides); PrecisionError when
-    # n > 0 and d is zero to its precision (the scaling, hence the action, is not determined by the known digits)
+    # n > 0 and d is zero to its precision (the scaling, hence the action, is not determined by the known digits);
+    # for n = 0 and a p-adic d zero to its precision, v = precision_absolute(d) (the smallest valuation of a lift)
     d = x[1, 1]
     P = d.parent()
     if P is ZZ or P is QQ:
@@ -328,11 +329,18 @@ def _scale_out_d(x, p, n):
         if ZZ(P.prime()) != p or P.absolute_degree() != 1:
             return x  # check_admissible raises TypeError (entries must lie in Q_p)
         if d.is_zero():
-            if d.precision_absolute() != Infinity and n > 0:
+            A = d.precision_absolute()
+            if A == Infinity:
+                return x
+            if n > 0:
                 raise PrecisionError("the lower right entry %s is zero to its precision: the scaling that makes it a "
                                      "unit is not determined" % (d,))
-            return x
-        v = d.valuation()
+            # n = 0 (no digit is claimed): scale by the smallest valuation a lift of d can have, so that a ValueError
+            # (an entry not integral after the scaling) holds for every lift (follow-up fix: unscaled, entries with
+            # p in a denominator raised although lifts act)
+            v = A
+        else:
+            v = d.valuation()
         if v == 0:
             return x
         try:
@@ -355,7 +363,9 @@ def _chart_matrix(M, c0, c1, p, n):
     :func:`~darmonpoints.series.moments.check_admissible` decides (``ValueError``); if `d` is zero to its known
     precision and `n > 0` the scaling is not determined: ``PrecisionError``. The division can make other entries
     non-integral (``ValueError``) or, for p-adic or ``Zmod`` entries, lower their absolute precision by `v > 0`
-    (``PrecisionError`` in ``check_admissible`` if fewer than `n` digits are left). Only used between charts that are
+    (``PrecisionError`` in ``check_admissible`` if fewer than `n` digits are left; fixed-modulus and floating-point
+    entries are first converted by :func:`~darmonpoints.series.moments._tracked`, so the loss is counted for them
+    too). Only used between charts that are
     not both the identity chart: in the chart ``e0`` alone the old rule applies (`d` must be a unit, no scaling, `p`
     in a denominator raises), so ``p * M`` or ``M / p`` act in ``ebar`` but not in ``e0`` (open question for the
     author, REVIEW_FIX "Verify fix round").
@@ -378,7 +388,11 @@ def _chart_matrix(M, c0, c1, p, n):
         [ 1  0]
         [ 0 -1]
     """
-    x = c1.matrix * M * _adj(c0.matrix)
+    from darmonpoints.series.moments import _tracked
+
+    # fixed-modulus and floating-point entries first become precision-tracking (follow-up fix: x / p^v of a ZpFM
+    # matrix claimed v digits that nobody knows)
+    x = c1.matrix * _tracked(M, p) * _adj(c0.matrix)
     return _scale_out_d(x, p, n)
 
 

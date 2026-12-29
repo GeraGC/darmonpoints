@@ -27,8 +27,10 @@ pickling, the coefficient-module protocol), `moments`. Part ii adds `mer` and th
 - **Actions are left actions** (S2_COMMON). `SeriesModule.act(g, v)` / `SeriesElement.act(g)`: `g` a 2x2 matrix, or a
   group element mapped by the module's `embed`. Moments: push-forward along `z -> (az + b)/(cz + d)` (the old `OCVn`
   convention, `x.list() = (a, b, c, d)`), certified for admissible matrices (`d` a unit, `p | c`, `det != 0`), between
-  charts by `P1 g P0^-1` (computed as `P1 g adj(P0)`, then divided by `p^v`, `v = v_p(d) > 0`, the only scaling that
-  can make `d` a unit, as for `ebar`: review 3bi and its verify; in the chart `e0` alone the old rule, no scaling).
+  charts by `P1 g P0^-1` (computed as `P1 g adj(P0)`, then divided by `p^v`, `v = v_p(d)` of either sign (`v < 0`
+  when `p` is in a denominator of `g`), the only scaling that can make `d` a unit, as for `ebar`: review 3bi and its
+  verify; fixed-modulus (`ZpFM`) and floating-point entries are first made precision-tracking, so the `v` digits lost
+  by the division are counted (3bi follow-up); in the chart `e0` alone the old rule, no scaling).
   `right_act(v, g)` is the left action of the adjugate (the old `r_act_by`); nothing uses `*` or a side flag.
 - **Charts.** The chart variable of `x` is `P x`; the value of a function series at `x` is `F(P x)`; `transition(c0, c1)
   = P0 adj(P1)` (`t0 = P0 P1^-1 t1`), `act_matrix(g, c0, c1) = P0 adj(P1 g)` (the old `get_action_data`). Standard

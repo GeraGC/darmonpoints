@@ -135,9 +135,49 @@ def matrix_residues(g, p, n):
     return tuple(residue(x, p, n) for x in g.list())
 
 
+def _tracked(g, p):
+    r"""
+    The 2x2 matrix ``g`` with entries whose absolute precision is tracked by arithmetic (3bi follow-up fix): the
+    entries of a fixed-modulus ring (Sage's ``ZpFM``: each known modulo `p^{cap}`; its arithmetic does not track lost
+    digits, and dividing by `p` lands in a floating-point field that claims digits nobody knows) become
+    capped-relative `\QQ_p` elements known modulo `p^{cap}`; the entries of a floating-point ring (``ZpFP``,
+    ``QpFP``: cancellation is not tracked) become capped-relative elements known to their ``precision_absolute()``
+    (a floating-point zero is exact, as Sage reads it). Any other matrix is returned as it is (not copied).
+
+    EXAMPLES::
+
+        sage: from darmonpoints.series.moments import _tracked
+        sage: g = _tracked(matrix(ZpFM(2, 3), 2, 2, [4, 6, 4, 4]), 2); g
+        [2^2 + O(2^3)   2 + O(2^3)]
+        [2^2 + O(2^3) 2^2 + O(2^3)]
+        sage: (g / 4)[0, 0].precision_absolute()        # the ZpFM matrix / 4 would claim 4 digits
+        1
+        sage: h = matrix(ZZ, 2, 2, [1, 2, 3, 4]); _tracked(h, 2) is h
+        True
+    """
+    P = g.base_ring()
+    try:
+        fm, fp = P.is_fixed_mod(), P.is_floating_point()
+        if not (fm or fp) or ZZ(P.prime()) != p or P.absolute_degree() != 1:
+            return g  # tracked already, or rejected later (TypeError in residue)
+        cap = ZZ(P.precision_cap())
+    except AttributeError:
+        return g
+    from sage.rings.padics.factory import Qp
+
+    K = Qp(p, max(cap, 1))
+    if fm:
+        out = [K(ZZ(e.lift())).add_bigoh(cap) for e in g.list()]
+    else:
+        out = [K(0) if e.is_zero() else K(e) for e in g.list()]
+    return Matrix(K, 2, 2, out)
+
+
 def _det_is_zero(g, p, n):
     # three cases: exactly zero (True), certainly nonzero (False), zero to its precision (None); a residue modulo m
-    # (Zmod) that is 0 is zero to its precision: its lifts include nonsingular matrices (verify fix round 2)
+    # (Zmod) that is 0 is zero to its precision: its lifts include nonsingular matrices (verify fix round 2);
+    # fixed-modulus / floating-point entries are first made precision-tracking (follow-up fix)
+    g = _tracked(g, p)
     D = g.determinant()
     P = D.parent()
     if hasattr(P, "characteristic") and P.is_finite() and P.characteristic() > 0:
