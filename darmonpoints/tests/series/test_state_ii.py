@@ -300,6 +300,35 @@ class TailBoundUnits(unittest.TestCase):
                 count("tailbound.meet_derivative")
 
 
+class MLIntegrality(unittest.TestCase):
+    """ml_integrality_check against the condition of the old darmonvonk._improve_log.scaled_log (copied here, about
+    darmonvonk.py:200): F[0] == 1 and v(F[m]) >= m; inexact zeros of too low precision: the old check accepts them,
+    the new one raises PrecisionError."""
+
+    def test_vs_old_condition(self):
+        rng = seeded("ml_check")
+        for p in (2, 3, 5, 7):
+            K = Qp(p, 12)
+            for _ in range(scaled(100)):
+                n = rng.randint(2, 6)
+                F = [K(1)] + [K(p) ** rng.randint(max(0, m - 1), m + 2) * rand_unit_elt(rng, K, p) for m in range(1, n)]
+                old_bad = F[0] != 1 or any(F[m] != 0 and F[m].valuation() < m for m in range(1, n))
+                self.assertEqual(MER.is_ml_integral(F), not old_bad)
+                if old_bad:
+                    with self.assertRaisesRegex(ValueError, "principal units of the right kind"):
+                        MER.ml_integrality_check(F)
+                M = SeriesModule(K, p, n, "mer")
+                self.assertEqual(MER.is_ml_integral(M([1] + F[1:])), not old_bad)
+                count("ml_check.compared")
+            G = [K(1), K(0).add_bigoh(1), K(p**2)]
+            old_ok = not (G[0] != 1 or any(G[m] != 0 and G[m].valuation() < m for m in range(1, 3)))
+            self.assertTrue(old_ok)  # the old check accepts an O(p) at index 1 ... and index 2 needs v >= 2
+            self.assertTrue(MER.is_ml_integral(G))
+            H = [K(1), K(p), K(0).add_bigoh(1)]
+            with self.assertRaises(PrecisionError):
+                MER.ml_integrality_check(H)
+
+
 class ProtocolSeriesKinds(unittest.TestCase):
     """B1 on a stub harness (no coh import): the kinds mer, log, dlog are not composable, not exact, not finite free,
     have clear_cache; zero/coerce/act (with embed)/is_zero/right_act and the module law behave as the protocol says."""
