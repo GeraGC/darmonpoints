@@ -124,6 +124,101 @@ class F1ShortSeriesP7(_F1, unittest.TestCase):
     p = 7
 
 
+# -- F3 ----------------------------------------------------------------------------------------------------------------
+
+
+class _F3:
+    p = None
+
+    def test_truncation_tail_lift(self):
+        """An element of prec n1 (coefficients of any valuation at the indices n .. n1 - 1, the declared tail for
+        indices >= n1) truncated into prec n < n1: every claimed digit and the claimed tail bound of the result hold
+        for exact completions (coefficients lifted, random tail terms obeying the declared tail)."""
+        p = self.p
+        rng = seeded("rfii_f3_p%s" % p)
+        st = {"inputs": 0, "checks": 0, "tail_checks": 0, "unsound": 0, "tight": 0}
+        for _ in range(scaled(40)):
+            fk = rng.choice(fields_for(p))
+            cap = rng.choice([12, 16])
+            K, L = field(fk, p, cap), big_field(fk, p, cap)
+            n1 = rng.randint(3, 6)
+            n = rng.randint(1, n1 - 1)
+            kind = rng.choice(["mer", "log", "dlog"])
+            mode = rng.choice(["default", "default", "zero", "vp"])
+            if mode == "default":
+                tail = MER.default_tail(kind, K)
+            elif mode == "zero":
+                tail = MER.TailBound(Infinity)
+            else:
+                tail = MER.TailBound(0, 1, 1, vp=True)
+            co = [K(1) if kind == "mer" else K(0) if kind == "log" else rand_int_elt(rng, K, p)]
+            for m in range(1, n1):
+                c = K(p) ** rng.randint(0, 3) * rand_unit_elt(rng, K, p)
+                if rng.random() < 0.3:
+                    c = c.add_bigoh(c.valuation() + rng.randint(1, 4))
+                co.append(c)
+            # a unit at one dropped index: below every default bound there, so the dropped part decides the tail
+            co[rng.randint(max(n, 1), n1 - 1)] = rand_unit_elt(rng, K, p)
+            el = SeriesModule(K, p, n1, kind)(co, tail=tail)
+            T = SeriesModule(K, p, n, kind)(el)
+            st["inputs"] += 1
+            self.assertEqual(T.precisions(), el.precisions()[:n])
+            self.assertIsInstance(T.tail, MER.TailBound)
+            for _ in range(4):
+                ex = []
+                for m, (c, A) in enumerate(zip(el.coefficients(), el.precisions())):
+                    ex.append(to_field(c, L) if A == Infinity else lift_elt(rng, c, L, p))
+                ex += tail_terms(rng, el.tail, n1, n1 + EXTRA, L, p)
+                for j in range(n):
+                    A = T.precisions()[j]
+                    v = T.coefficients()[j] if A == Infinity else T.coefficients()[j].add_bigoh(A)
+                    st["checks"] += 1
+                    if soundness_gap(v, ex[j]) not in (None, "inconclusive"):
+                        st["unsound"] += 1
+                        self.fail(("coefficient", kind, mode, j, v, ex[j]))
+                for j in range(n, n1 + 4):
+                    b = T.tail.at(j, p)
+                    st["tail_checks"] += 1
+                    if not ex[j].is_zero():
+                        if ex[j].valuation() < b:
+                            st["unsound"] += 1
+                            self.fail(("tail", kind, mode, n, n1, j, b, ex[j].valuation(), T.tail, el.tail))
+                        st["tight"] += ex[j].valuation() == b
+        for k, v in st.items():
+            count("rfii.f3.%s" % k, v)
+        print("SERIES-LIFT test_review_fix_ii truncation p=%s %s" % (p, st))
+        self.assertEqual(st["unsound"], 0)
+        self.assertGreater(st["tight"], 0)
+
+    def test_zero_tail_polynomial(self):
+        """The reviewer's case: a polynomial with a zero tail truncated: its dropped coefficient enters the tail."""
+        p = self.p
+        K = Qp(p, 10)
+        F = SeriesModule(K, p, 4, "mer")([1, 0, 0, 1], tail=MER.TailBound(Infinity))
+        self.assertEqual(SeriesModule(K, p, 3, "mer")(F).tail, MER.TailBound(0, 0, 0))
+        G = SeriesModule(K, p, 5, "log")([0, p, 0, p**2, p], tail=MER.default_tail("log", K))
+        T = SeriesModule(K, p, 3, "log")(G).tail
+        self.assertLessEqual(T.at(3, p), 2)
+        self.assertLessEqual(T.at(4, p), 1)
+        count("rfii.f3.examples", 2)
+
+
+class F3TruncationTailP2(_F3, unittest.TestCase):
+    p = 2
+
+
+class F3TruncationTailP3(_F3, unittest.TestCase):
+    p = 3
+
+
+class F3TruncationTailP5(_F3, unittest.TestCase):
+    p = 5
+
+
+class F3TruncationTailP7(_F3, unittest.TestCase):
+    p = 7
+
+
 # -- F5 ----------------------------------------------------------------------------------------------------------------
 
 
