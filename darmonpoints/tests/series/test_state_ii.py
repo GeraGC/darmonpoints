@@ -259,6 +259,46 @@ class PartIleftovers(unittest.TestCase):
                 count("leftover.lattice", 5)
 
 
+class ProtocolSeriesKinds(unittest.TestCase):
+    """B1 on a stub harness (no coh import): the kinds mer, log, dlog are not composable, not exact, not finite free,
+    have clear_cache; zero/coerce/act (with embed)/is_zero/right_act and the module law behave as the protocol says."""
+
+    def test_protocol(self):
+        for p in (2, 3, 5, 7):
+            K = Qp(p, 14)
+            emb = lambda k, p=p: Matrix(ZZ, 2, 2, [1, k, 0, 1]) if k != "w" else Matrix(ZZ, 2, 2, [1, 0, p, 1])  # noqa
+            for kind in ("mer", "log", "dlog"):
+                M = SeriesModule(K, p, 4, kind, embed=emb)
+                self.assertFalse(M.composable)
+                self.assertFalse(M.exact)
+                self.assertFalse(getattr(M, "finite_free", False))
+                self.assertTrue(callable(getattr(M, "clear_cache", None)))
+                x = M.from_divisor([(K(1) / p, 1), (K(2) / p**2, -1)])
+                z = M.zero()
+                self.assertTrue(M.is_zero(z))
+                self.assertFalse(bool(z))
+                self.assertIsNotNone((x + z).equal_to_precision(x))
+                self.assertTrue((x - x).is_zero())
+                self.assertTrue(((-x) + x).is_zero())
+                self.assertIsNotNone((2 * x).equal_to_precision(x + x))
+                self.assertIs(M.coerce(x), x)
+                with self.assertRaises(ValueError):
+                    M.coerce(SeriesModule(K, p, 5, kind).zero())
+                with self.assertRaises(TypeError):
+                    M.coerce(3)
+                for k in (1, "w"):
+                    a = M.act(k, x)
+                    b = M.act(emb(k), x)
+                    self.assertEqual(a.precisions(), b.precisions())
+                    self.assertIsNotNone(a.equal_to_precision(b))
+                    # right_act = the left action of g^-1 (the adjugate): act(g, right_act(x, g)) = x
+                    r = M.right_act(x, emb(k))
+                    back = M.act(emb(k), r)
+                    common = back.equal_to_precision(x)
+                    self.assertIsNotNone(common)
+                count("protocol_ii.%s" % kind)
+
+
 def tearDownModule():
     dump_counts("test_state_ii")
 
