@@ -10,7 +10,8 @@ element operations raise ``NotImplementedError``.
 
 **The coefficient-module protocol** (``coh.actions.CoefficientModule`` of WP 3a, implemented by duck typing; no
 import of ``coh``): ``composable`` (``True`` for moments: a genuine finite matrix action, so the Horner evaluation
-of 3a applies; ``False`` for the other kinds), ``exact = False`` (moments are modulo `p^n`, so 3a builds no
+of 3a applies; ``False`` for the other kinds), ``finite_free`` (``True`` for moments), ``clear_cache()``,
+``exact = False`` (moments are modulo `p^n`, so 3a builds no
 `H^1`/`H_1` on them), ``zero()``, ``coerce(x)``, ``act(g, v)`` (``g`` a matrix, or a group element mapped to a
 matrix by the module's ``embed``), ``is_zero(v)``, ``right_act(v, g)`` (the left action of `g^{-1}`; moments: of the
 adjugate; never used by 3a), values with ``+``, ``-``, unary ``-``, ``int * v``; for the finite free moments module
@@ -304,6 +305,26 @@ class SeriesModule:
     def composable(self):
         r"""``True`` iff the action is a genuine finite matrix action (moments): 3a then evaluates by Horner."""
         return self._kind == "moments"
+
+    @property
+    def finite_free(self):
+        r"""``True`` iff the module is finite free over its base ring with ``action_matrix`` (moments: over
+        `\ZZ/p^n`); read by 3a with ``getattr`` (default ``False``)."""
+        return self._kind == "moments"
+
+    def clear_cache(self):
+        r"""
+        Empty the :class:`ActionCache` of this module (the old ``OCVn.clear_cache``; called by 3a when present).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.moments import MomentModule
+            sage: V = MomentModule(5, 3); _ = V.action_matrix(matrix(ZZ, 2, 2, [1, 0, 5, 1])); len(V.cache)
+            1
+            sage: V.clear_cache(); len(V.cache)
+            0
+        """
+        self._cache.clear()
 
     def __eq__(self, other):
         return isinstance(other, SeriesModule) and self._key == other._key and self._embed is other._embed

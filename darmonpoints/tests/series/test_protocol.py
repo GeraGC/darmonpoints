@@ -110,6 +110,19 @@ class TestProtocolAttributes(unittest.TestCase):
             with self.assertRaises(NotImplementedError):
                 M.zero()
         self.assertFalse(MomentModule(5, 4).exact)
+        # director note 2026-12-29 18:15 (3a part i reads them with getattr)
+        self.assertTrue(MomentModule(5, 4).finite_free)
+        for kind in ("log", "dlog", "mer"):
+            self.assertFalse(getattr(SeriesModule(K, 5, 4, kind), "finite_free", False))
+        V = MomentModule(5, 4)
+        V.action_matrix(Matrix(ZZ, 2, 2, [1, 0, 5, 1]))
+        x = V([1, 2, 3, 4]).act(Matrix(ZZ, 2, 2, [1, 1, 5, 2]))
+        self.assertGreater(len(V.cache), 0)
+        V.clear_cache()
+        self.assertEqual(len(V.cache), 0)
+        y = V([1, 2, 3, 4]).act(Matrix(ZZ, 2, 2, [1, 1, 5, 2]))
+        self.assertEqual((x, x.precisions()), (y, y.precisions()))
+        SeriesModule(K, 5, 4, "mer").clear_cache()  # exists on every kind
         self.assertEqual(SeriesModule(K, 5, 4, "dlog").weight, 2)
         count("protocol.kinds", 4)
 

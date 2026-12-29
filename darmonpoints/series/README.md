@@ -52,7 +52,7 @@ pickling, the coefficient-module protocol), `moments`. Part ii adds `mer` and th
 
 ## The coefficient-module protocol (3a `coh.actions.CoefficientModule`, duck typing)
 
-`composable` (`True` for moments, `False` for `log`/`dlog`/`mer`), `exact = False` (all kinds), `zero()`, `coerce(x)`
+`composable` (`True` for moments, `False` for `log`/`dlog`/`mer`), `finite_free` (`True` for moments), `clear_cache()`, `exact = False` (all kinds), `zero()`, `coerce(x)`
 (`TypeError`/`ValueError`, no silent reduction), `act(g, v)`, `is_zero(v)`, values with `+ - int*`, `right_act(v, g)`;
 finite free (moments): `base_ring()` (`Z/p^n`), `rank()`, `to_vector`, `from_vector`, `basis()`, `action_matrix(g)`;
 the work hooks of 3a correction C4 (moments): `to_work(v)` (the integer column, full filtration precision required),
