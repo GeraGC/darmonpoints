@@ -108,6 +108,9 @@ def run_check(item):
 
 
 def run_item_inprocess(item):
+    from darmonpoints.tests.golden import switch
+
+    switch.install_from_env(item["id"])  # GOLDEN_GROUP_CLASS=new: old callers on the new group classes (WP 2d)
     t0 = time.time()
     try:
         status, info = {"unittest": run_unittest, "doctest": run_doctest, "check": run_check}[item["kind"]](item)

@@ -19,7 +19,7 @@ from pathlib import Path
 os.environ.setdefault("DARMONPOINTS_FORBID_MAGMA", "1")
 os.environ.setdefault("DVK_READ_FROM", str(Path.home() / "DarmonVonk/datasets"))
 
-from darmonpoints.tests.golden import harness  # noqa: E402
+from darmonpoints.tests.golden import harness, switch  # noqa: E402
 
 
 def main():
@@ -30,9 +30,11 @@ def main():
     ap.add_argument("--timeout-scale", type=float, default=1.0)
     a = ap.parse_args()
     corpus = harness.load_corpus(a.tier)
+    group_class = switch.requested()  # a bad GOLDEN_GROUP_CLASS fails here, before any item
     todo = [i for i in corpus if not a.items or i["id"] in a.items]
     meta = {"host": socket.gethostname(), "start": time.strftime("%Y-%m-%d %H:%M:%S"),
             "forbid_magma": os.environ.get("DARMONPOINTS_FORBID_MAGMA"),
+            "group_class": group_class,
             "dp_commit": os.environ.get("GOLDEN_COMMIT") or subprocess.run(["git", "-C", str(harness.HERE), "rev-parse", "--short", "HEAD"], capture_output=True,
                                         text=True).stdout.strip()}
     results = []
