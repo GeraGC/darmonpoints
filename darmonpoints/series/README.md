@@ -74,3 +74,4 @@ the work hooks of 3a correction C4 (moments): `to_work(v)` (the integer column, 
 | `valuation` takes the valuations of all residues modulo `p^n` | `filtration_valuation` convention (nonzero moments modulo the filtration; `n` if none) |
 | `base_ring()` is `ZpCA(p, n)`; `moments()` returns residues | `base_ring()` is `Z/p^n`; `moments()` returns `Z_p` elements with certified precisions; `list()` the residues |
 | `matrix_rep`, `__setitem__`, `_div_` | dropped (immutable elements; `_div_` raised for every input tested) |
+| `evaluate_at_poly` stops at moment `n` and claims precision `n`, so `deg P > n` gives an over-claimed value (review 3bi) | the moments of index `> n` are unknown integers: their terms `O(p^0) P_i` bound the certified precision by `v(P_i)` (same representative) |

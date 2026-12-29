@@ -71,5 +71,63 @@ class F1BufferCapPrecision(unittest.TestCase):
         self._check(7)
 
 
+class F2EvaluateTail(unittest.TestCase):
+    def test_reviewer_cases(self):
+        x = polygen(QQ)
+        for p in PRIMES:
+            v = MomentModule(p, 4)([1, 1, 1, 1])  # n = 3
+            for P in (x**4, x**6):
+                r = v.evaluate_at_poly(P)
+                self.assertEqual(r.precision_absolute(), 0)
+                self.assertTrue(r.is_zero())
+                self.assertEqual(v.evaluate(P).precision_absolute(), 0)
+            r = v.evaluate_at_poly(1 + x**5)
+            self.assertEqual(r.precision_absolute(), 0)
+            r = v.evaluate_at_poly(1 + p**2 * x**5)
+            self.assertEqual(r.precision_absolute(), 2)
+            self.assertEqual(ZZ(r.lift()) % p**2, 1)
+            count("evaluate.tail_cases", 5)
+
+    def test_random_tail_oracle(self):
+        """Soundness against random lifts and random integral tail moments, and the exact precision formula."""
+        x = polygen(QQ)
+        for p in PRIMES:
+            r = seeded("eval_tail_p%s" % p)
+            for _ in range(scaled(40)):
+                n = r.choice([1, 2, 4, 6])
+                V = MomentModule(p, n + 1)
+                reps, precs = random_moments(r, p, n, full=r.random() < 0.5)
+                K = Qp(p, n + 5)
+                v = V([rep if A == n - m else K(rep).add_bigoh(A) for m, (rep, A) in enumerate(zip(reps, precs))])
+                self.assertEqual(v.precisions(), precs)
+                deg = n + r.randint(1, 4)
+                coeffs = []
+                for i in range(deg + 1):
+                    if r.random() < 0.2:
+                        coeffs.append(ZZ(0))
+                    else:
+                        coeffs.append(ZZ(p) ** r.randint(0, n + 2) * (r.randrange(1, 50) * (1 if r.random() < 0.5 else -1)))
+                coeffs[deg] = coeffs[deg] or ZZ(p) ** r.randint(0, n + 2)
+                P = sum(c * x**i for i, c in enumerate(coeffs))
+                res = v.evaluate_at_poly(P)
+                # expected precision: known terms A_i + v(P_i), unknown terms (i > n) v(P_i)
+                bounds = []
+                for i, c in enumerate(coeffs):
+                    if c == 0:
+                        continue
+                    bounds.append((precs[i] if i <= n else 0) + c.valuation(p))
+                exp = min(bounds) if bounds else Infinity
+                self.assertEqual(res.precision_absolute(), exp)
+                # soundness: every lift of the known moments with any integral tail
+                for _ in range(5):
+                    mu = [reps[i] + p ** precs[i] * r.randrange(p**3) for i in range(n + 1)]
+                    mu += [ZZ(r.randrange(-(p**6), p**6)) for _ in range(deg - n)]
+                    true = sum(QQ(c) * m for c, m in zip(coeffs, mu))
+                    if exp != Infinity:
+                        diff = true - QQ(res.lift())
+                        self.assertTrue(diff == 0 or diff.valuation(p) >= exp, (p, n, coeffs, mu, res))
+                count("evaluate.tail_oracle", 6)
+
+
 if __name__ == "__main__":
     unittest.main()

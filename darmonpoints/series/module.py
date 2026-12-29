@@ -998,17 +998,23 @@ class SeriesElement:
 
     def evaluate_at_poly(self, P, R=None, depth=None):
         r"""
-        `\sum_{i < D} \mu_i P_i` for a polynomial ``P`` (`D` = ``depth``, default `\min(\deg P + 1, n + 1)`), in the
-        ring ``R`` (default `\QQ_p` at precision `n`, or the pushout with the base ring of ``P``). Each term is
-        `\mu_i` with its certified precision times `P_i`; Sage's arithmetic tracks the precision of the sum, so the
-        result is certified when the coefficients of ``P`` are (exact, or p-adic with their precisions). The old
-        function claimed precision `n` for every moment.
+        `\sum_{i < D} \mu_i P_i` for a polynomial ``P`` (`D` = ``depth``, default `\deg P + 1`), in the ring ``R``
+        (default `\QQ_p` at precision `n`, or the pushout with the base ring of ``P``). Each term is `\mu_i` with its
+        certified precision times `P_i`; a moment `\mu_i` with `i > n` is not stored and is only known to be
+        integral, so its term is `O(p^0) P_i`, which bounds the precision of the result by `v(P_i)` (review 3bi
+        finding 2: the value is the sum over `i \le n`, as the old function, which stopped at `i = n` and claimed
+        precision `n`, or even an exact zero here). Sage's arithmetic tracks the precision of the sum, so the result
+        is certified when the coefficients of ``P`` are (exact, or p-adic with their precisions).
 
         EXAMPLES::
 
             sage: from darmonpoints.series.moments import MomentModule
             sage: v = MomentModule(5, 3)([1, 1, 3]); v.evaluate_at_poly(QQ['x']([1, 2])), v.evaluate_at_poly(QQ['x']([1, 2, 3]))
             (3 + O(5), O(5^0))
+            sage: x = QQ['x'].gen(); v.evaluate_at_poly(1 + 25 * x^3)
+            1 + O(5^2)
+            sage: v.evaluate_at_poly(x^4)
+            O(5^0)
         """
         from sage.categories.pushout import pushout
         from sage.rings.padics.factory import Qp
@@ -1022,14 +1028,17 @@ class SeriesElement:
             except (AttributeError, TypeError):
                 R = Q
         if depth is None:
-            depth = min(P.degree() + 1, n + 1)
-        depth = min(int(depth), n + 1)
+            depth = P.degree() + 1
+        depth = int(depth)
         ans = R(0)
         for i in range(depth):
             c = P[i]
             if c == 0 and not hasattr(c, "precision_absolute"):
                 continue
-            ans += R(Q(self._data[i]).add_bigoh(self._precs[i])) * c
+            if i <= n:
+                ans += R(Q(self._data[i]).add_bigoh(self._precs[i])) * c
+            else:
+                ans += R(Q(0).add_bigoh(0)) * c  # an unknown integral moment
         return ans
 
     def evaluate(self, D):
