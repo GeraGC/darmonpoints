@@ -1054,9 +1054,10 @@ def _point_param(Q, P, K):
 
 
 def _merge_points(pairs, K):
-    # equal points (the same representative and the same precision: the same set of completions) are merged, their
-    # multiplicities added (as the old Divisors does); (Q, 2) + (Q, -1) is (Q, 1), not two independent factors whose
-    # correlated errors the certified arithmetic could not see
+    # the SAME point given twice (the same object, or equal exact points, or infinity) is merged, the multiplicities
+    # added (as the old Divisors does): (Q, 2) + (Q, -1) is (Q, 1), not two factors whose correlated errors the
+    # certified arithmetic could not see. Two distinct inexact points that agree to their precision are NOT merged:
+    # they may be different points (their completions are independent)
     from darmonpoints.padic.points import is_infinity
 
     order, mult = [], {}
@@ -1066,7 +1067,7 @@ def _merge_points(pairs, K):
         else:
             q = _to_field(Q, K)
             r, A = _pair(q)
-            key = (repr(r), A)
+            key = (repr(r), A) if A == Infinity else ("id", id(Q))
         if key not in mult:
             order.append((key, Q))
             mult[key] = ZZ(0)
@@ -1102,8 +1103,9 @@ def from_divisor(D, chart, prec, K, module=None, exact_poly=False):
     r"""
     The ``"mer"`` element `\prod_Q (1 - x_Q t)^{n_Q}`, `x_Q = (cQ + d)/(aQ + b)` for the chart matrix
     `(a\ b;\ c\ d)` (`Q = \infty`: `c/a`), truncated at ``prec`` (the old ``divisor_to_pseries``). ``D`` is an
-    iterable of ``(Q, n_Q)`` pairs (points of `K` or infinity, integer multiplicities; equal points, i.e. with the same
-    representative and precision, are merged as in the old ``Divisors``; the empty divisor gives the exact 1). ``module``: the ``"mer"`` module of the result (default: a new ``SeriesModule(K, p, prec, "mer",
+    iterable of ``(Q, n_Q)`` pairs (points of `K` or infinity, integer multiplicities; the same point given twice, i.e.
+    the same object or equal exact points, is merged as in the old ``Divisors``; distinct inexact points that agree to
+    their precision are not, their completions being independent; the empty divisor gives the exact 1). ``module``: the ``"mer"`` module of the result (default: a new ``SeriesModule(K, p, prec, "mer",
     chart=chart)``).
 
     Precision: coefficient `k` of a factor is `\binom{n}{k}(-x)^k`, certified from the precision of `x_Q`, and the

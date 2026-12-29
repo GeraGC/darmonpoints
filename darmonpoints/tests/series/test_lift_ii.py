@@ -6,7 +6,8 @@ coefficients obeying its declared tail bound (B2), up to 60 terms beyond ``prec`
 claimed digit). Every claimed digit of the result must agree with the exact value of every lift (``unsound == 0``); the
 claimed tail bounds of results are checked on 4 coefficients beyond ``prec``. Counts: answered, raised
 (``PrecisionError``), checks, unsound; the answered ratio is asserted on the inputs where an answer is expected
-(Iwahori-type matrices: z(0) integral, p | c/d). p = 2 and p = 3 are always tested by name (and 5, 7).
+(Iwahori-type matrices: z(0) integral, p | c/d; series from divisors or of Mittag-Leffler type, not the "rough" ones
+whose acted constant term may be zero to its precision). p = 2 and p = 3 are always tested by name (and 5, 7).
 
 Inputs known to strictly fewer than prec + 1 digits (``low_g``: matrix entries known to 2 .. prec digits) are included by
 name: they catch an action matrix that claims prec + 1 digits (mutant M12)."""
@@ -38,25 +39,35 @@ def _rand_element(rng, M, p, low=True):
         else:
             D = rand_divisor(rng, K, p, npts=2, vmin=-3, vmax=rng.choice([-1, -2]), repeat=False)
         el = M.from_divisor(D)
+        mode = "divisor"
         if not low:
-            return el
+            return el, mode
         coeffs = el.coefficients()
         tail = el.tail
     else:
+        # "ml": coefficients obeying the default tail bound at their index; "rough": any integral coefficients (the
+        # tail concerns only the indices >= prec; low-valuation known coefficients then dominate the result tails)
+        rough = rng.random() < 0.4
+        mode = "rough" if rough else "ml"
         tail = MER.default_tail(kind, K)
         coeffs = []
         for m in range(n):
             if (kind in ("mer", "log") and m == 0):
                 coeffs.append(K(1) if kind == "mer" else K(0))
                 continue
-            b = max(int(tail.at(m, p)), 0) if m >= 1 else 0
+            b = 0 if rough else (max(int(tail.at(m, p)), 0) if m >= 1 else 0)
             coeffs.append(K(p) ** b * (rand_int_elt(rng, K, p) if rng.random() < 0.7 else rand_unit_elt(rng, K, p)))
     if low:
         head, rest = coeffs[:1], coeffs[1:]
         coeffs = head + lower_precisions(rng, rest, prob=0.4, low=1)
+        if rest and rng.random() < 0.3:
+            # an inexact zero O(p^k) with small k (it is not an exact zero: its lifts have valuation k)
+            i = rng.randrange(1, n) if n > 1 else 0
+            if i:
+                coeffs[i] = K(0).add_bigoh(rng.randint(1, 3))
     if kind == "mer":
-        return M([1] + coeffs[1:], tail=tail)
-    return M(coeffs, tail=tail)
+        return M([1] + coeffs[1:], tail=tail), mode
+    return M(coeffs, tail=tail), mode
 
 
 def _lift_coeffs(rng, el, L, p, U):
@@ -86,6 +97,9 @@ def _rand_g(rng, K, p, n, cls):
         g = Matrix(K, 2, 2, [x.add_bigoh(k) for x in (u(), r(), p * r(), u())])
     elif cls == "general":
         g = Matrix(K, 2, 2, [r(), r(), r(), u()])
+    elif cls == "inexact_b":
+        # b an inexact zero: z(0) = -b/a is zero only to its precision (its lifts are not)
+        g = Matrix(K, 2, 2, [u(), K(0).add_bigoh(rng.randint(1, 3)), p * r(), u()])
     else:
         raise ValueError(cls)
     return g
@@ -106,24 +120,24 @@ class _Lift:
             K, L = field(fk, p, cap), big_field(fk, p, cap)
             n = rng.choice([2, 3, 5])
             M = SeriesModule(K, p, n, kind)
-            el = _rand_element(rng, M, p)
+            el, mode = _rand_element(rng, M, p)
             if exact:
                 el = M(el.coefficients() if kind != "mer" else [1] + el.coefficients()[1:], exact_poly=True)
-            cls = rng.choice(["iwahori", "gamma0", "low_g", "general"])
+            cls = rng.choice(["iwahori", "gamma0", "low_g", "general", "inexact_b"])
             g = _rand_g(rng, K, p, n, cls)
             c1 = ch["e0"]
             try:
                 G = el.act(g, to_chart=c1)
             except PrecisionError:
                 st["raised"] += 1
-                if cls == "iwahori":
+                if cls == "iwahori" and mode != "rough":
                     st["iwahori_raised"] += 1
                 continue
             except (ValueError, ZeroDivisionError):
                 continue
             st["answered"] += 1
             st["low_g"] += cls == "low_g"
-            if cls == "iwahori":
+            if cls == "iwahori" and mode != "rough":
                 st["iwahori_answered"] += 1
             I = Matrix(ZZ, 2, 2, [1, 0, 0, 1])
             U = n if exact else n + EXTRA
@@ -184,6 +198,39 @@ class _Lift:
     def test_act_dlog_exact(self):
         self._act("dlog", True)
 
+    def test_divisor_tails(self):
+        """The tail bounds claimed by from_divisor (mer: v >= r m; log: v >= r m - e v_p(m); dlog: v >= r (m + 1))
+        hold on the exact coefficients beyond prec, for completions of the points; the bound is attained by single
+        points (so a bound one digit too high fails)."""
+        p = self.p
+        rng = seeded("lift_divtails_p%s" % p)
+        st = {"checks": 0, "unsound": 0, "attained": 0}
+        for _ in range(scaled(30)):
+            fk = rng.choice(fields_for(p))
+            cap = 14
+            K, L = field(fk, p, cap), big_field(fk, p, cap)
+            n = rng.choice([2, 3, 4])
+            D = rand_divisor(rng, K, p, npts=rng.randint(1, 2), vmin=-3, vmax=-1, repeat=False)
+            for kind in ("mer", "log", "dlog"):
+                el = SeriesModule(K, p, n, kind).from_divisor(D)
+                T = el.tail
+                for _ in range(2):
+                    Dl = [(lift_elt(rng, Q, L, p), m) for Q, m in D]
+                    from ._lift import exact_divisor_coeffs
+                    ex = exact_divisor_coeffs(Dl, Matrix(ZZ, 2, 2, [1, 0, 0, 1]), n + 6, L, None, kind)
+                    for j in range(n, n + 6):
+                        st["checks"] += 1
+                        b = T.at(j, p)
+                        if not ex[j].is_zero():
+                            if ex[j].valuation() < b:
+                                st["unsound"] += 1
+                                self.fail((kind, j, T, ex[j].valuation(), D))
+                            st["attained"] += ex[j].valuation() == b
+        for k, v in st.items():
+            count("lift.divisor_tails.%s" % k, v)
+        self.assertEqual(st["unsound"], 0)
+        self.assertGreater(st["attained"], 0)
+
     def test_evaluate(self):
         """evaluate_at_point (mer, log, dlog), eval_dlog (mer, log), evaluate_derivative (mer) at points with an
         integral chart coordinate (some inexact), certified mode, in the charts e0 and ebar."""
@@ -200,7 +247,7 @@ class _Lift:
             cname = rng.choice(["e0", "ebar"])
             c = ch[cname]
             M = SeriesModule(K, p, n, kind, chart=c)
-            el = _rand_element(rng, M, p)
+            el, _ = _rand_element(rng, M, p)
             # a point with integral coordinate: e0: v(x) >= 0; ebar: v(x) <= -1
             v = rng.randint(0, 2) if cname == "e0" else -rng.randint(1, 3)
             x = K(p) ** v * rand_unit_elt(rng, K, p)
@@ -259,7 +306,7 @@ class _Lift:
             K, L = field(fk, p, cap), big_field(fk, p, cap)
             n = rng.choice([2, 3, 5])
             M = SeriesModule(K, p, n, "mer")
-            F1, F2 = _rand_element(rng, M, p), _rand_element(rng, M, p)
+            F1, F2 = _rand_element(rng, M, p)[0], _rand_element(rng, M, p)[0]
             k = rng.choice([-3, -1, 2, 3])
             ops = [("product", F1 + F2, [F1, F2]), ("inverse", -F1, [F1]), ("power", k * F1, [F1])]
             # from_divisor with inexact points
