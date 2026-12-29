@@ -75,6 +75,88 @@ class TestIndependentChecks(unittest.TestCase):
             count("dim H^1 = rank of G^ab")
 
 
+class Recording:
+    """A composable module over ZZ that records the hook calls (correction C4); values are integers, the generators
+    act by multiplication by 3 and ``reduce_work`` is reduction modulo 1000."""
+
+    composable = True
+    exact = False
+    finite_free = False
+
+    def __init__(self):
+        self.calls = []
+
+    def zero(self):
+        return ZZ(0)
+
+    def coerce(self, x):
+        return ZZ(x)
+
+    def is_zero(self, v):
+        return v == 0
+
+    def act(self, g, v):
+        raise AssertionError("act is not used by the Horner kernel")
+
+    def to_work(self, v):
+        self.calls.append("to")
+        return ZZ(v)
+
+    def act_work(self, g, w):
+        self.calls.append("act")
+        return 3 * w
+
+    def reduce_work(self, w):
+        self.calls.append("reduce")
+        return w % 1000
+
+    def from_work(self, w):
+        self.calls.append("from")
+        return w
+
+
+class TestHooks(unittest.TestCase):
+    def test_horner_hooks_order_and_reduction(self):
+        lab, p, old, new = level_pair((5, 6, 1))[0]
+        V = Recording()
+        ng = len(new.gens())
+        H = CohomologyGroup(new, V)
+        c = H([500 + 7 * i for i in range(ng)])
+        word = [1, -2, 2]
+        v = lambda i: 500 + 7 * i
+        ans = v(1) % 1000
+        ans = (-3 * v(1) + 3 * ans) % 1000
+        ans = (v(0) + 3 * ans) % 1000
+        self.assertEqual(c.evaluate_word(word), ans)
+        self.assertEqual(V.calls.count("reduce"), 3)
+        self.assertEqual(V.calls.count("from"), 1)
+        V.calls = []
+        # left_act_by: applied by act_work, with no further reduction, then from_work once
+        self.assertEqual(c.evaluate_word(word, left_act_by=new.gen(0)), 3 * ans)
+        self.assertEqual(V.calls[-3:], ["reduce", "act", "from"])
+
+    def test_division_takes_the_first_dividing_pair(self):
+        from darmonpoints.cohomology_abstract import CohomologyGroup as OldCG
+
+        lab, p, old, new = level_pair((5, 6, 1))[0]
+        ng = len(new.gens())
+        self.assertGreaterEqual(ng, 3)
+        V = ActionModule(ZZ, _trivial)
+        H, H0 = CohomologyGroup(new, V), OldCG(old, ZZ)
+        pad = lambda x: (x + [1] * ng)[:ng]
+        for a, b in (([0, 6, 10], [0, 2, 5]), ([9, 9, 9], [0, 3, 1]), ([4, 5, 6], [2, 0, 3])):
+            a, b = pad(a), pad(b)
+            want = H0(a)._div_(H0(b))
+            self.assertEqual(H(a) / H(b), want, (a, b))
+            count("div on integer values")
+        with self.assertRaises(RuntimeError):
+            H([1] * ng) / H([0] * ng)
+
+
+def _trivial(g, v):
+    return v
+
+
 class TestProtocol(unittest.TestCase):
     def setUp(self):
         self.lab, self.p, self.old, self.new = level_pair((5, 6, 1))[0]
@@ -209,8 +291,13 @@ class TestProtocol(unittest.TestCase):
         H = CohomologyGroup(self.new, V1)
         inv = H.space().invariants()
         g = [vals(H.gen(i)) for i in range(len(inv))]
+        S = H.space()
+        self.assertIs(H.space(), S)
+        g0 = H.gen(0) if inv else None
         H.clear_cache()
-        self.assertEqual(V1._cache, {})
+        self.assertEqual((V1._cache, H._cache), ({}, {}))
+        if inv:
+            self.assertIsNot(H.gen(0), g0)
         self.assertEqual(H.space().invariants(), inv)
         self.assertEqual([vals(H.gen(i)) for i in range(len(inv))], g)
         self.assertEqual([tuple(H(data).evaluate_word(w)) for w in words], a)
