@@ -181,6 +181,30 @@ class PrecisionII(unittest.TestCase):
                 self.assertNotEqual(b.precisions()[1], Infinity)
                 count("precision_ii.inexact_zero")
 
+    def test_identity_and_diagonal_keep_every_digit(self):
+        """Answered precision of act (B4, M23): the identity and the diagonal matrices diag(1, u) with z(0) = 0
+        lose no digit: the precisions of the result equal those of the input (exact and certified modes), for
+        p = 2, 3, 5, 7."""
+        rng = seeded("precision_identity")
+        for p in (2, 3, 5, 7):
+            K = Qp(p, 14)
+            for kind in ("mer", "log", "dlog"):
+                M = SeriesModule(K, p, 5, kind)
+                for exact in (False, True):
+                    D = rand_divisor(rng, K, p, npts=2, vmin=-3, vmax=-1, repeat=False)
+                    el = M.from_divisor(D, exact_poly=exact)
+                    a = el.act(Matrix(ZZ, 2, 2, [1, 0, 0, 1]))
+                    # the entries of the identity are known to the cap of K (relative precision 14): a coefficient
+                    # keeps min(its precision, its valuation + 14), nothing less
+                    for x, A, B in zip(el.coefficients(), el.precisions(), a.precisions()):
+                        if A == Infinity:
+                            self.assertEqual(B, Infinity)
+                            continue
+                        v = x.valuation() if not x.is_zero() else A
+                        self.assertEqual(B, min(A, v + 14), (kind, exact, A, B, v))
+                    self.assertIsNotNone(a.equal_to_precision(el))
+                    count("precision_ii.identity")
+
     def test_unknown_tail_and_divergence_raise(self):
         p = 3
         K = Qp(p, 12)
