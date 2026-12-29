@@ -152,8 +152,9 @@ def check_admissible(g, p, n):
     r"""
     ``(a, b, c, d)`` (residues modulo `p^n`) if the 2x2 matrix ``g`` is admissible for the certified action on
     moments: `d` a unit, `p | c`, `\det g \ne 0`. Raise ``ValueError`` otherwise (`d` not a unit: as the old code;
-    `p \nmid c` or `\det g = 0`: the old code returned digits that the filtration does not determine), and
-    ``PrecisionError`` if ``g`` is known modulo less than `p^n` or its determinant is an inexact zero.
+    `p \nmid c`: the old code returned digits that the filtration does not determine; `\det g` an exact zero: the
+    `\Sigma_0` condition), and ``PrecisionError`` if ``g`` is known modulo less than `p^n`. A determinant that is an
+    inexact zero (zero to its precision) is accepted: the action depends only on ``g`` modulo `p^n`.
 
     EXAMPLES::
 
@@ -175,11 +176,10 @@ def check_admissible(g, p, n):
             raise ValueError("the lower right entry %s is not a unit" % (d,))
         if c % p != 0:
             raise ValueError("the lower left entry is not divisible by p: the action does not preserve the filtration")
-    z = _det_is_zero(g, p, n)
-    if z is True:
+    if _det_is_zero(g, p, n) is True:
         raise ValueError("the matrix is singular")
-    if z is None:
-        raise PrecisionError("the determinant is zero to its precision")
+    # an inexact determinant that vanishes to its precision is accepted: the action on moments depends only on the
+    # residues of the entries modulo p^n and is defined (and certified) for every lift, singular or not
     return a, b, c, d
 
 

@@ -48,6 +48,7 @@ EXAMPLES::
     (False, False, 0)
 """
 from collections import OrderedDict
+from types import MappingProxyType
 
 from sage.matrix.constructor import Matrix
 from sage.rings.finite_rings.integer_mod_ring import Zmod
@@ -63,7 +64,7 @@ from darmonpoints.series.charts import Chart, matrix_key, standard_chart
 __all__ = ["KINDS", "ActionCache", "CacheKeys", "SeriesModule", "SeriesElement"]
 
 KINDS = ("moments", "log", "dlog", "mer")
-_WEIGHT = {"moments": 0, "log": 0, "dlog": 2, "mer": 0}
+_WEIGHT = MappingProxyType({"moments": 0, "log": 0, "dlog": 2, "mer": 0})
 _PART_II = "the %r kind is implemented in WP 3b part ii"
 
 
@@ -663,8 +664,8 @@ class SeriesModule:
         Moments: push-forward along the Moebius map of `x = P_1 M \operatorname{adj}(P_0)` (`P_0`, `P_1` the
         matrices of the source and target charts; `x = M` in a single chart), i.e. `(x\mu)_i = \sum_j A(x)_{ij}
         \mu_j` with the filtered moment matrix `A(x)` (:mod:`~darmonpoints.series.moments`). `x` must be admissible
-        (`d` a unit, `p | c`, `\det x \ne 0`: ``ValueError`` otherwise, ``PrecisionError`` if it is known modulo
-        less than `p^n`). Precision: moment `i` of the result is certified modulo
+        (`d` a unit, `p | c`, `\det x` not an exact zero: ``ValueError`` otherwise, ``PrecisionError`` if it is known
+        modulo less than `p^n`; see :func:`~darmonpoints.series.moments.check_admissible`). Precision: moment `i` of the result is certified modulo
         `p^{\min(n - i, \min_j(v(A_{ij}) + A_j))}` (`A_j` the precision of moment `j` of ``v``), which is the full
         filtration precision `n - i` when ``v`` has full precision; it is a left action:
         ``act(g, act(h, v)) == act(g * h, v)`` with equal precisions.
