@@ -25,6 +25,9 @@ def same_divisor(case, newD, oldD, where, stats=None):
     """``newD`` (new class, one working precision) equals the old divisor ``oldD`` capped to that precision."""
     case.assertEqual(type(newD).__name__, "Divisor", where)
     N = newD.working_precision()
+    seen = getattr(case, "seen", None)
+    if seen is not None:  # pinned by the caller: the comparison below alone accepts any loss of precision
+        seen.append(N)
     Div = newD.parent()
     case.assertIn({pt_prec(P) for P, _ in newD if pt_prec(P) != Infinity}, [{N}, set()], where)
     ref = Div(old_pairs(oldD)).capped(N)

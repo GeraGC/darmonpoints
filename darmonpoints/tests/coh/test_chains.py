@@ -13,7 +13,7 @@ from sage.all import QQ, ZZ, Infinity, Qq
 from darmonpoints.coh.actions import ActionModule, MatrixModule
 from darmonpoints.coh.chains import OneChain, OneChains, find_bounding_cycle
 from darmonpoints.coh.divisors import Divisors
-from darmonpoints.core.errors import InconsistentElementError
+from darmonpoints.core.errors import InconsistentElementError, PrecisionError
 from darmonpoints.divisors import Divisors as OldDivisors
 from darmonpoints.homology import OneChains as OldOneChains
 from darmonpoints.groups.words import tietze_to_syllables
@@ -22,13 +22,6 @@ from ._chains import PREC, embedding, min_prec, old_pairs, pt_prec, same_divisor
 from ._helpers import SARITH_LEVELS, count, d1_pair, dump_counts, exact_modules, level_pair, rec, rng, seed_of
 
 STATS = {}
-# Below this working precision the cap rule gives wrong points (see TestCapRuleLoss): such results are counted, not
-# compared.
-COLLAPSED = 4
-
-
-def collapsed(chain):
-    return any(v.working_precision() < COLLAPSED for _, v in chain)
 
 
 def tearDownModule():
@@ -124,14 +117,37 @@ class Chains:
         return pairs
 
 
+# (compared divisors, sum of their finite working precisions, infinite ones, zde calls that raise), from the run on
+# the reviewed code; a change of the precision rule changes them.
+PINNED = {
+    ("TestD1", "test_p3"): (473, 9316, 0, 0),
+    ("TestD1", "test_p5"): (482, 9642, 0, 0),
+    ("TestD1", "test_p7"): (500, 9994, 0, 0),
+    ("TestSarith", "test_3_10_1_p3"): (637, 12559, 0, 0),
+    ("TestSarith", "test_3_10_7_p3"): (1544, 30343, 0, 0),
+    ("TestSarith", "test_3_14_5_p3"): (862, 17184, 0, 1),
+    ("TestSarith", "test_5_14_3_p5"): (779, 15090, 0, 0),
+    ("TestSarith", "test_5_6_1_p5"): (643, 12422, 0, 0),
+    ("TestSarith", "test_5_6_7_p5"): (814, 15487, 0, 0),
+    ("TestSarith", "test_7_6_5_p7"): (742, 14775, 0, 0),
+}
+
+
 class Base(unittest.TestCase):
+    def setUp(self):
+        self.seen, self.undecided = [], []
+
+    def check_pinned(self):
+        """The working precisions of all compared divisors (number, sum of the finite ones, number of infinite ones) and
+        the number of ``zero_degree_equivalent`` calls that raise for lack of precision."""
+        finite = [N for N in self.seen if N != Infinity]
+        got = (len(self.seen), int(sum(finite)), len(self.seen) - len(finite), len(self.undecided))
+        self.assertEqual(got, PINNED[self.id().split(".")[-2], self.id().split(".")[-1]])
+
     def same_chain(self, new, old, where):
         nk = [(g.quaternion_rep, list(g.word_rep)) for g, _ in new]
         ok = [(g.quaternion_rep, list(g.word_rep)) for g, _ in old]
         self.assertEqual(nk, ok, where)
-        if collapsed(new):
-            count("cap rule collapsed the working precision (values not compared)")
-            return
         for (g, v), (_, w) in zip(new, old):
             self.assertEqual(type(g).__module__, "darmonpoints.groups.element", where)
             same_divisor(self, v, w, where, STATS)
@@ -145,14 +161,16 @@ class Base(unittest.TestCase):
                 cn.zero_degree_equivalent(allow_multiple=True)
             count("zde infinite order (both raise)")
             return
-        ans, x_ord, bdry = cn.zero_degree_equivalent(allow_multiple=True, return_boundary=True)
+        try:
+            ans, x_ord, bdry = cn.zero_degree_equivalent(allow_multiple=True, return_boundary=True)
+        except PrecisionError:  # the cap rule left an intermediate point too imprecise (see TestCapRuleLoss)
+            self.undecided.append(where)
+            count("zde undecided pole (new raises)")
+            return
         oans, ox, obdry = want
         self.assertEqual(x_ord, ox, where)
         self.same_chain(ans, oans, where)
         self.assertEqual(len(bdry), len(obdry), where)
-        if collapsed(ans):
-            count("zde collapsed (keys, x_ord compared only)")
-            return
         for (i, g, h, v), (oi, og, oh, ov) in zip(bdry, obdry):
             self.assertEqual((i, g.quaternion_rep, h.quaternion_rep), (oi, og.quaternion_rep, oh.quaternion_rep), where)
             same_divisor(self, v, ov, where)
@@ -173,11 +191,11 @@ class Base(unittest.TestCase):
         """``d(result) = x_ord d(input)`` as divisors, compared modulo ``p^N``."""
         d1 = ans.is_cycle(return_residue=True)[1]
         d2 = chain.is_cycle(return_residue=True)[1]
-        if collapsed(ans):
-            return
         precs = [n for n in (d1.working_precision(), d2.working_precision()) if n != Infinity]
         N = min(precs, default=PREC) - 1
-        self.assertGreaterEqual(N, 1, where)
+        if N < 1:  # nothing to compare modulo p^N (pinned with the precisions)
+            count("boundary identity without a digit")
+            return
         diff = d1.capped(N) - (x_ord * d2).capped(N)
         self.assertTrue(diff.is_zero(), (where, N, diff.value()))
         STATS["identity min N"] = min(STATS.get("identity min N", N), N)
@@ -290,6 +308,7 @@ class TestSarith(Base):
         (lab, p, old, new), (lab2, _, old2, new2) = level_pair(level)
         self.run_group(lab, p, old, new, level=level, inert=True)
         self.run_group(lab2, p, old2, new2)
+        self.check_pinned()
 
     def test_3_10_1_p3(self):
         self.run_level((3, 10, 1))
@@ -317,6 +336,7 @@ class TestD1(Base):
     def run_prime(self, p):
         for lab, q, old, new in d1_pair(p):
             self.run_group(lab, q, old, new)
+        self.check_pinned()
 
     def test_p3(self):
         self.run_prime(3)
@@ -331,8 +351,9 @@ class TestD1(Base):
 class TestCapRuleLoss(unittest.TestCase):
     """The consequence of the working-precision rule on a long word (director note 18:15: reported to the author).
     Capping at every step of the syllable decomposition compounds the loss of the iterated action: here the old values
-    keep 15 digits, the new ones none. An intermediate point of precision 0 is sent to infinity (the denominator of the action is
-    an inexact zero, the old rule), and the result is then not even the old one modulo p^N. The test pins this behaviour; a change of the rule must change it."""
+    keep 15 digits, while an intermediate point of the new computation keeps none. The denominator of the next action
+    is then an inexact zero and ``act`` raises (it sent the point to infinity before the review fix, and the result was
+    not even the old one modulo p^N). The test pins this behaviour; a change of the rule must change it."""
 
     def test_long_word_3_14_5(self):
         lab, p, old, new = level_pair((3, 14, 5))[0]
@@ -342,16 +363,10 @@ class TestCapRuleLoss(unittest.TestCase):
         data = [(ws[k], C.divisor()) for k in range(2, len(ws) - 1)]
         self.assertTrue(first and len(data) == 2)
         cn, co = C.chain(data)
-        ans, x = cn.zero_degree_equivalent(allow_multiple=True)
         want, ox = quiet(co.zero_degree_equivalent, allow_multiple=True)
-        self.assertEqual(x, ox)
-        old_min = min(min_prec(v) for _, v in want)
-        new_min = min(v.working_precision() for _, v in ans)
-        self.assertGreaterEqual(old_min, 13)
-        self.assertLessEqual(new_min, 1)
-        # and the values are not even old mod p^N: an intermediate point went to infinity
-        bad = [v for (_, v), (_, w) in zip(ans, want) if v._data != v.parent()(old_pairs(w)).capped(v.working_precision())._data]
-        self.assertTrue(bad)
+        self.assertGreaterEqual(min(min_prec(v) for _, v in want), 13)
+        with self.assertRaises(PrecisionError):
+            cn.zero_degree_equivalent(allow_multiple=True)
 
 
 def act_int(g, v):
