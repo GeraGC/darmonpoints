@@ -35,6 +35,7 @@ from ..qalg import splitting as qsplitting
 from ..qalg.algebra import QuaternionAlgebra
 from ..qalg.orders import eichler_order, order_from_basis
 from . import _validate, amalgam, hecke
+from ..groups.hecke_reps import frozen
 from ._local import is_in_gamma0loc, set_immutable
 from .bt_tree import BruhatTitsTree, Edge
 
@@ -277,8 +278,12 @@ class BigArithGroup:
             ),
             outfile,
         )
-        fwrite("# R with basis %s" % self.Gn._get_basis_invmat().inverse().columns(), outfile)
-        fwrite("# R(p) with basis %s" % self.Gpn._get_basis_invmat().inverse().columns(), outfile)
+        for name, H in (("R", self.Gn), ("R(p)", self.Gpn)):
+            try:
+                basis = H._get_basis_invmat().inverse().columns()
+            except NotImplementedError:  # a matrix group (D = 1); the old header has "?" there too
+                basis = "?"
+            fwrite("# %s with basis %s" % (name, basis), outfile)
 
     def _attach_to_groups(self):
         r"""
@@ -453,6 +458,21 @@ class BigArithGroup:
             clear = getattr(H, "clear_cache", None)
             if clear is not None:
                 clear()
+
+    def __getstate__(self):
+        r"""
+        The attributes, without the iterator of candidates of :meth:`wp` (a generator; a fresh one is made if needed).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.sgroups.bigarith import BigArithGroup
+            sage: G = BigArithGroup.from_orders(5, 1, 11, seed=2)
+            sage: loads(dumps(G)).wp() == G.wp()
+            True
+        """
+        state = dict(self.__dict__)
+        state["_iter_candidates"] = None
+        return state
 
     def _memo(self, key, f):
         r"""
@@ -1225,7 +1245,14 @@ class BigArithGroup:
             sage: G = BigArithGroup.from_parts(rec, Gn, Gpn)
             sage: g = G.get_BT_reps()[2]; G.get_coset_ti(g)
             (1, 2)
+
+        A mutable matrix (`D = 1`) is accepted and left mutable::
+
+            sage: G = BigArithGroup.from_orders(5, 1, 11, seed=2); m = matrix(QQ, 2, 2, [1, 0, 0, 1])
+            sage: G.get_coset_ti(m)[1], m.is_mutable()
+            (0, True)
         """
+        x = frozen(x)
         return self._memo(("coset_ti", x), lambda: amalgam.coset_ti(self, x))
 
     # ------------------------------------------------------------------ checks

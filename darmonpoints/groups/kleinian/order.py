@@ -22,6 +22,8 @@ The order data of the maximal order of the matrix algebra over `\QQ(i)` (level 1
     (True, 1, [])
 """
 
+from functools import partial
+
 import gmpy2
 from gmpy2 import mpc, mpfr
 from sage.matrix.constructor import matrix
@@ -179,6 +181,28 @@ class OrderData:
         return self.maximal is None
 
 
+class _InBasisLattice:
+    r"""
+    Membership in the `\ZZ`-lattice whose basis has inverse coordinate matrix ``Minv`` (a class, so that it pickles).
+
+    EXAMPLES::
+
+        sage: from darmonpoints.groups.kleinian.order import _InBasisLattice
+        sage: F.<w> = NumberField(x^2 + 1)
+        sage: B = QuaternionAlgebra(F, -1, -1)
+        sage: f = loads(dumps(_InBasisLattice(identity_matrix(QQ, 8))))
+        sage: f(B(w)), f(B(w / 2))
+        (True, False)
+    """
+
+    def __init__(self, Minv):
+        self.Minv = Minv
+
+    def __call__(self, x):
+        v = self.Minv * vector(QQ, [u for o in x.coefficient_tuple() for u in o.list()])
+        return all(c in ZZ for c in v)
+
+
 def order_data(B, basis, contains, level, QA=None, O_mat=None, center=None):
     r"""
     The :class:`OrderData` of the order with `\ZZ`-basis ``basis`` and membership test ``contains`` of the group of
@@ -214,7 +238,7 @@ def order_data(B, basis, contains, level, QA=None, O_mat=None, center=None):
             maximal = OrderData(
                 B,
                 QA.order_basis(Mmax),
-                lambda x: QA.is_in_order(Mmax, x),
+                partial(QA.is_in_order, Mmax),  # not a lambda: the data is pickled with the group
                 center=center,
             )
     else:
@@ -238,13 +262,7 @@ def order_data(B, basis, contains, level, QA=None, O_mat=None, center=None):
             ).transpose()
             Mmatinv = Mmat.inverse()
 
-            def in_max(x):
-                v = Mmatinv * vector(
-                    QQ, [u for o in x.coefficient_tuple() for u in o.list()]
-                )
-                return all(c in ZZ for c in v)
-
-            maximal = OrderData(B, basis_max, in_max, center=center)
+            maximal = OrderData(B, basis_max, _InBasisLattice(Mmatinv), center=center)
     return OrderData(B, basis, contains, maximal=maximal, center=center)
 
 

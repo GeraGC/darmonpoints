@@ -131,6 +131,26 @@ def act_flt_in_disc(g, x, P):
     return (z1 - P) / (z1 - Pconj)
 
 
+class _ArchimedeanEmbedding:
+    r"""
+    The map `q \mapsto \sum \phi(q_i) M_i` of ``get_archimedean_embedding`` (a class, so that groups holding it pickle).
+
+    EXAMPLES::
+
+        sage: from darmonpoints.groups.fuchsian import _ArchimedeanEmbedding
+        sage: B = QuaternionAlgebra(QQ, 6, 5); M = [matrix(RR, 2, 2, [k, 0, 0, 1]) for k in (1, 2, 3, 4)]
+        sage: f = _ArchimedeanEmbedding(RR.coerce_map_from(QQ), M); loads(dumps(f))(B([1, 1, 0, 0]))[0, 0] == f(B([1, 1, 0, 0]))[0, 0]
+        True
+    """
+
+    def __init__(self, phi, mats):
+        self.phi, self.mats = phi, mats
+
+    def __call__(self, q):
+        phi = self.phi
+        return sum(phi(o) * m for o, m in zip(q.coefficient_tuple(), self.mats))
+
+
 class FuchsianGroup(ArithGroup):
     r"""
     A Fuchsian group of a quaternion algebra over `\QQ` (see the module docstring for the layouts and caches).
@@ -494,8 +514,7 @@ class FuchsianGroup(ArithGroup):
         key = ("arch", prec)
         if key not in self._cache:
             mats = self._splitting_at_infinity(prec)
-            phi = self.F_into_RR
-            self._cache[key] = lambda q: sum(phi(o) * m for o, m in zip(q.coefficient_tuple(), mats))
+            self._cache[key] = _ArchimedeanEmbedding(self.F_into_RR, mats)
         return self._cache[key]
 
     # ------------------------------------------------------------------ the fundamental domain

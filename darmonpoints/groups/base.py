@@ -793,6 +793,25 @@ class ArithGroup:
             self.__dict__["_hecke_cache_obj"] = _hecke.HeckeRepsCache(self)
             return self.__dict__["_hecke_cache_obj"]
 
+    def __getstate__(self):
+        r"""
+        The attributes, without the entries of ``_cache`` of ``get_hecke_ti`` and ``get_hecke_data`` (the old
+        ``cached_method`` caches were not pickled either; their keys are elements of this very group, which cannot be
+        hashed while the group is being unpickled).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.base import ArithGroup
+            sage: G = ArithGroup(); G._cache["hecke_ti", 1] = 2; G._cache["invmat"] = 3
+            sage: G.__getstate__()["_cache"], len(G._cache)
+            ({'invmat': 3}, 2)
+        """
+        state = dict(self.__dict__)
+        state["_cache"] = {
+            k: v for k, v in self._cache.items() if not (type(k) is tuple and k[0] in ("hecke_ti", "hecke_data"))
+        }
+        return state
+
     def get_hecke_data(self, ell, hecke_reps=None, use_magma=True, g0=None):
         r"""
         See :func:`darmonpoints.groups.hecke_reps.hecke_data`.
@@ -812,6 +831,11 @@ class ArithGroup:
         r"""
         See :func:`darmonpoints.groups.hecke_reps.hecke_ti`.
 
+        Cached per group on all the arguments (as the old ``cached_method``; the group elements compare as usual, so
+        ``g`` and ``-g`` share an entry in a projective group): the same element is returned. The arguments must be
+        hashable (``TypeError`` for a list of representatives), except that mutable matrices are accepted and left
+        mutable.
+
         EXAMPLES::
 
             sage: from darmonpoints.groups.fuchsian import FuchsianGroup
@@ -822,9 +846,16 @@ class ArithGroup:
             sage: G.get_hecke_ti(reps[0], G.gen(0), 7, reps=reps).quaternion_rep in [reps[0]**-1 * G.gen(0).quaternion_rep * r for r in reps]
             True
         """
-        return _hecke.hecke_ti(
+        gk1, reps = _hecke.frozen(gk1), _hecke.frozen(reps)
+        key = ("hecke_ti", gk1, gamma, l, use_magma, reps, embedding, conservative)
+        try:
+            return self._cache[key]
+        except KeyError:
+            pass
+        ans = self._cache[key] = _hecke.hecke_ti(
             self, gk1, gamma, l=l, use_magma=use_magma, reps=reps, embedding=embedding, conservative=conservative
         )
+        return ans
 
     # ---- quadratic embeddings ----
 

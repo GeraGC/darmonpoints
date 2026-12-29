@@ -49,7 +49,7 @@ from sage.rings.infinity import Infinity
 from sage.rings.integer_ring import Z as ZZ
 from sage.rings.rational_field import Q as QQ
 
-__all__ = ["HeckeRepsCache", "hecke_reps", "hecke_data", "hecke_ti", "number_of_hecke_reps", "stored_hecke_g0"]
+__all__ = ["HeckeData", "HeckeRepsCache", "frozen", "hecke_reps", "hecke_data", "hecke_ti", "number_of_hecke_reps", "stored_hecke_g0"]
 
 
 def _set_immutable(x):
@@ -58,6 +58,55 @@ def _set_immutable(x):
     except AttributeError:
         pass
     return x
+
+
+def frozen(x):
+    r"""
+    ``x`` with every mutable matrix (also inside tuples) replaced by an immutable copy, so that it can be a cache key or
+    a dictionary key. The caller's objects are not changed; immutable objects and quaternions are returned as they are
+    (quaternions are never copied: a copied Sage quaternion crashes on use). Lists are returned as they are
+    (unhashable, as for the old ``cached_method``).
+
+    EXAMPLES::
+
+        sage: from darmonpoints.groups.hecke_reps import frozen
+        sage: m = matrix(QQ, 2, 2, [1, 2, 3, 4]); y = frozen((m, (m,)))
+        sage: m.is_mutable(), y[0].is_mutable(), y[1][0].is_mutable(), y[0] == m
+        (True, False, False, True)
+        sage: m.set_immutable(); frozen(m) is m
+        True
+    """
+    if type(x) is tuple:
+        return tuple(frozen(o) for o in x)
+    is_mutable = getattr(x, "is_mutable", None)
+    if is_mutable is not None and is_mutable():
+        x = x.__copy__()
+        x.set_immutable()
+    return x
+
+
+class HeckeData(dict):
+    r"""
+    The dictionary returned by :func:`hecke_data`. Its keys hold immutable matrices; a key made of (equal) mutable
+    matrices is looked up as well, without changing them. (The old method made the caller's representatives immutable,
+    and old callers, e.g. ``darmonvonk``, index the dictionary with those same objects.)
+
+    EXAMPLES::
+
+        sage: from darmonpoints.groups.hecke_reps import HeckeData, frozen
+        sage: m = matrix(QQ, 2, 2, [1, 2, 3, 4]); d = HeckeData({(frozen(m), 1): 7})
+        sage: d[(m, 1)], (m, 1) in d, d.get((m, 1)), d.get((m, 2), 0), m.is_mutable()
+        (7, True, 7, 0, True)
+    """
+
+    def __getitem__(self, key):
+        return dict.__getitem__(self, frozen(key))
+
+    def __contains__(self, key):
+        return dict.__contains__(self, frozen(key))
+
+    def get(self, key, default=None):
+        return dict.get(self, frozen(key), default)
 
 
 def _is_infinity(l, sign=1):
@@ -189,6 +238,7 @@ def hecke_reps(G, l, g0=None, progress=False, use_magma=None):
                 "(it is attached by BigArithGroup)"
             )
         return (_set_immutable(hook()),)
+    g0 = frozen(g0)
     num_reps = number_of_hecke_reps(G, l)
     if g0 is None:
         g0 = stored_hecke_g0(G, l)
@@ -268,7 +318,9 @@ def hecke_data(G, ell, hecke_reps=None, use_magma=True, g0=None):
     r"""
     The elements `t_g(\gamma)` of the Hecke operator at ``ell`` for the generators `\gamma` of ``G``, as a dictionary
     ``{(g, gamma.quaternion_rep): t_g(gamma)}`` over the representatives ``g`` (default ``G.get_hecke_reps(ell, g0=g0)``).
-    Cached per ``(ell, representatives, g0)``: the same dictionary is returned (do not modify it).
+    Cached per ``(ell, representatives, g0)``: the same dictionary is returned (do not modify it). Mutable matrices in
+    ``hecke_reps`` or ``g0`` are accepted and left mutable (the cache and the keys hold immutable copies, see
+    :class:`HeckeData`). The elements come from ``G.get_hecke_ti``, as in the old method.
 
     EXAMPLES::
 
@@ -283,17 +335,15 @@ def hecke_data(G, ell, hecke_reps=None, use_magma=True, g0=None):
     """
     if hecke_reps is None:
         hecke_reps = G.get_hecke_reps(ell, g0=g0)
-    hecke_reps = tuple(hecke_reps)
-    key = ("hecke_data", ell, hecke_reps, g0)
+    hecke_reps = frozen(tuple(hecke_reps))
+    key = ("hecke_data", ell, hecke_reps, frozen(g0))
     cache = G._cache
     if key in cache:
         return cache[key]
-    data = {}
+    data = HeckeData()
     for gamma in G.gens():
         for g in hecke_reps:
-            _set_immutable(g)
-            ti = hecke_ti(G, g, gamma, ell, False, reps=hecke_reps)
-            _set_immutable(ti)
+            ti = G.get_hecke_ti(g, gamma, ell, use_magma, reps=hecke_reps)
             data[(g, gamma.quaternion_rep)] = ti
     cache[key] = data
     return data
@@ -330,6 +380,7 @@ class HeckeRepsCache:
         return (l, False, g0)
 
     def __call__(self, l, use_magma=True, g0=None, progress=False):
+        g0 = frozen(g0)
         key = self._key(l, g0)
         if key not in self._store:
             self._store[key] = hecke_reps(self._G, l, g0=g0, progress=progress)
@@ -347,7 +398,7 @@ class HeckeRepsCache:
             sage: G.get_hecke_reps(5)
             (1, 2)
         """
-        self._store[self._key(l, g0)] = value
+        self._store[self._key(l, frozen(g0))] = value
 
     def clear_cache(self):
         r"""
@@ -368,4 +419,4 @@ class HeckeRepsCache:
             sage: G = ArithGroup(); G.get_hecke_reps.set_cache((1,), 5); G.get_hecke_reps.is_in_cache(5), G.get_hecke_reps.is_in_cache(7)
             (True, False)
         """
-        return self._key(l, g0) in self._store
+        return self._key(l, frozen(g0)) in self._store
