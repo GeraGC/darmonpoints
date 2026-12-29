@@ -41,12 +41,12 @@ def _walk(x, f):
     if type(x) in (list, tuple):
         out = [f(o) for o in x]
         return x if all(a is b for a, b in zip(out, x)) else type(x)(out)
-    if type(x) is dict:
+    if type(x) is dict or type(x).__name__ == "HeckeData":  # groups.hecke_reps.HeckeData, a dict subclass
         keys = [f(k) for k in x]
         vals = [f(v) for v in x.values()]
         if all(a is b for a, b in zip(keys, x)) and all(a is b for a, b in zip(vals, x.values())):
             return x
-        return dict(zip(keys, vals))
+        return type(x)(zip(keys, vals))
     return x
 
 

@@ -328,6 +328,23 @@ class GroupElement:
         self._cached_hash = self._compute_hash()
         return self._cached_hash
 
+    def __getstate__(self):
+        r"""
+        The attributes without the cached hash: it contains ``hash(parent)``, which for the new groups is the identity
+        of the object and changes when the parent is pickled and loaded. The loaded element computes it again.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.groups.element import GroupElement, _example_parent
+            sage: G = _example_parent()
+            sage: g = GroupElement(G, word_rep=[2]); _ = hash(g)
+            sage: "_cached_hash" in g.__dict__, "_cached_hash" in g.__getstate__()
+            (True, False)
+        """
+        state = dict(self.__dict__)
+        state.pop("_cached_hash", None)
+        return state
+
     def _compute_hash(self):
         try:
             coeffs = tuple(self.quaternion_rep.coefficient_tuple())
