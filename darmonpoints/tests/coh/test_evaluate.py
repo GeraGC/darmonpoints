@@ -129,7 +129,31 @@ class TestDivisors(Base):
             self.run_groups(d1_pair(p)[1:])
 
 
+def check_property(case, lab, kind, oc, nc, old, new):
+    """``check_cocycle_property`` = old: all forms (relators and pairs; values, default test)."""
+    relators = [rec(v) for v in oc.check_cocycle_property(function=-1)]
+    case.assertEqual(relators, [rec(v) for v in nc.check_cocycle_property(function=-1)], (lab, kind))
+    case.assertEqual(oc.check_cocycle_property(), nc.check_cocycle_property(), (lab, kind))
+    ng = len(new.gens())
+    for k in range(4):
+        i, j = k % ng, (3 * k + 1) % ng
+        g1, g2 = new.gen(i), new.gen(j) ** -1
+        o1, o2 = old.gen(i), old.gen(j) ** -1
+        case.assertEqual(rec(oc.check_cocycle_property(o1, o2, function=-1)), rec(nc.check_cocycle_property(g1, g2, function=-1)), (lab, kind, i, j))
+        case.assertEqual(oc.check_cocycle_property(o1, o2), nc.check_cocycle_property(g1, g2), (lab, kind, i, j))
+        count("check_cocycle_property " + kind)
+
+
 class TestMeromorphic(Base):
+    def test_check_cocycle_property(self):
+        for level in ((3, 10, 1), (5, 6, 1), (7, 6, 5)):
+            lab, p, old, new = level_pair(level)[1]
+            K = _padic.field(p)
+            Mer, vals = _padic.mer_values(lab, K, p, len(new.gens()))
+            oc = _padic.old_cohomology(old, Mer, _padic.old_action_map(K))(vals)
+            nc = CohomologyGroup(new, ActionModule(Mer, _padic.act_matrix_flt))(vals)
+            check_property(self, lab, "mer", oc, nc, old, new)
+
     def test_mer_on_gpn(self):
         for level in ((3, 10, 1), (5, 6, 1), (7, 6, 5)):
             lab, p, old, new = level_pair(level)[1]
@@ -147,6 +171,18 @@ class TestMeromorphic(Base):
 
 
 class TestOCVn(Base):
+    def test_check_cocycle_property(self):
+        from darmonpoints.ocmodule import OCVn
+
+        for level, depth in (((5, 6, 1), 10), ((3, 10, 1), 10), ((7, 6, 5), 6)):
+            lab, p, old, new = level_pair(level)[1]
+            V = OCVn(p, depth)
+            r = rng(seed_of(lab + "occcp"))
+            vals = [V([r.randrange(p ** (depth - 1)) for _ in range(depth)]) for _ in new.gens()]
+            oc = _padic.old_cohomology(old, V, lambda g, v: V.Sigma0()(g.matrix()) * v)(vals)
+            nc = CohomologyGroup(new, _padic.OCAdapter(V))(vals)
+            check_property(self, lab, "OCVn", oc, nc, old, new)
+
     def test_composable_adapter_on_gpn(self):
         from darmonpoints.ocmodule import OCVn
 

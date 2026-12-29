@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 import sage.all  # noqa: F401
-from sage.all import QQ, ZZ, Qq, dumps, loads, vector
+from sage.all import QQ, ZZ, Qq, dumps, identity_matrix, loads, vector
 
 from darmonpoints.coh.actions import ActionModule, MatrixModule, TrivialModule, copy_value
 from darmonpoints.coh.cocycle import Cocycle, word_terms
@@ -469,6 +469,219 @@ class TestPrimesAndPrecision(unittest.TestCase):
         c = CohomologyGroup(new, ActionModule(D, act_integer_matrix))([D([(1, K(0).add_bigoh(3))])] + [D(0)] * (ng - 1))
         P, n = next(iter(c.evaluate_word([1])))
         self.assertEqual(P.precision_absolute(), 3)
+
+
+class ListModule:
+    """A composable duck module with mutable values and no ``copy`` method."""
+
+    composable = True
+    exact = False
+    finite_free = False
+
+    def zero(self):
+        return [[0]]
+
+    def coerce(self, x):
+        return x
+
+    def is_zero(self, v):
+        return v == [[0]]
+
+    def act(self, g, v):
+        return v
+
+    def to_work(self, v):
+        return v
+
+    def act_work(self, g, w):
+        return w
+
+    def reduce_work(self, w):
+        return w
+
+    def from_work(self, w):
+        return w
+
+
+class NoClearCache:
+    """A finite free exact duck module (trivial action on ZZ) without ``clear_cache``."""
+
+    composable = False
+    exact = True
+    finite_free = True
+
+    def __init__(self):
+        self.F = ZZ**1
+
+    def base_ring(self):
+        return ZZ
+
+    def rank(self):
+        return 1
+
+    def zero(self):
+        return self.F(0)
+
+    def coerce(self, x):
+        return self.F(x)
+
+    def is_zero(self, v):
+        return v == 0
+
+    def act(self, g, v):
+        return v
+
+    def to_vector(self, v):
+        return v
+
+    def from_vector(self, x):
+        return self.F(x)
+
+    def basis(self):
+        return list(self.F.gens())
+
+    def action_matrix(self, g):
+        return identity_matrix(ZZ, 1)
+
+
+class TestReviewFix(unittest.TestCase):
+    """Findings of the review of part i."""
+
+    def test_divisor_values_share_no_data(self):
+        from ._helpers import rec
+
+        lab, p, old, new = level_pair((5, 6, 1))[0]
+        K = _padic.field(5)
+        D, data = _padic.divisor_values(lab, K, len(new.gens()))
+        c = CohomologyGroup(new, ActionModule(D, _padic.act_matrix_flt))(data)
+        before = [rec(v) for v in c.values()]
+
+        def spoil(x):
+            x._ptdict[next(iter(x._ptdict))] = K(1234)
+            x._data.clear()
+
+        spoil(c.evaluate_word([1]))
+        self.assertEqual([rec(v) for v in c.values()], before, "evaluate")
+        spoil(c.values()[0])
+        self.assertEqual([rec(v) for v in c.values()], before, "values")
+        spoil(data[0])
+        self.assertEqual([rec(v) for v in c.values()], before, "constructor")
+        x = c.values()[1]
+        self.assertIs(x.parent(), D)
+        for P, n in x:
+            self.assertIs(P.parent(), K)
+
+    def test_meromorphic_values_share_no_data(self):
+        from ._helpers import rec
+
+        lab, p, old, new = level_pair((5, 6, 1))[0]
+        K = _padic.field(5)
+        Mer, data = _padic.mer_values(lab, K, 5, len(new.gens()))
+        c = CohomologyGroup(new, ActionModule(Mer, _padic.act_matrix_flt))(data)
+        before = [rec(v) for v in c.values()]
+        for spoil_me in (lambda: c.evaluate_word([1]), lambda: c.values()[0], lambda: data[0]):
+            x = spoil_me()
+            x._value[0] += 1
+            self.assertEqual([rec(v) for v in c.values()], before)
+        self.assertIs(c.values()[0].parent(), Mer)
+
+    def test_duck_module_without_copy(self):
+        lab, p, old, new = level_pair((5, 6, 1))[0]
+        ng = len(new.gens())
+        c = CohomologyGroup(new, ListModule())([[[i]] for i in range(ng)])
+        x = c.evaluate_word([1])
+        x[0][0] = 99
+        self.assertEqual(c.values(), [[[i]] for i in range(ng)])
+        c.values()[0][0][0] = 99
+        self.assertEqual(c.values()[0], [[0]])
+
+    def test_matrix_module_composable_only_if_exact(self):
+        from sage.all import Zp
+
+        one = Scalar(1, 2)
+        self.assertTrue(MatrixModule(ZZ, 2, one).composable)
+        self.assertFalse(MatrixModule(Zp(5, 10), 2, one).composable)
+        self.assertTrue(TrivialModule(Zp(5, 10), 1).composable)
+
+    def test_ab_to_G_across_instances(self):
+        lab, p, old, new = level_pair((5, 6, 1))[0]
+        A1, A2 = Abelianization(new), Abelianization(new)
+        g = new([1, 2, 2])
+        a = A1(g)
+        want = A1.ab_to_G(a).quaternion_rep
+        for x in (A2.ab_to_G(a), A1.ab_to_G(loads(dumps(a))), A1.ab_to_G(A2(g))):
+            self.assertIs(x.parent(), new)
+            self.assertEqual(x.quaternion_rep, want)
+        self.assertEqual(vals(a + A2(g)), vals(2 * a))
+        self.assertEqual(vals(a - A2(g)), vals(0 * a))
+        T1, T2 = CohomologyGroup(new, TrivialModule()), CohomologyGroup(new, TrivialModule())
+        self.assertTrue(T1.zero() + T2.zero() == 0)
+        other = level_pair((3, 10, 1))[0][3]
+        with self.assertRaises(TypeError):
+            A1.ab_to_G(Abelianization(other).zero())
+        with self.assertRaises(TypeError):
+            A1.ab_to_G(HomologyGroup(new, TrivialModule(ZZ, 3)).zero())
+
+    def test_clear_cache_is_optional(self):
+        lab, p, old, new = level_pair((5, 6, 1))[0]
+        for H in (CohomologyGroup(new, NoClearCache()), HomologyGroup(new, NoClearCache())):
+            inv = H.space().invariants()
+            H.clear_cache()
+            self.assertEqual(H.space().invariants(), inv)
+
+    def test_is_zero_of_coboundaries(self):
+        from darmonpoints.cohomology_abstract import CohomologyGroup as OldCG
+
+        from ._helpers import exact_modules
+
+        for level in ((3, 10, 1), (5, 6, 1), (7, 6, 5)):
+            lab, p, old, new = level_pair(level)[0]
+            name, V_old, V_new = exact_modules(lab, old, new)[-1]
+            v = V_new.coerce([1, 2, 3])
+            data = [V_new.act(g, v) - v for g in new.gens()]
+            self.assertTrue(any(x != 0 for x in data), lab)
+            c = CohomologyGroup(new, V_new)(data)
+            self.assertTrue(c.is_zero(), lab)
+            self.assertFalse(c == 0)
+            self.assertTrue(OldCG(old, V_old)([V_old(list(x)) for x in data]).is_zero(), lab)
+            count("is_zero coboundary")
+
+    def test_action_module_is_zero(self):
+        lab, p, old, new = level_pair((5, 6, 1))[0]
+        K = _padic.field(5)
+        D, data = _padic.divisor_values(lab, K, len(new.gens()))
+        V = ActionModule(D, _padic.act_matrix_flt)
+        self.assertFalse(V.is_zero(data[0]))
+        self.assertTrue(V.is_zero(V.zero()))
+        H = CohomologyGroup(new, V)
+        self.assertFalse(H(data) == 0)
+        self.assertFalse(H(data).is_zero())
+        self.assertTrue(H.zero().is_zero())
+
+    def test_valuation(self):
+        from darmonpoints.cohomology_abstract import CohomologyGroup as OldCG
+        from darmonpoints.ocmodule import OCVn
+
+        from ..groups._helpers import outcome
+
+        for level in ((3, 10, 1), (5, 6, 1), (7, 6, 5)):
+            lab, p, old, new = level_pair(level)[1]
+            ng = len(new.gens())
+            values = [ZZ(p) ** 2 * (i + 2) for i in range(ng)]
+            a = OldCG(old, ZZ)(values)
+            b = CohomologyGroup(new, ActionModule(ZZ, _trivial))(values)
+            self.assertEqual(b.valuation(p), 2)
+            for q in (p, 2, 11, None):
+                self.assertEqual(outcome(lambda: a.valuation(q))[0], outcome(lambda: b.valuation(q))[0], (lab, q))
+                if q is not None:
+                    self.assertEqual(a.valuation(q), b.valuation(q), (lab, q))
+            V = OCVn(p, 6)
+            values = [V([ZZ(p) ** 3 * (i + j + 1) for j in range(6)]) for i in range(ng)]
+            a = _padic.old_cohomology(old, V, lambda g, v: V.Sigma0()(g.matrix()) * v)(values)
+            b = CohomologyGroup(new, _padic.OCAdapter(V))(values)
+            for q in (p, None):
+                self.assertEqual(outcome(lambda: a.valuation(q)), outcome(lambda: b.valuation(q)), (lab, q))
+            count("valuation")
 
 
 if __name__ == "__main__":

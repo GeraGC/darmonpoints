@@ -117,7 +117,8 @@ class TestHomology(unittest.TestCase):
                 self.assertEqual(old_product(old, A0.gen(i)).quaternion_rep, A.ab_to_G(A.gen(i)).quaternion_rep)
                 count("abelianization gen")
             self.assertTrue(A.ab_to_G(A.zero()).quaternion_rep == 1)
-            self.assertEqual(A.ab_to_G(Abelianization(new).zero()), 1)
+            self.assertEqual(A.ab_to_G(Abelianization(new).zero()).quaternion_rep, 1)
+            self.assertEqual(A.ab_to_G(0), 1)
 
     def test_fuchsian(self):
         self.run_groups(fuchsian_groups())

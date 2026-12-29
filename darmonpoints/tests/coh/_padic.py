@@ -87,7 +87,7 @@ class OCAdapter:
         return v._moments == 0
 
     def act(self, g, v):
-        return self.V.acting_matrix(g, self.V.dimension()) * v
+        return self.V.Sigma0()(g.matrix()) * v  # the old action map of the OCVn oracle
 
     def to_work(self, v):
         return v._moments.lift()

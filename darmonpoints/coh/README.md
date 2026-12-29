@@ -16,11 +16,13 @@ A group `G` needs: `gens()`, `gen(i)`, `get_relation_words()`, `G(x)`, `G.one()`
 | `zero()`, `coerce(x)` | `coerce` raises `TypeError`/`ValueError`; no silent reduction |
 | `act(g, v)` | LEFT action of the group element `g`; `*` is never used as an action |
 | `is_zero(v)` | used by `check_cocycle_property` and `== 0` |
+| `copy(v)` (optional) | a copy sharing no mutable data; without it `coh` deep-copies (parent and base ring kept), which needs a deep-copyable value |
 | `to_work(v)`, `act_work(g, w)`, `reduce_work(w)`, `from_work(w)` | composable modules only (all four; the kernel does no `hasattr` probing). Defaults in the base class: identity, `act`, identity, identity |
 | `base_ring()`, `rank()`, `to_vector(v)`, `from_vector(list)`, `basis()`, `action_matrix(g)` | finite free only; `act(g, v) = action_matrix(g) * v`; a homomorphism, checked on the relators |
 
 Values use `+`, `-`, unary `-`, `int * v`. Classes: `TrivialModule`, `MatrixModule(R, n, matrix_of)`,
-`ActionModule(V, act)` (not composable, not exact). A composable Horner step is `val + act_work(g, ans)`, then
+`ActionModule(V, act)` (not composable, not exact).
+`MatrixModule` is composable only over an exact ring; `TrivialModule` always (no matrix is applied). A composable Horner step is `val + act_work(g, ans)`, then
 `reduce_work`; `left_act_by` is applied by `act_work` with no further reduction, then `from_work` once.
 
 ## Value of a cocycle
@@ -39,6 +41,10 @@ result is that of the old code on the same input.
 * `CohomologyGroup` and `HomologyGroup` SNAPSHOT generators and relators at construction.
 * Caches are per object (`space`, `gen`; `MatrixModule` matrices keyed by element); `clear_cache()` empties them;
   pickling drops them.
+* `ab_to_G` accepts a class from any object with the same presentation and module, and raises `TypeError` for a
+  different one.
+* Known old behaviour, ported: stored and D = 1 presentations have a generator equal to +-1 whose only relator is
+  `[k,k]`, so `G^ab` has an extra `Z/2` (free rank and `dim H^1(ZZ)` unaffected).
 * Groups and homology objects compare by identity. `Cocycle` / `HomologyClass` compare value lists (`== 0`: all zero);
   hash from the values only (inexact: from their number).
 * `Cocycle["key"]` is a per-object attribute dictionary: ignored by arithmetic, `==`, hash; kept by pickle.

@@ -18,6 +18,8 @@ EXAMPLES::
     (1, 2), (0, 0), 2, [0 1]
     )
 """
+from copy import deepcopy
+
 from sage.matrix.constructor import identity_matrix
 from sage.matrix.matrix_space import MatrixSpace
 from sage.rings.integer_ring import ZZ
@@ -27,7 +29,8 @@ _CACHE_LIMIT = 5000
 
 def copy_value(v):
     r"""
-    A copy of ``v`` when it offers ``__copy__`` (Sage vectors and matrices), else ``v`` itself (immutable values).
+    A copy of ``v`` when it offers ``__copy__`` (Sage vectors and matrices), else ``v`` itself (immutable values). This
+    is a full copy only for containers of immutable entries; see :func:`deep_copy_value`.
 
     EXAMPLES::
 
@@ -37,6 +40,47 @@ def copy_value(v):
     """
     c = getattr(v, "__copy__", None)
     return v if c is None else c()
+
+
+def deep_copy_value(v):
+    r"""
+    A copy of ``v`` sharing no mutable data with it; the parent of ``v`` and its base ring are not copied. Needed for
+    values whose ``__copy__`` is shallow (Sage elements holding a dict or a vector, such as divisors and series).
+
+    EXAMPLES::
+
+        sage: from darmonpoints.coh.actions import deep_copy_value
+        sage: v = [[1]]; w = deep_copy_value(v); w[0][0] = 2; v
+        [[1]]
+    """
+    memo = {}
+    parent = getattr(v, "parent", None)
+    if parent is not None:
+        P = parent()
+        memo[id(P)] = P
+        base_ring = getattr(P, "base_ring", None)
+        if base_ring is not None:
+            R = base_ring()
+            memo[id(R)] = R
+    return deepcopy(v, memo)
+
+
+def copy_of(V, v):
+    r"""
+    A copy of the value ``v`` of the module ``V``: ``V.copy(v)`` when the module has a ``copy`` method, else
+    :func:`deep_copy_value`.
+    """
+    c = getattr(V, "copy", None)
+    return deep_copy_value(v) if c is None else c(v)
+
+
+def same_module(V, W):
+    r"""
+    Whether values of ``V`` and ``W`` may be added: the same object, or two trivial modules of equal ring and rank.
+    """
+    if V is W:
+        return True
+    return type(V) is TrivialModule and type(W) is TrivialModule and V.base_ring() is W.base_ring() and V.rank() == W.rank()
 
 
 class CoefficientModule:
@@ -72,6 +116,12 @@ class CoefficientModule:
     def is_zero(self, v):
         raise NotImplementedError
 
+    def copy(self, v):
+        r"""
+        A copy of ``v`` sharing no mutable data with it (``coh`` never hands out or keeps a value it shares).
+        """
+        return deep_copy_value(v)
+
     def to_work(self, v):
         return v
 
@@ -89,7 +139,6 @@ class CoefficientModule:
 
 
 class _FreeModule(CoefficientModule):
-    composable = True
     finite_free = True
 
     def __init__(self, R, n):
@@ -97,6 +146,11 @@ class _FreeModule(CoefficientModule):
         self._n = int(n)
         self._F = R**self._n
         self.exact = bool(R.is_exact())
+        # Horner only for exact rings: with an inexact action the two kernels differ in precision
+        self.composable = self.exact
+
+    def copy(self, v):
+        return copy_value(v)
 
     def base_ring(self):
         return self._R
@@ -132,7 +186,8 @@ class _FreeModule(CoefficientModule):
 
 class TrivialModule(_FreeModule):
     r"""
-    ``R^n`` with the trivial action (default ``R = ZZ``, ``n = 1``).
+    ``R^n`` with the trivial action (default ``R = ZZ``, ``n = 1``). Composable over every ring: no matrix is applied,
+    so both kernels add the same values.
 
     EXAMPLES::
 
@@ -143,6 +198,7 @@ class TrivialModule(_FreeModule):
 
     def __init__(self, R=ZZ, n=1):
         _FreeModule.__init__(self, R, n)
+        self.composable = True
 
     def act(self, g, v):
         return copy_value(v)

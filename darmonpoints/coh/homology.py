@@ -10,7 +10,7 @@ from sage.rings.integer_ring import ZZ
 
 from ..groups.element import GroupElement
 from ..groups.words import tietze_to_syllables
-from .actions import TrivialModule, copy_value
+from .actions import TrivialModule, copy_of, same_module
 from .cocycle import _is_int_zero
 from .cohomology import _check_homomorphism, _require_free
 
@@ -28,13 +28,14 @@ class HomologyClass:
         if len(data) != len(parent._gens):
             raise ValueError("expected %d values, got %d" % (len(parent._gens), len(data)))
         self._parent = parent
-        self._val = tuple(copy_value(V.coerce(o)) for o in data)
+        self._val = tuple(copy_of(V, V.coerce(o)) for o in data)
 
     def parent(self):
         return self._parent
 
     def values(self):
-        return [copy_value(v) for v in self._val]
+        V = self._parent.module
+        return [copy_of(V, v) for v in self._val]
 
     def __iter__(self):
         return iter(list(zip(self._parent._gens, self.values())))
@@ -55,7 +56,7 @@ class HomologyClass:
 
     def _compatible(self, other):
         P, Q = self._parent, other._parent
-        if P is not Q and (P.group is not Q.group or P.module is not Q.module):
+        if P is not Q and (P.group is not Q.group or not same_module(P.module, Q.module)):
             raise TypeError("homology classes of different groups")
 
     def __add__(self, other):
@@ -250,7 +251,9 @@ class HomologyGroup:
 
     def clear_cache(self):
         self._cache = {}
-        self.module.clear_cache()
+        clear = getattr(self.module, "clear_cache", None)
+        if clear is not None:
+            clear()
 
     def __getstate__(self):
         d = dict(self.__dict__)
@@ -292,10 +295,20 @@ class Abelianization(HomologyGroup):
 
     def ab_to_G(self, x):
         r"""
-        ``prod g_i^{x_i}`` (a group element). As old, an ``x`` of another parent gives the integer 1.
+        ``prod g_i^{x_i}`` (a group element of ``self.group``). ``x`` may come from any object with the same
+        presentation (another instance, or an unpickled copy). A class of a different presentation or module raises
+        ``TypeError``; as old, something that is not a homology class gives the integer 1.
         """
-        if not (isinstance(x, HomologyClass) and x.parent() is self):
+        if not isinstance(x, HomologyClass):
             return 1
+        P = x.parent()
+        if P is not self and not (
+            same_module(self.module, P.module)
+            and self._relators == P._relators
+            and len(self._gens) == len(P._gens)
+            and all(a.quaternion_rep == b.quaternion_rep for a, b in zip(self._gens, P._gens))
+        ):
+            raise TypeError("a homology class of a different presentation")
         ans = self.group.one()
         for g, (v,) in zip(self._gens, x.values()):
             ans = ans * g ** ZZ(v)

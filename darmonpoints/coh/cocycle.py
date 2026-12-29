@@ -12,7 +12,7 @@ from sage.rings.integer import Integer
 from sage.rings.integer_ring import ZZ
 
 from ..groups.element import GroupElement
-from .actions import copy_value
+from .actions import copy_of, same_module
 
 
 def word_terms(G, word):
@@ -75,7 +75,7 @@ class Cocycle:
             raise ValueError("expected %d values, got %d" % (len(parent.group.gens()), len(values)))
         V = parent.module
         self._parent = parent
-        self._val = tuple(copy_value(V.coerce(v)) for v in values)
+        self._val = tuple(copy_of(V, V.coerce(v)) for v in values)
         self._attributes = {}
 
     def parent(self):
@@ -85,7 +85,8 @@ class Cocycle:
         r"""
         The values on the generators, as a new list of copies.
         """
-        return [copy_value(v) for v in self._val]
+        V = self._parent.module
+        return [copy_of(V, v) for v in self._val]
 
     def __getitem__(self, key):
         return self._attributes[key]
@@ -119,7 +120,7 @@ class Cocycle:
         terms = word_terms(self._parent.group, word)
         i, h, sign = terms[0]
         # the first term is not accumulated in place: a length one value is a copy of the stored one
-        ans = copy_value(self._val[i]) if h is None else -V.act(h, self._val[i])
+        ans = copy_of(V, self._val[i]) if h is None else -V.act(h, self._val[i])
         for i, h, sign in terms[1:]:
             t = V.act(h, self._val[i])
             ans = ans + t if sign > 0 else ans - t
@@ -145,7 +146,7 @@ class Cocycle:
             ans = V.reduce_work(ans)
         if left_act_by is not None:
             ans = V.act_work(left_act_by, ans)
-        return copy_value(V.from_work(ans))
+        return copy_of(V, V.from_work(ans))
 
     def check_cocycle_property(self, g1=None, g2=None, function=None):
         r"""
@@ -172,7 +173,7 @@ class Cocycle:
 
     def _compatible(self, other):
         P, Q = self._parent, other._parent
-        if P is not Q and (P.group is not Q.group or P.module is not Q.module):
+        if P is not Q and (P.group is not Q.group or not same_module(P.module, Q.module)):
             raise TypeError("cocycles of different cohomology groups")
 
     def _new(self, values):
