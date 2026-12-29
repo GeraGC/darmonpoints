@@ -704,7 +704,7 @@ class StoredLevels(unittest.TestCase):
         self.assertNotIn("gpn", raised)
         self.assertNotIn("up", raised)
         self.assertNotIn("prod", raised)
-        count("stored.digits_compared.%s" % "_".join(map(str, level)), n)
+        count("stored.digits_compared.%s.prec%s" % ("_".join(map(str, level)), prec), int(n))
         return raised
 
     def test_all_levels_prec30(self):
