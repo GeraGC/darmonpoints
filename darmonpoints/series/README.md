@@ -38,7 +38,9 @@ pickling, the coefficient-module protocol), `moments`. Part ii adds `mer` and th
 - **Charts.** The chart variable of `x` is `P x`; the value of a function series at `x` is `F(P x)`; `transition(c0, c1)
   = P0 adj(P1)` (`t0 = P0 P1^-1 t1`), `act_matrix(g, c0, c1) = P0 adj(P1 g)` (the old `get_action_data`). Standard
   charts for unramified `K`: `e0` (`P = 1`, domain `v(x) >= 0`, edge class `E0`) and `ebar` (`P = (0 1; p 0)`, domain
-  `v(x) <= -1` and `oo`, edge class `E1`); the derivation is in the docstring of `charts`.
+  `v(x) <= -1` and `oo`, edge class `E1`); the derivation is in the docstring of `charts`. Ramified `K`: no standard
+  chart (`NotImplementedError`); the kinds `mer`/`log`/`dlog` work with a chart given explicitly (their tails depend on
+  `e`; lift-tested over `Q_p(sqrt p)`, `p = 2, 3, 5`, with the identity chart).
 - **Equality and hash.** Charts, domains, layouts, modules: by value (matrix entries with their precisions; modules also
   by `embed`: the same object, `==`, or bound methods of one function with equal owners; review 3bi). Elements: same module and chart, coefficients equal to the smaller precision
   (`equal_to_precision`); not transitive, so `hash(element) = hash(module)`. Tests compare `precisions()` explicitly.

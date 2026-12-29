@@ -124,6 +124,170 @@ class F1ShortSeriesP7(_F1, unittest.TestCase):
     p = 7
 
 
+# -- F5 ----------------------------------------------------------------------------------------------------------------
+
+
+def _ram_lift(rng, x, L, p):
+    """A random exact completion in the ramified L of x (known modulo w^A): representative + w^A * random."""
+    A = x.precision_absolute()
+    y = to_field(x, L)
+    if A == Infinity:
+        return y
+    return y + L.gen() ** int(A) * rand_int_elt(rng, L, p)
+
+
+def _ram_tail_terms(rng, tail, prec, upto, L, p):
+    out = []
+    w = L.gen()
+    for i in range(prec, upto):
+        b = tail.at(i, p)
+        if b == Infinity:
+            out.append(L(0))
+            continue
+        b = max(int(b), -50)
+        u = rand_unit_elt(rng, L, p) if rng.random() < 0.34 else rand_int_elt(rng, L, p)
+        out.append(w**b * u)
+    return out
+
+
+class _F5:
+    p = None
+
+    def test_default_chart_error_names_the_chart(self):
+        E = _ramified(self.p, 10)
+        for kind in ("mer", "log", "dlog"):
+            with self.assertRaisesRegex(NotImplementedError, r"chart=") as cm:
+                SeriesModule(E, self.p, 3, kind)
+            self.assertIn("ramified", str(cm.exception))
+        # with a chart the module exists; IntegerBackend itself refuses ramified K (test_integer_backend.test_raises
+        # builds the module without a chart, so its NotImplementedError came from the chart, not from the backend)
+        M = SeriesModule(E, self.p, 3, "mer", chart=_id_chart(self.p))
+        with self.assertRaisesRegex(NotImplementedError, "Only implemented for Qp"):
+            MER.IntegerBackend(M)
+        count("rfii.f5.typed_error", 4)
+
+    def test_ramified_lift(self):
+        """act (certified mode, with tails) and evaluate_at_point of the three kinds over Q_p(sqrt p) with the identity
+        chart: every claimed digit and claimed result tail holds for exact completions (in the same field model with a
+        cap larger by 40; coefficients known modulo w^A lifted by w^A * random, tails by random terms at the bound)."""
+        p = self.p
+        rng = seeded("rfii_f5_p%s" % p)
+        st = {"answered": 0, "raised": 0, "checks": 0, "tail_checks": 0, "unsound": 0, "inconclusive": 0,
+              "eval_answered": 0, "eval_raised": 0}
+        ch = _id_chart(p)
+        I = Matrix(ZZ, 2, 2, [1, 0, 0, 1])
+        for _ in range(scaled(30)):
+            cap = rng.choice([12, 16])
+            K, L = _ramified(p, cap), _ramified(p, cap + 40)
+            w = K.gen()
+            n = rng.choice([2, 3, 5])
+            kind = rng.choice(["mer", "log", "dlog"])
+            M = SeriesModule(K, p, n, kind, chart=ch)
+            if rng.random() < 0.5:
+                D = []
+                for _ in range(rng.randint(1, 2)):
+                    x = w ** rng.randint(1, 4) * rand_unit_elt(rng, K, p)   # x_Q = 1/Q in the identity chart
+                    D.append((1 / x, rng.choice([1, -1, 2])))
+                el = M.from_divisor(D)
+            else:
+                T = MER.default_tail(kind, K)
+                co = [K(1) if kind == "mer" else K(0) if kind == "log" else w * rand_int_elt(rng, K, p)]
+                for m in range(1, n):
+                    c = w ** max(int(T.at(m, p)), 0) * rand_int_elt(rng, K, p)
+                    if rng.random() < 0.4 and not c.is_zero():
+                        c = c.add_bigoh(c.valuation() + rng.randint(1, 4))
+                    co.append(c)
+                el = M(co)
+            u = lambda: K(1) + w * rand_int_elt(rng, K, p)  # noqa: E731
+            r = lambda: rand_int_elt(rng, K, p)  # noqa: E731
+            cls = rng.choice(["iwahori", "low_g"])
+            g = Matrix(K, 2, 2, [u(), r(), p * r(), u()])
+            if cls == "low_g":
+                k = rng.randint(2, 2 * n + 2)
+                g = Matrix(K, 2, 2, [x.add_bigoh(k) for x in g.list()])
+
+            def completion():
+                co = []
+                for m, (c, A) in enumerate(zip(el.coefficients(), el.precisions())):
+                    co.append(to_field(c, L) if A == Infinity else _ram_lift(rng, c, L, p))
+                return co + _ram_tail_terms(rng, el.tail, n, n + EXTRA, L, p)
+
+            try:
+                G = el.act(g)
+            except PrecisionError:
+                st["raised"] += 1
+                G = None
+            if G is not None:
+                st["answered"] += 1
+                extra = 4 if isinstance(G.tail, MER.TailBound) else 0
+                for _ in range(4):
+                    co = completion()
+                    gl = Matrix(L, 2, 2, [_ram_lift(rng, x, L, p) for x in g.list()])
+                    a, b, c, d = gl.list()
+                    abcd = (d, -b, -c, a)          # identity charts: P0 adj(P1 g) = adj(g)
+                    m = n + extra
+                    ex = exact_compose_w2(co, abcd, m, L) if kind == "dlog" else exact_compose(co, abcd, m, L)
+                    if kind == "mer":
+                        ex = [x / ex[0] for x in ex]
+                    elif kind == "log":
+                        ex = [L(0)] + ex[1:]
+                    for j in range(n):
+                        A = G.precisions()[j]
+                        val = G.coefficients()[j] if A == Infinity else G.coefficients()[j].add_bigoh(A)
+                        gap = soundness_gap(val, ex[j])
+                        st["checks"] += 1
+                        if gap == "inconclusive":
+                            st["inconclusive"] += 1
+                        elif gap is not None:
+                            st["unsound"] += 1
+                            self.fail(("act", kind, cls, j, val, ex[j]))
+                    for j in range(n, m):
+                        st["tail_checks"] += 1
+                        if not ex[j].is_zero() and ex[j].valuation() < G.tail.at(j, p):
+                            st["unsound"] += 1
+                            self.fail(("act tail", kind, j, G.tail, ex[j].valuation()))
+            # evaluate at a point of integral coordinate (some inexact)
+            v = rng.randint(0, 3)
+            x = w**v * rand_unit_elt(rng, K, p)
+            if rng.random() < 0.4:
+                x = x.add_bigoh(v + rng.randint(1, 5))
+            try:
+                val = el.evaluate_at_point(x)
+            except PrecisionError:
+                st["eval_raised"] += 1
+                continue
+            st["eval_answered"] += 1
+            for _ in range(4):
+                co = completion()
+                e = poly_value(co, _ram_lift(rng, x, L, p))
+                gap = soundness_gap(val, e)
+                st["checks"] += 1
+                if gap == "inconclusive":
+                    st["inconclusive"] += 1
+                elif gap is not None:
+                    st["unsound"] += 1
+                    self.fail(("evaluate", kind, x, val, e))
+        for k, v in st.items():
+            count("rfii.f5.%s" % k, v)
+        print("SERIES-LIFT test_review_fix_ii ramified p=%s %s" % (p, st))
+        self.assertEqual(st["unsound"], 0)
+        self.assertGreater(st["answered"], 0)
+        self.assertGreater(st["eval_answered"], 0)
+        self.assertLessEqual(st["inconclusive"], st["checks"] // 10)
+
+
+class F5RamifiedP2(_F5, unittest.TestCase):
+    p = 2
+
+
+class F5RamifiedP3(_F5, unittest.TestCase):
+    p = 3
+
+
+class F5RamifiedP5(_F5, unittest.TestCase):
+    p = 5
+
+
 # -- F6 ----------------------------------------------------------------------------------------------------------------
 
 

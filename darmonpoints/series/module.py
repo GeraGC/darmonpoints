@@ -441,6 +441,19 @@ class SeriesModule:
         Traceback (most recent call last):
         ...
         ValueError: unknown kind 'eta' (known: ('moments', 'log', 'dlog', 'mer'))
+
+    Over a ramified field there is no standard chart (``NotImplementedError``); the kinds ``"mer"``, ``"log"``,
+    ``"dlog"`` work with a chart given explicitly (their tails depend on `e`)::
+
+        sage: from darmonpoints.series.charts import Chart, ChartDomain
+        sage: E = Qp(3, 10).extension(QQ['x']([-3, 0, 1]), names='w')
+        sage: SeriesModule(E, 3, 4, "log")
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: ramified field: ...; over a ramified field pass a Chart explicitly (chart=...)
+        sage: M = SeriesModule(E, 3, 4, "log", chart=Chart("id", identity_matrix(ZZ, 2), ChartDomain(3)))
+        sage: M([0, E.gen()]).tail
+        TailBound(0, 1, 2)
     """
 
     exact = False
@@ -466,7 +479,12 @@ class SeriesModule:
                 raise ValueError("the field is %s-adic, not %s-adic" % (K.prime(), p))
             field_data = _field_data(K)
         if chart is None:
-            chart = standard_chart("e0", K, p)
+            try:
+                chart = standard_chart("e0", K, p)
+            except NotImplementedError as err:
+                # ramified K: the standard charts are not defined (charts.py); the series kinds work with a chart
+                # given explicitly (review 3bii, finding 5)
+                raise NotImplementedError("%s; over a ramified field pass a Chart explicitly (chart=...)" % (err,))
         elif not isinstance(chart, Chart):
             raise TypeError("chart must be a Chart")
         weight = _WEIGHT[kind] if weight is None else ZZ(weight)
