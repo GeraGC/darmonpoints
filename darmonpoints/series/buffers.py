@@ -159,6 +159,8 @@ class KernelLayout:
         The ``dK`` coordinates of ``x`` (an element of ``K``, of `\QQ_p`, or an exact rational) in the basis
         `1, g`, reduced to `[0, p^n)`. ``PrecisionError`` if ``x`` is known to absolute precision `< n` or is
         not integral; exact rationals must be `p`-integral (else ``PrecisionError``, as for any non-integral input).
+        For ``dK = 2`` the point is first converted into ``K``, which keeps at most the precision cap of ``K``:
+        ``PrecisionError`` also if fewer than `n` digits are left after the conversion.
 
         EXAMPLES::
 
@@ -170,6 +172,10 @@ class KernelLayout:
             Traceback (most recent call last):
             ...
             PrecisionError: the point 1 + O(3) is known to precision 1 < 2
+            sage: KernelLayout(Qq(9, 3, names='a')).coordinates(K.gen(), 5)
+            Traceback (most recent call last):
+            ...
+            PrecisionError: the point a + O(3^10) is known to precision 3 < 5 in 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2 (precision cap 3)
         """
         p, N = self._p, self._p ** n
         if isinstance(x, (int, Integer)) or (hasattr(x, "parent") and x.parent() is QQ):
@@ -198,6 +204,11 @@ class KernelLayout:
             y = self._K(x)
         except (TypeError, ValueError) as e:
             raise FieldMismatchError("the point %s is not in %s" % (x, self._K)) from e
+        # the conversion truncates to the precision cap of the layout's field: check what is left, so that no digit
+        # is padded with zeros (review 3bi finding 1)
+        if y.precision_absolute() < n:
+            raise PrecisionError("the point %s is known to precision %s < %s in %s (precision cap %s)"
+                                 % (x, y.precision_absolute(), n, self._K, self._K.precision_cap()))
         if y.is_zero():
             return [ZZ(0), ZZ(0)]
         poly, v = y._flint_rep_abs()
@@ -264,7 +275,9 @@ def from_point_buffer(buf, n, layout, K=None):
     r"""
     The inverse of :func:`to_point_buffer`: the points of ``K`` (default ``layout.K``) with coordinates the pairs
     of ``buf`` (a list or ``FmpzVec`` of even length), each with absolute precision ``n``. For ``dK = 1`` the
-    second coordinate of every pair must be 0 (``ValueError``).
+    second coordinate of every pair must be 0 (``ValueError``). ``PrecisionError`` if ``K`` cannot hold a point to
+    absolute precision ``n`` (its precision cap is too small): the result never claims fewer digits than ``n``
+    silently.
 
     EXAMPLES::
 
@@ -275,6 +288,10 @@ def from_point_buffer(buf, n, layout, K=None):
         Traceback (most recent call last):
         ...
         ValueError: second coordinate 1 != 0 in a buffer of Q_p points
+        sage: from_point_buffer([5, 0], 12, L)
+        Traceback (most recent call last):
+        ...
+        PrecisionError: the point 2 + 3 + O(3^10) has precision 10 < 12 in 3-adic Field with capped relative precision 10
     """
     vals = buf.tolist() if isinstance(buf, FmpzVec) else [ZZ(a) for a in buf]
     if len(vals) % 2:
@@ -288,9 +305,12 @@ def from_point_buffer(buf, n, layout, K=None):
         if layout.dK == 1:
             if x1 != 0:
                 raise ValueError("second coordinate %s != 0 in a buffer of Q_p points" % (x1,))
-            out.append(K(x0).add_bigoh(n))
+            y = K(x0).add_bigoh(n)
         else:
-            out.append((K(x0) + K(x1) * g).add_bigoh(n))
+            y = (K(x0) + K(x1) * g).add_bigoh(n)
+        if y.precision_absolute() < n:
+            raise PrecisionError("the point %s has precision %s < %s in %s" % (y, y.precision_absolute(), n, K))
+        out.append(y)
     return out
 
 
