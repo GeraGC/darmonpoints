@@ -259,6 +259,47 @@ class PartIleftovers(unittest.TestCase):
                 count("leftover.lattice", 5)
 
 
+class TailBoundUnits(unittest.TestCase):
+    """TailBound against brute force: at, min_from (the minima at n or at powers / multiples of powers of p),
+    PrecisionError for a divergent bound, meet and derivative_tail valid coefficient by coefficient (p = 2, 3, 5, 7)."""
+
+    def test_min_from_brute_force(self):
+        from sage.all import ZZ as Z
+
+        rng = seeded("tailbound_min")
+        for p in (2, 3, 5, 7):
+            for _ in range(scaled(300)):
+                T = MER.TailBound(rng.randint(-5, 5), rng.randint(0, 3), rng.randint(0, 3), vp=rng.random() < 0.5)
+                n, w = rng.randint(0, 40), rng.randint(-2, 2)
+                lam = (lambda i: Z(i).valuation(p) if i >= 1 else 0) if T.vp else (lambda i: MER._floor_log(i, p))
+                if T.s + w <= 0:
+                    with self.assertRaises(PrecisionError):
+                        T.min_from(n, w, p)
+                    continue
+                brute = min(T.c + (T.s + w) * i - T.L * lam(i) for i in range(n, n + 3000))
+                self.assertEqual(T.min_from(n, w, p), brute, (T, n, w, p))
+                for i in (max(n, 1), n + 1, n + p):
+                    self.assertEqual(T.at(i, p), T.c + T.s * i - T.L * lam(i))
+                count("tailbound.min_from")
+
+    def test_meet_and_derivative(self):
+        from sage.all import ZZ as Z
+
+        rng = seeded("tailbound_meet")
+        for p in (2, 3, 5, 7):
+            for _ in range(scaled(200)):
+                A = MER.TailBound(rng.randint(-5, 5), rng.randint(0, 3), rng.randint(0, 3), vp=rng.random() < 0.5)
+                B = MER.TailBound(rng.randint(-5, 5), rng.randint(0, 3), rng.randint(0, 3), vp=rng.random() < 0.5)
+                C = A.meet(B)
+                e = rng.choice([1, 2])
+                D = MER.derivative_tail(A, p, e)
+                for m in range(1, 200):
+                    self.assertLessEqual(C.at(m, p), min(A.at(m, p), B.at(m, p)))
+                    # the derivative coefficient (m + 1) f_{m+1} has valuation >= A.at(m + 1) + e v_p(m + 1)
+                    self.assertLessEqual(D.at(m, p), A.at(m + 1, p) + e * Z(m + 1).valuation(p), (A, D, m, e))
+                count("tailbound.meet_derivative")
+
+
 class ProtocolSeriesKinds(unittest.TestCase):
     """B1 on a stub harness (no coh import): the kinds mer, log, dlog are not composable, not exact, not finite free,
     have clear_cache; zero/coerce/act (with embed)/is_zero/right_act and the module law behave as the protocol says."""

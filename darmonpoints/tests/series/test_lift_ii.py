@@ -51,6 +51,12 @@ def _rand_element(rng, M, p, low=True):
         mode = "rough" if rough else "ml"
         tail = MER.default_tail(kind, K)
         coeffs = []
+        if rng.random() < 0.2:
+            # "zero head": every known coefficient a structural zero (F = 1 + O(t^prec)), only the tail is non-trivial;
+            # then the result digits come from the tail contribution alone
+            mode = "zero_head"
+            z = SeriesModule(K, p, n, kind).zero()
+            return M(z.coefficients() if kind != "mer" else [1], tail=tail), mode
         for m in range(n):
             if (kind in ("mer", "log") and m == 0):
                 coeffs.append(K(1) if kind == "mer" else K(0))
