@@ -1,0 +1,1140 @@
+r"""
+The single series type of the series layer: :class:`SeriesModule`, :class:`SeriesElement`, :class:`ActionCache`
+(WP 3b part i: the moments kind; the kinds ``"log"``, ``"dlog"``, ``"mer"`` are WP 3b part ii).
+
+**Kinds.** ``"moments"`` (the old ``OCVn``: moments `\mu_0, \dots, \mu_n` of a distribution, moment `m` known modulo
+`p^{n - m}`; see :mod:`~darmonpoints.series.moments`), ``"log"`` (`\log F`, constant term exactly 0, weight 0),
+``"dlog"`` (`(\log F)'`, weight 2), ``"mer"`` (`F`, a principal unit, constant term exactly 1). In this part only the
+moments kind has elements; modules of the other kinds can be built (their protocol attributes are fixed), and their
+element operations raise ``NotImplementedError``.
+
+**The coefficient-module protocol** (``coh.actions.CoefficientModule`` of WP 3a, implemented by duck typing; no
+import of ``coh``): ``composable`` (``True`` for moments: a genuine finite matrix action, so the Horner evaluation
+of 3a applies; ``False`` for the other kinds), ``exact = False`` (moments are modulo `p^n`, so 3a builds no
+`H^1`/`H_1` on them), ``zero()``, ``coerce(x)``, ``act(g, v)`` (``g`` a matrix, or a group element mapped to a
+matrix by the module's ``embed``), ``is_zero(v)``, ``right_act(v, g)`` (the left action of `g^{-1}`; moments: of the
+adjugate; never used by 3a), values with ``+``, ``-``, unary ``-``, ``int * v``; for the finite free moments module
+``base_ring``, ``rank``, ``to_vector``, ``from_vector``, ``basis``, ``action_matrix``; and the four work hooks of a
+``composable`` module (3a correction C4): ``to_work(v)`` (the integer column of the moments), ``act_work(g, w)``
+(``action_matrix(g) * w``, not reduced), ``reduce_work(w)`` (entries modulo `p^n`, as the old Horner of
+``cohomology_abstract``), ``from_work(w)`` (the element, once).
+
+**Equality and hash** (WP prompt B8). Modules are equal by value (kind, field data, `p`, ``prec``, chart, weight)
+and by the identity of ``embed``; hash consistent. Elements are equal iff they have equal modules and charts and
+their coefficients agree to the **smaller** precision of the two (:meth:`SeriesElement.equal_to_precision` returns
+that common precision); this relation is not transitive, so the hash of an element is that of its module only.
+Tests compare ``precisions()`` explicitly.
+
+**Caches.** Each module owns an :class:`ActionCache` (or uses one passed in); the keys (:class:`CacheKeys`) contain
+the kind, the field data, `p`, ``prec``, the source and target charts and every entry of the matrix with its
+precision, so that sharing a cache between modules never returns a wrong matrix. ``module.cache.clear()`` is the
+old ``OCVn.clear_cache``. The cache is not pickled (an unpickled module has an empty cache of the same ``maxsize``).
+There is no global cache and no ``UniqueRepresentation``: two modules built from the same data are equal, not
+identical.
+
+**Inputs are never modified** (matrices are copied before anything is set immutable; lists are copied); every
+returned matrix is immutable. No function takes a timeout; no module-level mutable state.
+
+EXAMPLES::
+
+    sage: from darmonpoints.series.module import SeriesModule
+    sage: V = SeriesModule(None, 3, 4, "moments"); V.composable, V.exact, V.rank()
+    (True, False, 5)
+    sage: v = V([1, 2, 3, 4, 5]); v.precisions()
+    [4, 3, 2, 1, 0]
+    sage: v == V([1 + 81, 2 + 27, 3 + 9, 4 + 3, 0]), bool(V.zero()), loads(dumps(v)) == v
+    (True, False, True)
+    sage: L = SeriesModule(Qp(3, 10), 3, 4, "log"); L.composable, L.exact, L.weight
+    (False, False, 0)
+"""
+from collections import OrderedDict
+
+from sage.matrix.constructor import Matrix
+from sage.rings.finite_rings.integer_mod_ring import Zmod
+from sage.rings.infinity import Infinity
+from sage.rings.integer import Integer
+from sage.rings.integer_ring import ZZ
+from sage.structure.element import Matrix as _SageMatrix
+from sage.structure.element import Vector as _SageVector
+
+from darmonpoints.core.errors import PrecisionError
+from darmonpoints.series.charts import Chart, matrix_key, standard_chart
+
+__all__ = ["KINDS", "ActionCache", "CacheKeys", "SeriesModule", "SeriesElement"]
+
+KINDS = ("moments", "log", "dlog", "mer")
+_WEIGHT = {"moments": 0, "log": 0, "dlog": 2, "mer": 0}
+_PART_II = "the %r kind is implemented in WP 3b part ii"
+
+
+class ActionCache:
+    r"""
+    A cache of action data owned by a module object (no global state): a mapping from keys (built by
+    :class:`CacheKeys`) to immutable values, least recently used first out when ``maxsize`` (``None``: unbounded)
+    is reached. ``clear()`` empties it; ``hits`` and ``misses`` count the lookups. Pickling gives an empty cache of
+    the same ``maxsize``.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.series.module import ActionCache
+        sage: C = ActionCache(maxsize=2)
+        sage: C.lookup("a", lambda: 1), C.lookup("a", lambda: 2), C.hits, C.misses
+        (1, 1, 1, 1)
+        sage: _ = C.lookup("b", lambda: 3); _ = C.lookup("c", lambda: 4); len(C), "a" in C
+        (2, False)
+        sage: C.clear(); len(C), len(loads(dumps(C))), loads(dumps(C)).maxsize
+        (0, 0, 2)
+    """
+
+    __slots__ = ("_d", "_maxsize", "hits", "misses")
+
+    def __init__(self, maxsize=None):
+        if maxsize is not None and (int(maxsize) != maxsize or maxsize < 1):
+            raise ValueError("maxsize must be a positive integer or None")
+        self._d = OrderedDict()
+        self._maxsize = None if maxsize is None else int(maxsize)
+        self.hits = 0
+        self.misses = 0
+
+    @property
+    def maxsize(self):
+        return self._maxsize
+
+    def __len__(self):
+        return len(self._d)
+
+    def __contains__(self, key):
+        return key in self._d
+
+    def lookup(self, key, compute):
+        r"""
+        The value stored under ``key``, or ``compute()`` (stored, then returned). An exception raised by
+        ``compute`` is propagated and nothing is stored.
+        """
+        try:
+            val = self._d[key]
+        except KeyError:
+            pass
+        else:
+            self.hits += 1
+            self._d.move_to_end(key)
+            return val
+        self.misses += 1
+        val = compute()
+        self._d[key] = val
+        if self._maxsize is not None:
+            while len(self._d) > self._maxsize:
+                self._d.popitem(last=False)
+        return val
+
+    def clear(self):
+        r"""Remove every entry (the old ``OCVn.clear_cache``)."""
+        self._d.clear()
+
+    def __reduce__(self):
+        return (ActionCache, (self._maxsize,))
+
+    def __repr__(self):
+        return "ActionCache(%s entries, maxsize=%s)" % (len(self._d), self._maxsize)
+
+
+class CacheKeys:
+    r"""
+    The keys of :class:`ActionCache` entries. A key holds everything that changes the value: the tag of the cached
+    function, the kind, the field data, the prime, ``prec``, the source and target charts, every entry of the matrix
+    with its precision (:func:`~darmonpoints.series.charts.matrix_key`), and the extra arguments.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.series.module import CacheKeys
+        sage: from darmonpoints.series.moments import MomentModule
+        sage: g = matrix(ZZ, 2, 2, [1, 2, 5, 1])
+        sage: CacheKeys.action(MomentModule(5, 3), "x", g) == CacheKeys.action(MomentModule(5, 4), "x", g)
+        False
+    """
+
+    @staticmethod
+    def action(module, tag, g, source=None, target=None, extra=()):
+        return (tag, module.kind, module.field_data, module.prime(), module.prec, source, target, matrix_key(g),
+                tuple(extra))
+
+
+def _field_data(K):
+    from darmonpoints.padic.field_model import field_poly
+
+    try:
+        ptype = K._prec_type()
+    except AttributeError:
+        ptype = None
+    return (ZZ(K.prime()), field_poly(K), ZZ(K.precision_cap()), ptype)
+
+
+def _copy_matrix(g):
+    if not isinstance(g, _SageMatrix) or g.nrows() != 2 or g.ncols() != 2:
+        raise TypeError("a 2x2 matrix is needed, not %r" % (g,))
+    h = g.__copy__()
+    h.set_immutable()
+    return h
+
+
+def _adj(g):
+    a, b, c, d = g.list()
+    return Matrix(g.base_ring(), 2, 2, [d, -b, -c, a])
+
+
+def _rebuild_module(cls, K, p, prec, kind, chart, weight, embed, maxsize):
+    M = cls.__new__(cls)
+    SeriesModule.__init__(M, K, p, prec, kind, chart=chart, weight=weight, embed=embed, cache=ActionCache(maxsize))
+    return M
+
+
+class SeriesModule:
+    r"""
+    A module of series of kind ``kind`` (one of ``"moments"``, ``"log"``, ``"dlog"``, ``"mer"``) over the p-adic
+    field ``K`` (ignored, and stored as ``None``, for moments, whose coefficient ring is `\ZZ/p^n`), prime ``p``,
+    precision ``prec`` (moments: `n`, the depth is `n + 1`; other kinds: the `t`-adic length), default ``chart``
+    (default: the standard chart ``"e0"``), ``weight`` (default 0, ``"dlog"``: 2), optional ``embed`` (a callable
+    ``g -> 2x2 matrix``, for acting by group elements) and optional ``cache`` (an :class:`ActionCache` to share).
+
+    A plain immutable object (no global cache); equal and hashed by value and by the identity of ``embed`` (see the
+    module documentation); picklable (``embed`` must then be picklable; a module-level function unpickles to itself,
+    so the unpickled module is equal to the original; the cache is not pickled).
+
+    EXAMPLES::
+
+        sage: from darmonpoints.series.module import SeriesModule
+        sage: V = SeriesModule(None, 5, 3, "moments"); V
+        Series module of kind moments, p = 5, prec = 3, chart e0
+        sage: V == SeriesModule(Qp(5, 10), 5, 3, "moments"), V == loads(dumps(V)), V is SeriesModule(None, 5, 3, "moments")
+        (True, True, False)
+        sage: SeriesModule(None, 5, 3, "eta")
+        Traceback (most recent call last):
+        ...
+        ValueError: unknown kind 'eta' (known: ('moments', 'log', 'dlog', 'mer'))
+    """
+
+    exact = False
+
+    def __init__(self, K, p, prec, kind, chart=None, weight=None, embed=None, cache=None):
+        if kind not in KINDS:
+            raise ValueError("unknown kind %r (known: %s)" % (kind, KINDS))
+        p = ZZ(p)
+        if not p.is_prime():
+            raise ValueError("p must be prime")
+        prec = ZZ(prec)
+        if prec < 0 or (kind != "moments" and prec < 1):
+            raise ValueError("invalid precision %s" % (prec,))
+        if kind == "moments":
+            K = None
+            field_data = None
+        else:
+            if K is None or not hasattr(K, "prime"):
+                raise TypeError("the %r kind needs a p-adic field" % (kind,))
+            if not K.is_field():
+                K = K.fraction_field()
+            if ZZ(K.prime()) != p:
+                raise ValueError("the field is %s-adic, not %s-adic" % (K.prime(), p))
+            field_data = _field_data(K)
+        if chart is None:
+            chart = standard_chart("e0", K, p)
+        elif not isinstance(chart, Chart):
+            raise TypeError("chart must be a Chart")
+        weight = _WEIGHT[kind] if weight is None else ZZ(weight)
+        if embed is not None and not callable(embed):
+            raise TypeError("embed must be callable")
+        if cache is None:
+            cache = ActionCache()
+        elif not isinstance(cache, ActionCache):
+            raise TypeError("cache must be an ActionCache")
+        self._K, self._p, self._prec, self._kind = K, p, prec, kind
+        self._chart, self._weight, self._embed, self._cache = chart, weight, embed, cache
+        self._field_data = field_data
+        self._key = (kind, field_data, p, prec, chart, weight)
+        if kind == "moments":
+            self._N = p**prec
+            self._ring = Zmod(self._N)
+
+    # -- attributes ------------------------------------------------------------------------------------------------
+
+    @property
+    def K(self):
+        r"""The p-adic field (``None`` for moments)."""
+        return self._K
+
+    def prime(self):
+        return self._p
+
+    @property
+    def p(self):
+        return self._p
+
+    @property
+    def prec(self):
+        return self._prec
+
+    @property
+    def kind(self):
+        return self._kind
+
+    @property
+    def chart(self):
+        r"""The default chart of the elements."""
+        return self._chart
+
+    @property
+    def weight(self):
+        return self._weight
+
+    @property
+    def embed(self):
+        return self._embed
+
+    @property
+    def cache(self):
+        r"""The :class:`ActionCache` of this module."""
+        return self._cache
+
+    @property
+    def field_data(self):
+        r"""``(p, defining polynomial or None, precision cap, precision type)`` of ``K``; ``None`` for moments."""
+        return self._field_data
+
+    @property
+    def composable(self):
+        r"""``True`` iff the action is a genuine finite matrix action (moments): 3a then evaluates by Horner."""
+        return self._kind == "moments"
+
+    def __eq__(self, other):
+        return isinstance(other, SeriesModule) and self._key == other._key and self._embed is other._embed
+
+    def __ne__(self, other):
+        return not self == other
+
+    def __hash__(self):
+        return hash(("SeriesModule",) + self._key + (id(self._embed),))
+
+    def __reduce__(self):
+        return (_rebuild_module, (type(self), self._K, self._p, self._prec, self._kind, self._chart, self._weight,
+                                  self._embed, self._cache.maxsize))
+
+    def __repr__(self):
+        return "Series module of kind %s, p = %s, prec = %s, chart %s" % (self._kind, self._p, self._prec,
+                                                                          self._chart.name)
+
+    def _need_moments(self):
+        if self._kind != "moments":
+            raise NotImplementedError(_PART_II % (self._kind,))
+
+    # -- elements --------------------------------------------------------------------------------------------------
+
+    def __call__(self, data, chart=None):
+        r"""
+        The element of this module given by ``data`` in the chart ``chart`` (default: the module's chart).
+
+        Moments: ``data`` is a list, tuple or vector of `n + 1` entries (integers, rationals with denominator prime
+        to `p`, residues modulo a multiple of `p^n`, elements of `\QQ_p`), or a moments element of the same prime and
+        depth at least `n + 1` (truncated). Moment `m` gets precision `\min(n - m, A_m)`, `A_m` the absolute
+        precision of the entry (`\infty` for exact entries). ``ValueError`` for a wrong length, a negative valuation
+        or `p` in a denominator. The input is copied (never aliased).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.moments import MomentModule
+            sage: V = MomentModule(3, 4); K = Qp(3, 10)
+            sage: V([1, K(2).add_bigoh(1), 3, 4]).precisions()
+            [3, 1, 1, 0]
+            sage: MomentModule(3, 3)(V([1, 2, 3, 4])).list()
+            [1, 2, 3]
+        """
+        self._need_moments()
+        if chart is None:
+            chart = self._chart
+        elif not isinstance(chart, Chart):
+            raise TypeError("chart must be a Chart")
+        from darmonpoints.series.moments import residue
+
+        p, n = self._p, self._prec
+        if isinstance(data, SeriesElement):
+            M = data.module()
+            if M.kind != "moments" or M.prime() != p or M.prec < n:
+                raise ValueError("cannot convert %r into %r" % (data, self))
+            reps = [x % self._N for x in data._data[: n + 1]]
+            precs = [min(n - m, A) for m, A in enumerate(data._precs[: n + 1])]
+            return SeriesElement._make(self, chart, tuple(reps), tuple(precs))
+        try:
+            entries = list(data)
+        except TypeError:
+            raise TypeError("cannot build a vector of moments from %r" % (data,))
+        if len(entries) != n + 1:
+            raise ValueError("expected %s moments, got %s" % (n + 1, len(entries)))
+        reps, precs = [], []
+        for m, x in enumerate(entries):
+            # exact entries are stored modulo p^n as given (the digits beyond the filtration are kept, as the old
+            # OCVn did, so that the work columns agree with the old ones); p-adic entries known to A < n digits
+            # modulo p^A
+            A = Infinity
+            if not isinstance(x, (int, Integer)):
+                try:
+                    A = x.precision_absolute()
+                except AttributeError:
+                    A = Infinity
+            k = n if A == Infinity else max(0, min(int(A), n))
+            reps.append(residue(x, p, k) if k > 0 else ZZ(0))
+            precs.append(min(n - m, k))
+        return SeriesElement._make(self, chart, tuple(ZZ(r) for r in reps), tuple(precs))
+
+    def zero(self):
+        r"""
+        The zero of the module law (moments: the zero vector, full filtration precision).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.moments import MomentModule
+            sage: z = MomentModule(5, 3).zero(); z.list(), z.precisions(), bool(z), z.is_zero()
+            ([0, 0, 0], [2, 1, 0], False, True)
+        """
+        self._need_moments()
+        n = self._prec
+        return SeriesElement._make(self, self._chart, (ZZ(0),) * (n + 1), tuple(n - m for m in range(n + 1)))
+
+    def coerce(self, x):
+        r"""
+        ``x`` as an element of this module, without any silent reduction: an element of this module is returned as
+        it is; a list/tuple/vector of the right length is converted as by ``__call__``; elements of other modules
+        raise ``ValueError``, other types ``TypeError``.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.moments import MomentModule
+            sage: V = MomentModule(5, 3); V.coerce([1, 2, 3]).list()
+            [1, 2, 3]
+            sage: V.coerce(MomentModule(5, 4).zero())
+            Traceback (most recent call last):
+            ...
+            ValueError: the element belongs to another module
+            sage: V.coerce(3)
+            Traceback (most recent call last):
+            ...
+            TypeError: cannot coerce 3 into a moments module
+        """
+        self._need_moments()
+        if isinstance(x, SeriesElement):
+            if x.module() != self:
+                raise ValueError("the element belongs to another module")
+            return x
+        if isinstance(x, (list, tuple, _SageVector)):
+            return self(list(x))
+        raise TypeError("cannot coerce %r into a %s module" % (x, self._kind))
+
+    def is_zero(self, v):
+        r"""Whether ``v`` is zero to its precision (protocol)."""
+        return self.coerce(v).is_zero()
+
+    def basis(self):
+        r"""
+        The standard basis (moments `e_m`), as a new list.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.moments import MomentModule
+            sage: [b.list() for b in MomentModule(5, 2).basis()]
+            [[1, 0], [0, 1]]
+        """
+        self._need_moments()
+        n = self._prec
+        return [self([1 if i == m else 0 for i in range(n + 1)]) for m in range(n + 1)]
+
+    @property
+    def ring(self):
+        r"""`\ZZ/p^n` (moments)."""
+        self._need_moments()
+        return self._ring
+
+    def base_ring(self):
+        r"""`\ZZ/p^n` (moments; the old ``OCVn.base_ring`` returned ``ZpCA(p, n)``)."""
+        return self.ring
+
+    def rank(self):
+        r"""The number of moments `n + 1`."""
+        self._need_moments()
+        return self._prec + 1
+
+    def depth(self):
+        r"""The old ``OCVn.depth``: `n + 1`."""
+        return self.rank()
+
+    def dimension(self):
+        r"""The old ``OCVn.dimension``: `n + 1`."""
+        return self.rank()
+
+    def precision_cap(self):
+        r"""The old ``OCVn.precision_cap`` (it returned the depth `n + 1`, kept)."""
+        return self.rank()
+
+    def is_exact(self):
+        return False
+
+    def is_overconvergent(self):
+        return True
+
+    def an_element(self):
+        r"""The old ``OCVn._an_element_``: the moments `1, 2, \dots, n + 1`."""
+        self._need_moments()
+        return self(list(range(1, self._prec + 2)))
+
+    def to_vector(self, v):
+        r"""
+        The vector over `\ZZ/p^n` of the moments of ``v`` (protocol; advisory since ``exact = False``).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.moments import MomentModule
+            sage: V = MomentModule(3, 3); V.to_vector(V([1, 2, 3]))
+            (1, 2, 3)
+        """
+        from sage.modules.free_module_element import vector
+
+        v = self.coerce(v)
+        return vector(self._ring, list(v._data))
+
+    def from_vector(self, lst):
+        r"""The element with the moments ``lst`` (inverse of :meth:`to_vector`)."""
+        return self([ZZ(x) if not hasattr(x, "lift") else ZZ(x.lift()) for x in lst])
+
+    def from_column(self, col):
+        r"""
+        The element whose moments are the rows of the integer column ``col`` (``(n + 1) x 1``), with the full
+        filtration precision (``buffers.moment_column`` is the inverse).
+        """
+        from darmonpoints.series.buffers import from_moment_column
+
+        self._need_moments()
+        return self(from_moment_column(col, self._p, self._prec))
+
+    # -- matrices --------------------------------------------------------------------------------------------------
+
+    def _as_matrix(self, g):
+        if isinstance(g, _SageMatrix):
+            return g
+        if self._embed is None:
+            raise TypeError("pass a 2x2 matrix, or build the module with embed= to act by %r" % (g,))
+        M = self._embed(g)
+        if not isinstance(M, _SageMatrix) or M.nrows() != 2 or M.ncols() != 2:
+            raise TypeError("embed(%r) is not a 2x2 matrix" % (g,))
+        return M
+
+    def action_matrix(self, g, M=None):
+        r"""
+        The old ``OCVn.acting_matrix(g, M)``: for ``M`` ``None`` or the depth `n + 1`, the filtered moment matrix of
+        ``g`` (row `i` reduced to `[0, p^{n - i})`); for ``M <`` depth, the ``M x M`` corner of the unfiltered matrix
+        (:meth:`unfiltered_matrix`). ``g`` is a 2x2 matrix or (with ``embed``) a group element; it is not modified;
+        the result is an immutable integer matrix, cached in ``self.cache``.
+
+        Precision: the entries of ``g`` must be known modulo `p^n`; the result is then exactly the reduction of
+        the moment matrix of every lift of ``g`` (rows as stated). Raises as the old function (``ValueError``: `d`
+        not a unit, negative valuation, `p` in a denominator; ``IndexError``: ``M >`` depth) and
+        ``PrecisionError`` for entries known to fewer than `n` digits (the old function used the lift). No
+        condition on `c` or `\det g` (the matrix semantics of the old function); the certified action on moments
+        (:meth:`act`) needs more.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.moments import MomentModule
+            sage: V = MomentModule(5, 3); g = matrix(ZZ, 2, 2, [2, 3, 5, 7])
+            sage: V.action_matrix(g)
+            [1 0 0]
+            [4 1 0]
+            [0 0 0]
+            sage: V.action_matrix(g, 2)
+            [1 0]
+            [4 1]
+        """
+        from darmonpoints.series.moments import filtered_matrix, matrix_residues
+
+        self._need_moments()
+        g = self._as_matrix(g)
+        depth = self._prec + 1
+        if M is None or M == depth:
+            key = CacheKeys.action(self, "filtered", g)
+            return self._cache.lookup(key, lambda: filtered_matrix(matrix_residues(g, self._p, self._prec),
+                                                                   self._p, self._prec))
+        M = ZZ(M)
+        if M > depth or M < 0:
+            raise IndexError("column index out of range")
+        U = self.unfiltered_matrix(g)
+        S = U.submatrix(0, 0, M, M)
+        S.set_immutable()
+        return S
+
+    def unfiltered_matrix(self, g):
+        r"""
+        The old ``OCVn._get_powers(g)``: the moment matrix of ``g`` modulo `p^n` (row `i` = the first `n + 1`
+        coefficients of `((b + az)/(d + cz))^i`), immutable, cached; precision and exceptions as
+        :meth:`action_matrix`.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.moments import MomentModule
+            sage: MomentModule(5, 3).unfiltered_matrix(matrix(ZZ, 2, 2, [2, 3, 5, 7]))
+            [ 1  0  0]
+            [ 4  1 10]
+            [16  8  6]
+        """
+        from darmonpoints.series.moments import matrix_residues, unfiltered_matrix_of
+
+        self._need_moments()
+        g = self._as_matrix(g)
+        key = CacheKeys.action(self, "unfiltered", g)
+        return self._cache.lookup(key, lambda: unfiltered_matrix_of(matrix_residues(g, self._p, self._prec),
+                                                                    self._p, self._prec))
+
+    def _act_data(self, M, c0, c1):
+        # (filtered matrix of the admissible matrix x = P1 M adj(P0)), cached by source, target and M
+        from darmonpoints.series.moments import check_admissible, filtered_matrix
+
+        def compute():
+            x = M
+            if not (c0.matrix.is_one() and c1.matrix.is_one()):
+                x = c1.matrix * M * _adj(c0.matrix)
+            abcd = check_admissible(x, self._p, self._prec)
+            return filtered_matrix(abcd, self._p, self._prec)
+
+        key = CacheKeys.action(self, "act", M, c0, c1)
+        return self._cache.lookup(key, compute)
+
+    def unscaled_action_matrices(self, gs, M=None, ctx=None):
+        r"""
+        The list of :meth:`action_matrix` ``(g, M)`` for the matrices ``gs`` (B6 entry point 1), computed in one
+        pass over flat buffers without the cache: the residues of all the matrices are written into one ``FmpzVec``
+        (4 entries per matrix) and each matrix is read from it by the kernel (``accumulate`` for the filtered
+        matrices, ``moment_matrix`` for the unfiltered ones, both serial). ``ctx`` (a ``KernelContext``, default
+        from the settings) is accepted for the uniform signature; the results do not depend on it. Precision and
+        exceptions as :meth:`action_matrix`.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.moments import MomentModule
+            sage: V = MomentModule(5, 4); gs = [matrix(ZZ, 2, 2, [2, 3, 5, 7]), matrix(ZZ, 2, 2, [1, 0, 5, 1])]
+            sage: V.unscaled_action_matrices(gs) == [V.action_matrix(g) for g in gs]
+            True
+        """
+        from darmonpoints.padic.kernels.buffers import FmpzVec
+        from darmonpoints.padic.kernels.threads import KernelContext
+        from darmonpoints.series.moments import filtered_matrix, matrix_residues, unfiltered_matrix_of
+
+        self._need_moments()
+        if ctx is None:
+            ctx = KernelContext.from_settings()
+        p, n = self._p, self._prec
+        depth = n + 1
+        if M is not None:
+            M = ZZ(M)
+            if M > depth or M < 0:
+                raise IndexError("column index out of range")
+        flat = []
+        for g in gs:
+            flat.extend(matrix_residues(self._as_matrix(g), p, n))
+        buf = FmpzVec.from_list(flat)
+        out = []
+        for k in range(len(buf) // 4):
+            abcd = tuple(buf[4 * k + j] for j in range(4))
+            if M is None or M == depth:
+                out.append(filtered_matrix(abcd, p, n))
+            else:
+                S = unfiltered_matrix_of(abcd, p, n).submatrix(0, 0, M, M)
+                S.set_immutable()
+                out.append(S)
+        return out
+
+    # -- the action ------------------------------------------------------------------------------------------------
+
+    def act(self, g, v, to_chart=None):
+        r"""
+        The left action of ``g`` (a 2x2 matrix, or a group element mapped by ``embed``) on ``v`` (protocol), the
+        result in the chart ``to_chart`` (default: the chart of ``v``). See :meth:`act_matrix`.
+        """
+        return self.act_matrix(self._as_matrix(g), v, to_chart=to_chart)
+
+    def act_matrix(self, M, v, to_chart=None):
+        r"""
+        The left action of the 2x2 matrix ``M`` on the element ``v``, expressed in the chart ``to_chart`` (default:
+        the chart of ``v``); ``M`` is not modified.
+
+        Moments: push-forward along the Moebius map of `x = P_1 M \operatorname{adj}(P_0)` (`P_0`, `P_1` the
+        matrices of the source and target charts; `x = M` in a single chart), i.e. `(x\mu)_i = \sum_j A(x)_{ij}
+        \mu_j` with the filtered moment matrix `A(x)` (:mod:`~darmonpoints.series.moments`). `x` must be admissible
+        (`d` a unit, `p | c`, `\det x \ne 0`: ``ValueError`` otherwise, ``PrecisionError`` if it is known modulo
+        less than `p^n`). Precision: moment `i` of the result is certified modulo
+        `p^{\min(n - i, \min_j(v(A_{ij}) + A_j))}` (`A_j` the precision of moment `j` of ``v``), which is the full
+        filtration precision `n - i` when ``v`` has full precision; it is a left action:
+        ``act(g, act(h, v)) == act(g * h, v)`` with equal precisions.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.moments import MomentModule
+            sage: V = MomentModule(3, 4); g = matrix(ZZ, 2, 2, [1, 1, 3, 1]); h = matrix(ZZ, 2, 2, [2, 0, 9, 1])
+            sage: v = V([1, 2, 3, 4])
+            sage: V.act(g, V.act(h, v)) == V.act(g * h, v)
+            True
+            sage: V.act(matrix(ZZ, 2, 2, [1, 1, 1, 1]), v)
+            Traceback (most recent call last):
+            ...
+            ValueError: the lower left entry is not divisible by p: the action does not preserve the filtration
+        """
+        from darmonpoints.series.moments import act_on_moments
+
+        self._need_moments()
+        v = self.coerce(v)
+        if not isinstance(M, _SageMatrix):
+            raise TypeError("act_matrix needs a 2x2 matrix")
+        c0 = v._chart
+        c1 = c0 if to_chart is None else to_chart
+        if not isinstance(c1, Chart):
+            raise TypeError("to_chart must be a Chart")
+        A = self._act_data(M, c0, c1)
+        n = self._prec
+        full = all(A_j == n - j for j, A_j in enumerate(v._precs))
+        reps, precs = act_on_moments(A, v._data, v._precs, self._p, n, full)
+        return SeriesElement._make(self, c1, tuple(reps), tuple(precs))
+
+    def right_act(self, v, g):
+        r"""
+        The left action of `g^{-1}` on ``v`` (moments: of the adjugate of the matrix of ``g``, the old
+        ``OCVnElement.r_act_by``). Protocol; never used by 3a.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.moments import MomentModule
+            sage: V = MomentModule(5, 3); g = matrix(ZZ, 2, 2, [1, 1, 5, 2]); v = V([1, 2, 3])
+            sage: V.right_act(V.act(g, v), g) == V.act(matrix(ZZ, 2, 2, [2, 0, 0, 2]), v)
+            True
+        """
+        self._need_moments()
+        M = self._as_matrix(g)
+        return self.act_matrix(_adj(M), v)
+
+    # -- the work hooks of a composable module (3a correction C4) --------------------------------------------------
+
+    def to_work(self, v):
+        r"""
+        The work representation of ``v``: the ``(n + 1) x 1`` integer column of its moments as stored (residues
+        modulo `p^n`; the old Horner took ``v._moments.lift()``). ``v`` must have the full filtration precision
+        (``PrecisionError`` otherwise: the work representation carries no precisions).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.moments import MomentModule
+            sage: V = MomentModule(5, 3); V.to_work(V([1, 2, 3])).list()
+            [1, 2, 3]
+        """
+        v = self.coerce(v)
+        n = self._prec
+        if any(A != n - m for m, A in enumerate(v._precs)):
+            raise PrecisionError("to_work needs the full filtration precision")
+        return Matrix(ZZ, n + 1, 1, list(v._data))
+
+    def act_work(self, g, w):
+        r"""
+        ``action_matrix(g) * w`` (the filtered matrix of the old Horner, ``generator_acting_matrix``), not reduced.
+        ``g`` (a matrix or a group element mapped by ``embed``) must be admissible (``ValueError`` otherwise), so that
+        the filtration is preserved and :meth:`from_work` may claim it.
+        """
+        A = self._act_data(self._as_matrix(g), self._chart, self._chart)
+        return A * w
+
+    def reduce_work(self, w):
+        r"""The entries of the work column ``w`` modulo `p^n` (the old Horner reduced modulo ``V._pN``)."""
+        N = self._N
+        return w.apply_map(lambda x: ZZ(x) % N)
+
+    def from_work(self, w):
+        r"""The element (in the module's chart, full filtration precision) of the work column ``w``."""
+        self._need_moments()
+        n = self._prec
+        if w.nrows() != n + 1 or w.ncols() != 1:
+            raise ValueError("expected a %s x 1 column" % (n + 1,))
+        N = self._N
+        return SeriesElement._make(self, self._chart, tuple(ZZ(x) % N for x in w.list()),
+                                   tuple(n - m for m in range(n + 1)))
+
+
+def _rebuild_element(module, chart, data, precs):
+    if chart is None:
+        chart = module.chart
+    return SeriesElement._make(module, chart, tuple(data), tuple(precs))
+
+
+class SeriesElement:
+    r"""
+    An element of a :class:`SeriesModule` (one class for every kind), in a chart. Moments: the representatives in
+    `[0, p^n)` of the moments and their certified precisions (moment `m`: at most `n - m`).
+
+    Immutable. Module law ``x + y``, ``x - y``, ``-x``, ``k * x`` (``k`` an integer), also as the named methods
+    :meth:`combine`, :meth:`inverse`, :meth:`power` (what library code calls; for the ``"mer"`` kind of part ii they
+    are the product, inverse and power of series). Equality and hash: see the module documentation.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.series.moments import MomentModule
+        sage: V = MomentModule(5, 3); x = V([1, 2, 3]); y = V([4, 0, 1])
+        sage: (x + y).list(), (x - y).list(), (-x).list(), (2 * x).list(), x.combine(y) == x + y
+        ([5, 2, 4], [22, 2, 2], [24, 23, 22], [2, 4, 6], True)
+        sage: x.precisions(), (5 * x).precisions()
+        ([2, 1, 0], [2, 1, 0])
+    """
+
+    __slots__ = ("_module", "_chart", "_data", "_precs")
+
+    @classmethod
+    def _make(cls, module, chart, data, precs):
+        x = cls.__new__(cls)
+        object.__setattr__(x, "_module", module)
+        object.__setattr__(x, "_chart", chart)
+        object.__setattr__(x, "_data", data)
+        object.__setattr__(x, "_precs", precs)
+        return x
+
+    def __setattr__(self, name, value):
+        raise AttributeError("SeriesElement is immutable")
+
+    def __reduce__(self):
+        return (_rebuild_element, (self._module, self._chart, self._data, self._precs))
+
+    # -- attributes ------------------------------------------------------------------------------------------------
+
+    def module(self):
+        return self._module
+
+    def parent(self):
+        return self._module
+
+    @property
+    def kind(self):
+        return self._module.kind
+
+    @property
+    def chart(self):
+        return self._chart
+
+    @property
+    def prec(self):
+        return self._module.prec
+
+    def precisions(self):
+        r"""The certified absolute precision of each coefficient (moments: of each moment), as a new list."""
+        return list(self._precs)
+
+    def coefficients(self):
+        r"""
+        The coefficients as p-adic numbers with their certified precisions (moments: :meth:`moments`).
+        """
+        return self.moments()
+
+    def __len__(self):
+        return len(self._data)
+
+    def __repr__(self):
+        return "Moments %s with precisions %s (%s)" % (list(self._data), list(self._precs), self._chart.name)
+
+    # -- moments ---------------------------------------------------------------------------------------------------
+
+    def _zp(self):
+        from sage.rings.padics.factory import ZpCA
+
+        return ZpCA(self._module.prime(), max(self._module.prec, 1))
+
+    def moment(self, i):
+        r"""
+        Moment ``i`` as an element of `\ZZ_p` with its certified precision (the old ``OCVnElement.moment`` claimed
+        precision `n` for every moment).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.moments import MomentModule
+            sage: v = MomentModule(5, 3)([1, 7, 3]); v.moment(1), v.moment(2)
+            (2 + O(5), O(5^0))
+        """
+        self._module._need_moments()
+        return self._zp()(self._data[i]).add_bigoh(self._precs[i])
+
+    def moments(self):
+        r"""The list of :meth:`moment` (the old ``moments()`` returned residues modulo `p^n`)."""
+        return [self.moment(i) for i in range(len(self._data))]
+
+    def __getitem__(self, i):
+        r"""The representative in `[0, p^n)` of moment ``i``."""
+        self._module._need_moments()
+        return self._data[i]
+
+    def list(self):
+        r"""The representatives in `[0, p^n)` of the moments (the old ``list()`` / ``element()``)."""
+        self._module._need_moments()
+        return list(self._data)
+
+    def element(self):
+        return self.list()
+
+    def lift(self, p=None, M=None):
+        r"""The element itself (the old ``lift``)."""
+        return self
+
+    def valuation_list(self, l=None):
+        r"""
+        Per moment, the valuation of its residue modulo `p^{A_m}` (`A_m` its precision), or ``+Infinity`` if the
+        residue is 0 (the moment is zero to its precision). ``l`` must be ``None`` or the prime (``ValueError``).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.moments import MomentModule
+            sage: MomentModule(5, 4)([5, 25, 50, 7]).valuation_list()
+            [1, +Infinity, +Infinity, +Infinity]
+        """
+        p = self._check_prime(l)
+        out = []
+        for r, A in zip(self._data, self._precs):
+            x = r % p**A
+            out.append(Infinity if x == 0 else x.valuation(p))
+        return out
+
+    def valuation(self, l=None):
+        r"""
+        The smallest valuation of a moment that is nonzero to its precision, or `n` if there is none (the
+        convention of :func:`darmonpoints.padic.linalg.filtration_valuation`; the old ``valuation`` took the
+        valuations of all the residues modulo `p^n`, including the digits beyond the filtration).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.moments import MomentModule
+            sage: V = MomentModule(5, 4); V([5, 25, 50, 7]).valuation(), V.zero().valuation()
+            (1, 3)
+        """
+        vals = [v for v in self.valuation_list(l) if v != Infinity]
+        return min(vals) if vals else self._module.prec
+
+    def _check_prime(self, l):
+        self._module._need_moments()
+        p = self._module.prime()
+        if l is not None and ZZ(l) != p:
+            raise ValueError("This function can only be called with the base prime")
+        return p
+
+    def reduce_mod(self, N=None):
+        r"""
+        A NEW element with the representatives reduced modulo ``N`` (default `p^n`), whose moment `m` has precision
+        `\min(A_m, v_p(N))` (the old ``reduce_mod`` modified the element in place).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.moments import MomentModule
+            sage: v = MomentModule(5, 4)([126, 26, 6, 1]); w = v.reduce_mod(25)
+            sage: w.list(), w.precisions(), v.list()
+            ([1, 1, 6, 1], [2, 2, 1, 0], [1, 26, 6, 1])
+        """
+        p = self._check_prime(None)
+        n = self._module.prec
+        Np = p**n
+        if N is None:
+            N = Np
+        N = ZZ(N)
+        if N <= 0:
+            raise ValueError("N must be positive")
+        k = N.valuation(p)
+        data = tuple((r % N) % Np for r in self._data)
+        precs = tuple(min(A, k) for A in self._precs)
+        return SeriesElement._make(self._module, self._chart, data, precs)
+
+    def scale(self, a):
+        r"""
+        ``a`` times the element, for a scalar ``a`` (integer, rational with denominator prime to `p`, element of
+        `\QQ_p` of valuation `\ge 0`); moment `m` gets precision `\min(n - m, A_m + v(a), A_a + v_m)` (`v_m` the
+        valuation of moment `m`, at least `A_m`; `A_a` the precision of ``a``).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.moments import MomentModule
+            sage: v = MomentModule(5, 4)([1, 1, 1, 1]); v.scale(QQ(1)/2).list(), v.scale(Qp(5, 10)(1).add_bigoh(1)).precisions()
+            ([63, 63, 63, 63], [1, 1, 1, 0])
+        """
+        from darmonpoints.series.moments import residue
+
+        p = self._check_prime(None)
+        n = self._module.prec
+        try:
+            Aa = a.precision_absolute()
+        except AttributeError:
+            Aa = Infinity
+        if Aa != Infinity:
+            Aa = min(int(Aa), n)
+        r = residue(a, p, n if Aa == Infinity else Aa)
+        va = Infinity if r == 0 and Aa == Infinity else (r.valuation(p) if r != 0 else Aa)
+        data, precs = [], []
+        for m, (x, A) in enumerate(zip(self._data, self._precs)):
+            vm = (x % p**A).valuation(p) if x % p**A != 0 else A
+            data.append((r * x) % p**n)
+            precs.append(int(min(n - m, A + va, Aa + vm)))
+        return SeriesElement._make(self._module, self._chart, tuple(data), tuple(precs))
+
+    def evaluate_at_poly(self, P, R=None, depth=None):
+        r"""
+        `\sum_{i < D} \mu_i P_i` for a polynomial ``P`` (`D` = ``depth``, default `\min(\deg P + 1, n + 1)`), in the
+        ring ``R`` (default `\QQ_p` at precision `n`, or the pushout with the base ring of ``P``). Each term is
+        `\mu_i` with its certified precision times `P_i`; Sage's arithmetic tracks the precision of the sum, so the
+        result is certified when the coefficients of ``P`` are (exact, or p-adic with their precisions). The old
+        function claimed precision `n` for every moment.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.moments import MomentModule
+            sage: v = MomentModule(5, 3)([1, 1, 3]); v.evaluate_at_poly(QQ['x']([1, 2])), v.evaluate_at_poly(QQ['x']([1, 2, 3]))
+            (3 + O(5), O(5^0))
+        """
+        from sage.categories.pushout import pushout
+        from sage.rings.padics.factory import Qp
+
+        p = self._check_prime(None)
+        n = self._module.prec
+        Q = Qp(p, max(n, 1))
+        if R is None:
+            try:
+                R = pushout(P.parent().base_ring(), Q)
+            except (AttributeError, TypeError):
+                R = Q
+        if depth is None:
+            depth = min(P.degree() + 1, n + 1)
+        depth = min(int(depth), n + 1)
+        ans = R(0)
+        for i in range(depth):
+            c = P[i]
+            if c == 0 and not hasattr(c, "precision_absolute"):
+                continue
+            ans += R(Q(self._data[i]).add_bigoh(self._precs[i])) * c
+        return ans
+
+    def evaluate(self, D):
+        r"""
+        Moments: the value at a polynomial (:meth:`evaluate_at_poly`). The pairing with a divisor of degree 0 is the
+        dictionary of WP 3b part iii (``series.convert``): ``NotImplementedError`` here.
+        """
+        self._module._need_moments()
+        if hasattr(D, "degree") and hasattr(D, "list") and not isinstance(D, (list, tuple)):
+            return self.evaluate_at_poly(D)
+        raise NotImplementedError("the pairing of moments with a divisor is series.convert (WP 3b part iii)")
+
+    # -- module law ------------------------------------------------------------------------------------------------
+
+    def _check_same(self, other):
+        if not isinstance(other, SeriesElement):
+            raise TypeError("not a series element: %r" % (other,))
+        if other._module != self._module:
+            raise ValueError("the elements belong to different modules")
+        if other._chart != self._chart:
+            raise ValueError("the elements are expanded in different charts")
+
+    def combine(self, other):
+        r"""The module law: moments, the sum (precisions: the minimum)."""
+        self._module._need_moments()
+        self._check_same(other)
+        N = self._module._N
+        data = tuple((a + b) % N for a, b in zip(self._data, other._data))
+        precs = tuple(min(A, B) for A, B in zip(self._precs, other._precs))
+        return SeriesElement._make(self._module, self._chart, data, precs)
+
+    def inverse(self):
+        r"""The inverse for the module law: moments, the negative."""
+        self._module._need_moments()
+        N = self._module._N
+        return SeriesElement._make(self._module, self._chart, tuple((-a) % N for a in self._data), self._precs)
+
+    def power(self, k):
+        r"""``k``-th power for the module law (``k`` an integer): moments, ``k`` times; moment `m` gets precision
+        `\min(n - m, A_m + v_p(k))`."""
+        self._module._need_moments()
+        if not isinstance(k, (int, Integer)):
+            raise TypeError("the exponent must be an integer")
+        k = ZZ(k)
+        n = self._module.prec
+        N = self._module._N
+        vk = Infinity if k == 0 else k.valuation(self._module.prime())
+        data = tuple((k * a) % N for a in self._data)
+        precs = tuple(int(min(n - m, A + vk)) for m, A in enumerate(self._precs))
+        return SeriesElement._make(self._module, self._chart, data, precs)
+
+    def __add__(self, other):
+        if not isinstance(other, SeriesElement):
+            return NotImplemented
+        return self.combine(other)
+
+    def __sub__(self, other):
+        if not isinstance(other, SeriesElement):
+            return NotImplemented
+        return self.combine(other.inverse())
+
+    def __neg__(self):
+        return self.inverse()
+
+    def __mul__(self, k):
+        if isinstance(k, (int, Integer)):
+            return self.power(k)
+        return NotImplemented
+
+    __rmul__ = __mul__
+
+    # -- equality --------------------------------------------------------------------------------------------------
+
+    def equal_to_precision(self, other):
+        r"""
+        The list of common precisions (coefficient by coefficient, the smaller of the two) if ``other`` has the same
+        module and chart and agrees with ``self`` to it; ``None`` otherwise.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.moments import MomentModule
+            sage: V = MomentModule(5, 3); K = Qp(5, 10)
+            sage: V([1, 2, 3]).equal_to_precision(V([1 + 25, K(2).add_bigoh(0), 0]))
+            [2, 0, 0]
+            sage: V([1, 2, 3]).equal_to_precision(V([2, 2, 3])) is None
+            True
+        """
+        if not isinstance(other, SeriesElement) or other._module != self._module or other._chart != self._chart:
+            return None
+        self._module._need_moments()
+        p = self._module.prime()
+        common = []
+        for a, b, A, B in zip(self._data, other._data, self._precs, other._precs):
+            C = min(A, B)
+            if (a - b) % p**C != 0:
+                return None
+            common.append(C)
+        return common
+
+    def __eq__(self, other):
+        if not isinstance(other, SeriesElement):
+            return False
+        return self.equal_to_precision(other) is not None
+
+    def __ne__(self, other):
+        return not self == other
+
+    def __hash__(self):
+        return hash(("SeriesElement", self._module))
+
+    def is_zero(self):
+        r"""Whether every coefficient is zero to its precision (moments: moment `m` divisible by `p^{A_m}`)."""
+        self._module._need_moments()
+        p = self._module.prime()
+        return all(a % p**A == 0 for a, A in zip(self._data, self._precs))
+
+    def __bool__(self):
+        r"""``True`` iff the element is not the zero of the module law to its precision (the old ``__nonzero__``
+        was never called in Python 3, so ``bool`` of the old zero was ``True``)."""
+        return not self.is_zero()
+
+    # -- actions ---------------------------------------------------------------------------------------------------
+
+    def act(self, g, to_chart=None):
+        r"""The left action of ``g`` (see :meth:`SeriesModule.act_matrix`), in the chart ``to_chart``."""
+        return self._module.act(g, self, to_chart=to_chart)
+
+    def right_act(self, g):
+        r"""The left action of `g^{-1}` (moments: of the adjugate; see :meth:`SeriesModule.right_act`)."""
+        return self._module.right_act(self, g)
