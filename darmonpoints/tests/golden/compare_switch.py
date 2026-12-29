@@ -59,6 +59,12 @@ def valuation(a, p):
     return v
 
 
+def lift_value(s):
+    """The rational of a ``lift`` string of ``cases.padic_json``. An inexact zero of negative precision has no rational
+    lift: it is written ``O(p^n)`` (with ``n`` its ``prec``)."""
+    return Fraction(0) if s.startswith("O(") else Fraction(s)
+
+
 def is_negation(a, b):
     """The padic_json ``b`` is exactly -``a``: same field, valuation and precisions, coordinates opposite modulo the
     precision of each."""
@@ -67,7 +73,7 @@ def is_negation(a, b):
     for x, y in zip(a["coords"], b["coords"]):
         if x["prec"] != y["prec"]:
             return False
-        s = Fraction(x["lift"]) + Fraction(y["lift"])
+        s = lift_value(x["lift"]) + lift_value(y["lift"])
         if x["prec"] == "+Infinity":
             if s != 0:
                 return False

@@ -391,6 +391,49 @@ class TestMatrixAdapterAgainstOld(Switched):
                          sorted(N.abelianization().abelian_invariants()))
 
 
+class TestBuiltAdapterAgainstOld(Switched):
+    """D = 1 built at p = 2 and p = 3 by name: the adapter against the old S-arithmetic group on seeded inputs."""
+
+    def test_p2_and_p3(self):
+        from darmonpoints.divisors import Divisors
+        from darmonpoints.sarithgroup import BigArithGroup
+
+        factory = _mod("darmonpoints.darmonvonk").BigArithGroup
+        for p, N in ((2, 11), (3, 5)):
+            set_random_seed(2)
+            new = factory(p, 1, N, seed=2, outfile=None)
+            switch.uninstall()
+            try:
+                set_random_seed(2)
+                old = BigArithGroup(p, 1, N, seed=2, outfile=None)
+            finally:
+                with mock.patch.dict(os.environ, {"GOLDEN_SWITCH_LOG": self.tmp.name}):
+                    switch.install("unit")
+            old.get_embedding(60), new.get_embedding(60)
+            K = Qq(ZZ(p) ** 2, 200, names="g")
+            for name in ("get_BT_reps", "get_BT_reps_twisted", "get_Up_reps", "wp"):
+                self.assertEqual(getattr(old, name)(), getattr(new, name)(), (p, name))
+            rnd = random.Random(29 + p)
+            bt = old.get_BT_reps() + old.get_BT_reps_twisted()
+            for key in ("Gn", "Gpn"):
+                O, H = getattr(old, key), getattr(new, key)
+                gens = [g.quaternion_rep for g in O.gens()]
+                self.assertEqual(gens, [g.quaternion_rep for g in H.gens()])
+                for _ in range(6):
+                    q, r = (rnd.choice(gens) * rnd.choice(gens) ** -1 * rnd.choice(gens) for _ in range(2))
+                    a, c = O(q), H(q)
+                    self.assertEqual((a * O(r)).quaternion_rep, (c * H(r)).quaternion_rep)
+                    self.assertEqual(O.get_word_rep(q), H.get_word_rep(q))
+                    self.assertEqual(O.embed(q, 40), H.embed(c, 40))
+                    tau = K(rnd.randrange(p**20)) / p + K(rnd.randrange(1, p**20)) * K.gen()
+                    for x in (tau, Divisors(K)(tau) - 3 * Divisors(K)(tau + 1)):
+                        self.assertEqual(padic_images(a * x), padic_images(c * x), (p, key, q))
+                        self.assertEqual(padic_images(c * x), padic_images(c.new.act(x)), (p, key, q))
+                    x = q * rnd.choice(bt)
+                    self.assertEqual(old.reduce_in_amalgam(x, return_word=True), new.reduce_in_amalgam(x, return_word=True))
+                    COUNTS["built_elements_p%d" % p] += 1
+
+
 class TestLowPrecisionPoint(unittest.TestCase):
     def test_dp_point_equal_with_the_switch_on_and_off(self):
         results = []
@@ -434,6 +477,30 @@ class TestCompare(unittest.TestCase):
         B = copy.deepcopy(A)
         B["coords"][0]["lift"] = "81"
         self.assertFalse(compare_switch.is_negation(A, B))
+
+    def test_negation_of_padic_elements(self):
+        """Real elements at p = 2 and p = 3, among them inexact zeros of negative precision (lift ``O(p^n)``)."""
+        from darmonpoints.tests.golden.cases import padic_json
+
+        rnd = random.Random(23)
+        for p in (2, 3):
+            F = Qq(ZZ(p) ** 2, 30, names="g")
+            K, g = F.base_ring(), F.gen()
+
+            def coeff():
+                if rnd.random() < 0.3:
+                    return K(0, rnd.randint(-3, 3))
+                v, n = rnd.choice([-2, 0, 1]), rnd.randint(1, 8)
+                return K(QQ(rnd.randrange(1, p**n)) * QQ(p) ** v, v + n)
+
+            for x in [F(K(1, 6)) + F(K(0, -1)) * g] + [F(coeff()) + F(coeff()) * g for _ in range(100)]:
+                J, minus = padic_json(x), padic_json(-x)
+                self.assertTrue(compare_switch.is_negation(J, minus), (p, J, minus))
+                other = padic_json(-x + F(K(p) ** 6))
+                self.assertEqual(compare_switch.is_negation(J, other), other == minus, (p, J, other))
+                COUNTS["padic_negations"] += 1
+                COUNTS["inexact_lifts"] += any(c["lift"].startswith("O(") for c in J["coords"])
+        self.assertGreater(COUNTS["inexact_lifts"], 0)
 
     def dumps(self, d, points, items=("T1-12", "T1-16"), drop=()):
         os.makedirs(d)
