@@ -236,6 +236,27 @@ class F4ChartNeverRelabelled(unittest.TestCase):
                 count("chart.constructor", 6)
 
 
+class _Owner:
+    """A picklable owner of an ``embed`` method, with value equality."""
+
+    def __init__(self, k):
+        self.k = k
+
+    def embed(self, g):
+        return Matrix(ZZ, 2, 2, [1, self.k, 0, 1])
+
+    def __eq__(self, other):
+        return isinstance(other, _Owner) and self.k == other.k
+
+    def __hash__(self):
+        return hash(("_Owner", self.k))
+
+
+class _PlainOwner:
+    def embed(self, g):
+        return Matrix(ZZ, 2, 2, [1, 0, 5, 1])
+
+
 class F5InputEdgeCases(unittest.TestCase):
     def test_negative_valuation_at_low_precision(self):
         for p in (3, 5, 7):
@@ -255,6 +276,25 @@ class F5InputEdgeCases(unittest.TestCase):
             self.assertEqual(V([1, K(3).add_bigoh(0), 1, 1]).precisions(), [3, 0, 1, 0])
             self.assertEqual(V([1, 1, 1, 1]).scale(K(0).add_bigoh(0)).precisions(), [0, 0, 0, 0])
             count("edge.inputs", 12)
+
+    def test_bound_method_embed(self):
+        h = _PlainOwner()
+        V, W = MomentModule(5, 3, embed=h.embed), MomentModule(5, 3, embed=h.embed)
+        self.assertEqual(V, W)
+        self.assertEqual(hash(V), hash(W))
+        self.assertEqual(V([1, 2, 3]), W([1, 2, 3]))
+        self.assertNotEqual(V, MomentModule(5, 3, embed=_PlainOwner().embed))  # another owner without value equality
+        self.assertNotEqual(V, MomentModule(5, 3))
+        # an owner with value equality: equal modules, also after a pickle round trip
+        A, B = MomentModule(5, 3, embed=_Owner(2).embed), MomentModule(5, 3, embed=_Owner(2).embed)
+        self.assertEqual(A, B)
+        self.assertEqual(hash(A), hash(B))
+        self.assertNotEqual(A, MomentModule(5, 3, embed=_Owner(3).embed))
+        C = pickle.loads(pickle.dumps(A))
+        self.assertEqual(C, A)
+        self.assertEqual(hash(C), hash(A))
+        self.assertEqual(C.act(7, C([1, 2, 3])), A.act(7, A([1, 2, 3])))
+        count("edge.embed", 10)
 
 
 if __name__ == "__main__":

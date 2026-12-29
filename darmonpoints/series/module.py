@@ -21,7 +21,8 @@ adjugate; never used by 3a), values with ``+``, ``-``, unary ``-``, ``int * v``;
 ``cohomology_abstract``), ``from_work(w)`` (the element, once).
 
 **Equality and hash** (WP prompt B8). Modules are equal by value (kind, field data, `p`, ``prec``, chart, weight)
-and by the identity of ``embed``; hash consistent. Elements are equal iff they have equal modules and charts and
+and by ``embed`` (the same object, callables equal by ``==``, or bound methods of one function with equal owners:
+``G.embed`` is a new object on each access); hash consistent. Elements are equal iff they have equal modules and charts and
 their coefficients agree to the **smaller** precision of the two (:meth:`SeriesElement.equal_to_precision` returns
 that common precision); this relation is not transitive, so the hash of an element is that of its module only.
 Tests compare ``precisions()`` explicitly.
@@ -49,7 +50,7 @@ EXAMPLES::
     (False, False, 0)
 """
 from collections import OrderedDict
-from types import MappingProxyType
+from types import MappingProxyType, MethodType
 
 from sage.matrix.constructor import Matrix
 from sage.rings.finite_rings.integer_mod_ring import Zmod
@@ -185,6 +186,56 @@ def _adj(g):
     return Matrix(g.base_ring(), 2, 2, [d, -b, -c, a])
 
 
+def _safe_hash(x):
+    try:
+        return hash(x)
+    except TypeError:
+        return hash(type(x).__qualname__)
+
+
+def _same_embed(e1, e2):
+    r"""
+    Whether two ``embed`` callables are the same map: the same object; or bound methods of the same function whose
+    owners are equal (``==``; a bound method such as ``G.embed`` is a new object on each attribute access, and a
+    pickle round trip gives a copy of the owner); or callables equal by ``==`` (review 3bi, minor finding).
+
+    EXAMPLES::
+
+        sage: from darmonpoints.series.module import _same_embed
+        sage: class G:
+        ....:     def embed(self, g): return g
+        sage: h = G(); h.embed is h.embed, _same_embed(h.embed, h.embed), _same_embed(h.embed, G().embed)
+        (False, True, False)
+        sage: _same_embed(None, None), _same_embed(None, h.embed)
+        (True, False)
+    """
+    if e1 is e2:
+        return True
+    if e1 is None or e2 is None:
+        return False
+    if isinstance(e1, MethodType) or isinstance(e2, MethodType):
+        if not (isinstance(e1, MethodType) and isinstance(e2, MethodType)):
+            return False
+        if e1.__func__ is not e2.__func__:
+            return False
+        e1, e2 = e1.__self__, e2.__self__
+        if e1 is e2:
+            return True
+    try:
+        return bool(e1 == e2)
+    except Exception:  # noqa: BLE001 (objects whose == raises are compared by identity)
+        return False
+
+
+def _embed_hash(e):
+    # consistent with _same_embed
+    if e is None:
+        return 0
+    if isinstance(e, MethodType):
+        return hash((e.__func__, _safe_hash(e.__self__)))
+    return _safe_hash(e)
+
+
 def _check_padic_integral(x, A):
     # a p-adic entry or scalar must be known to be integral: ValueError for a negative valuation (also when fewer
     # digits than the valuation are known), PrecisionError for a negative absolute precision (review 3bi, minor)
@@ -248,9 +299,10 @@ class SeriesModule:
     (default: the standard chart ``"e0"``), ``weight`` (default 0, ``"dlog"``: 2), optional ``embed`` (a callable
     ``g -> 2x2 matrix``, for acting by group elements) and optional ``cache`` (an :class:`ActionCache` to share).
 
-    A plain immutable object (no global cache); equal and hashed by value and by the identity of ``embed`` (see the
-    module documentation); picklable (``embed`` must then be picklable; a module-level function unpickles to itself,
-    so the unpickled module is equal to the original; the cache is not pickled).
+    A plain immutable object (no global cache); equal and hashed by value and by ``embed`` (see the module
+    documentation); picklable (``embed`` must then be picklable; a module-level function unpickles to itself, so
+    the unpickled module is equal to the original; for a bound method ``G.embed`` the unpickled module is equal to
+    the original iff the owner ``G`` unpickles to an object equal to ``G``; the cache is not pickled).
 
     EXAMPLES::
 
@@ -377,13 +429,13 @@ class SeriesModule:
         self._cache.clear()
 
     def __eq__(self, other):
-        return isinstance(other, SeriesModule) and self._key == other._key and self._embed is other._embed
+        return isinstance(other, SeriesModule) and self._key == other._key and _same_embed(self._embed, other._embed)
 
     def __ne__(self, other):
         return not self == other
 
     def __hash__(self):
-        return hash(("SeriesModule",) + self._key + (id(self._embed),))
+        return hash(("SeriesModule",) + self._key + (_embed_hash(self._embed),))
 
     def __reduce__(self):
         return (_rebuild_module, (type(self), self._K, self._p, self._prec, self._kind, self._chart, self._weight,

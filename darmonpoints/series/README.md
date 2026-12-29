@@ -35,7 +35,7 @@ pickling, the coefficient-module protocol), `moments`. Part ii adds `mer` and th
   charts for unramified `K`: `e0` (`P = 1`, domain `v(x) >= 0`, edge class `E0`) and `ebar` (`P = (0 1; p 0)`, domain
   `v(x) <= -1` and `oo`, edge class `E1`); the derivation is in the docstring of `charts`.
 - **Equality and hash.** Charts, domains, layouts, modules: by value (matrix entries with their precisions; modules also
-  by the identity of `embed`). Elements: same module and chart, coefficients equal to the smaller precision
+  by `embed`: the same object, `==`, or bound methods of one function with equal owners; review 3bi). Elements: same module and chart, coefficients equal to the smaller precision
   (`equal_to_precision`); not transitive, so `hash(element) = hash(module)`. Tests compare `precisions()` explicitly.
 - **Caches.** No global cache and no `UniqueRepresentation`. A module owns an `ActionCache` (`maxsize`, LRU, `clear()`,
   `hits`/`misses`), or shares one passed as `cache=`; keys contain kind, field data, `p`, `prec`, source and target
