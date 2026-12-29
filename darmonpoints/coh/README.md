@@ -67,13 +67,21 @@ uses only the degree and the exact points. `3+O(5^5)` and `3+O(5^20)` are one po
 merged them too; old `Q_{p^2}` keys kept them apart). `pair_with` does not cap first (each difference has the smaller
 precision anyway; merging first would claim more digits).
 
+A map changes precisions, so the discs of cancelled points are kept beside the divisor (invisible to `==`, iteration and
+the degree); `act`, `apply_map` map them too and their images bound the working precision of the result; `restrict`
+never raises it. `act` raises `core.errors.PrecisionError` when the denominator is an inexact zero (it is not known
+whether the point, or a point of a cancelled disc, goes to infinity; the old class chose infinity). A denominator that
+is an exact zero still gives infinity.
+
 **Known consequences of the rule (WP 3a report; open decision for the author).**
 
 * Capping compounds along the syllable decomposition of long words: in `zero_degree_equivalent` the working precision
   can fall far below the smallest precision of any old value (old 13-15 digits, new 0-4 on random words of length
-  30-40 at precision 20), and a point of precision near 0 can then be sent to infinity (the old rule for an inexact
-  zero denominator), giving a wrong result. **Check `working_precision()` of the values.**
-* On Darmon-Vonk computations of the stored levels the final values `J0` (hence `J`) lose one digit in a few cases.
+  30-40 at precision 20); when an intermediate precision is too low for the next action, `PrecisionError` is raised
+  (one stored 3_14_5 case). A result that is returned is correct modulo its `working_precision()`, which may be small:
+  check it.
+* On Darmon-Vonk computations of the stored levels the final value `J0` loses one digit in a few cases (and `J+` with
+  it in most of them).
 * Points that agree at the common precision are identified: an evaluation of a divisor in which they cancel claims the
   full precision.
 

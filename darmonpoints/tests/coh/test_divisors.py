@@ -10,6 +10,7 @@ from sage.all import QQ, ZZ, Infinity, Integer, Matrix, Qp, Qq, Zp
 
 from darmonpoints import divisors as old_module
 from darmonpoints.coh.divisors import Divisors, _Accumulator
+from darmonpoints.core.errors import PrecisionError
 from darmonpoints.divisors import Divisors as OldDivisors
 
 from ._helpers import count, dump_counts, rng, seed_of
@@ -116,6 +117,13 @@ def old_keys(K):
         old_module._hash = saved
 
 
+def undecided(g, P):
+    """Whether the denominator of the action of ``g`` on ``P`` is an inexact zero."""
+    _, _, c, d = g.list()
+    den = c if P is Infinity else c * P + d
+    return inexact(den) and den.is_zero()
+
+
 class Base(unittest.TestCase):
     def check(self, new, old, where):
         """new (class under test) = old (old class on hand-capped inputs), in order, value and precision."""
@@ -172,14 +180,28 @@ class Base(unittest.TestCase):
                 self.check(D1.restrict(lambda P: P is Infinity or P.valuation() >= 0), O1.restrict(lambda P: P is Infinity or P.valuation() >= 0), where)
                 if D1.size() and all(P is not Infinity for P, _ in D1):
                     f = lambda P: P + 1
-                    ref = cap([(n, f(P)) for P, n in O1])[0]
+                    images = [(n, f(P)) for P, n in O1]
+                    # the images of the discs of cancelled points bound the precision too
+                    bounds = [pt_prec(f(P)) for n, P in c1 if n != 0 and inexact(P)]
+                    ref = cap(images, min(bounds + [cap(images)[1]]))[0]
                     self.assertEqual(flat(D1.apply_map(f)), flat(OldDivisors(ref[0][1].parent())(ref)), where)
                     count("apply_map p=%d" % p)
                 for g in matrices(K, r):
-                    images = [(n, list(Old([(1, P)]).left_act_by_matrix(g))[0][0]) for P, n in O1]
-                    ref, _ = cap(images)
+                    # the discs of the points that cancelled are mapped too: their images bound the precision
+                    all_points = [P for n, P in c1 if n != 0 and inexact(P)]
+                    if any(undecided(g, P) for P in all_points + [P for P, _ in O1]):
+                        with self.assertRaises(PrecisionError):
+                            D1.act(g)
+                        count("act undecided pole p=%d" % p)
+                        continue
+                    act1 = lambda P: list(Old([(1, P)]).left_act_by_matrix(g))[0][0]
+                    images = [(n, act1(P)) for P, n in O1]
+                    bounds = [pt_prec(act1(P)) for P in all_points if act1(P) is not Infinity]
+                    ref, N = cap(images, min(bounds + [cap(images)[1]]))
                     got = D1.act(g)
                     self.check(got, Old(ref), (where, g))
+                    if all_points:
+                        self.assertEqual(got.working_precision(), N, (where, g))
                     count("act p=%d" % p)
                 # degree zero: differences and pairing
                 z1 = D1 - D1.degree() * Div([(1, K(2))]) if D1.degree() else D1
@@ -283,6 +305,151 @@ class TestLifts(unittest.TestCase):
 
     def test_p7(self):
         self.run_prime(7)
+
+
+class TestCancelled(unittest.TestCase):
+    """The discs of cancelled points under maps (they bound the precision of what is computed later), the undecided
+    pole and capping on ramified fields."""
+
+    def test_expanding_map_after_cancellation(self):
+        K = Qp(5, 20)
+        Div = Divisors(K)
+        P, Q = K(7).add_bigoh(3), (K(7) + K(5) ** 3).add_bigoh(10)
+        g = Matrix(K, 2, [1, 0, 0, 5])  # z -> z/5
+        D = Div([(1, P), (-1, Q)])
+        acc = _Accumulator(Div(P))
+        acc.add(-1, Div(Q))
+        for name, E in [("construct", D), ("sub", Div(P) - Div(Q)), ("accumulator", acc.divisor()), ("scaled", -3 * D),
+                        ("copy", pickle.loads(pickle.dumps(D))), ("call", Div(D)), ("capped", (Div(P) - Div(P)).capped(3))]:
+            F = E.act(g)
+            self.assertEqual((F.is_zero(), F.working_precision()), (True, 2), name)
+            G = F + Div(K(1))
+            truth = Div([(1, K(7) / 5), (-1, (K(7) + K(5) ** 3) / 5), (1, K(1))])
+            self.assertEqual((G.working_precision(), G), (2, truth.capped(2)), name)
+        self.assertEqual(D.apply_map(lambda z: z).working_precision() if not D.is_zero() else 3, 3)
+        E = D + Div(K(1).add_bigoh(3))
+        self.assertEqual(E.apply_map(lambda z: z / 5).working_precision(), 2)
+        self.assertEqual(E.capped(1).act(g).working_precision(), 0)
+
+    def test_precision_is_not_forgotten(self):
+        K = Qp(5, 20)
+        Div = Divisors(K)
+        x = K(7).add_bigoh(3)
+        one = Matrix(ZZ, 2, [1, 0, 0, 1])
+        Z = Div(x) - Div(x)
+        for other in (Div(0), Div(Infinity), Div(K(0)), Div(K(3))):
+            D = Z + other
+            self.assertEqual(D.working_precision(), 3)
+            self.assertEqual(D.act(one).working_precision(), 3, other.value())
+            self.assertEqual(D.restrict(lambda P: True).working_precision(), 3, other.value())
+            self.assertEqual(D.restrict(lambda P: False).working_precision(), 3, other.value())
+            self.assertEqual((D.act(one) + Div(K(9))).working_precision(), 3, other.value())
+        # a point that comes back is no longer kept apart
+        back = Z + Div(x)
+        self.assertEqual(back._ghosts, {})
+        acc = _Accumulator(Z)
+        acc.add(1, Div(x))
+        self.assertEqual(acc.divisor()._ghosts, {})
+        # cancellation after the two points were capped to a third one
+        D = Div(K(7).add_bigoh(9)) + (Div(K(11).add_bigoh(2)) - Div(K(7).add_bigoh(9)))
+        self.assertEqual(D.working_precision(), 2)
+        self.assertEqual(D.act(Matrix(K, 2, [1, 0, 0, 25])).working_precision(), 0)
+
+    def test_undecided_pole(self):
+        for K in [Qp(5, 20), Qq(ZZ(25), 20, names="j")]:
+            Div = Divisors(K)
+            x = K(7).add_bigoh(3)
+            g = Matrix(ZZ, 2, [1, 0, 1, -7])
+            for D in (Div(x), Div(x) - Div(x)):  # also the disc of a cancelled point
+                with self.assertRaises(PrecisionError):
+                    D.act(g)
+            z = K(0).add_bigoh(3)
+            with self.assertRaises(PrecisionError):
+                Div(z).act(Matrix(ZZ, 2, [0, 1, 1, 0]))
+            with self.assertRaises(PrecisionError):
+                Div(Infinity).act(Matrix(K, 2, [1, 0, K(0).add_bigoh(6), 1]))
+            # an exact zero denominator is still infinity
+            self.assertEqual(Div(K(0)).act(Matrix(ZZ, 2, [0, 1, 1, 0])).support(), [Infinity])
+            self.assertEqual(Div(Infinity).act(Matrix(ZZ, 2, [1, 1, 0, 1])).support(), [Infinity])
+
+    def test_cap_ramified_negative_precision(self):
+        x = QQ["x"].gen()
+        for p in (2, 3, 5):
+            K = Qp(p, 30).extension(x**2 - p, names="s%d" % p)
+            Div = Divisors(K)
+            pi = K.uniformizer()
+            z, far = K(0).add_bigoh(0), (1 / pi**3).add_bigoh(-2)
+            D = Div([(1, z), (1, far)])
+            self.assertEqual((D.working_precision(), D.degree(), [pt_prec(P) for P in D.support()]), (-2, 2, [-2, -2]))
+            E = Div(z).capped(-2)
+            self.assertEqual((E.working_precision(), E.support()[0].is_zero()), (-2, True))
+            self.assertEqual((Div(z) + Div(far)).working_precision(), -2)
+            F = Div(far)
+            key = list(F._data)[0]
+            F[key] = (1 / pi**3).add_bigoh(0)
+            self.assertEqual(pt_prec(F[key]), -2)
+
+    def lifts(self, p):
+        x = QQ["x"].gen()
+        F = Qp(p, 60)
+        for name, L in (("unramified", Qq(ZZ(p) ** 2, 60, names="m%d" % p)), ("Qp", F), ("ramified", F.extension(x**2 - p, names="t%d" % p))):
+            Div = Divisors(L)
+            r = rng(seed_of("cancelled lifts p=%d %s" % (p, name)))
+            a = L.gen() if L.absolute_degree() > 1 else L(1)
+            pi = L.uniformizer()
+            done = 0
+            for t in range(60):
+                def pt():
+                    y = r.choice([L(0), L(1), a, 1 / pi, L(3), pi**4]) + r.randint(0, 3) * pi ** r.randint(0, 8) * (1 + r.randint(0, 2) * a)
+                    return y.add_bigoh(r.randint(1, 14))
+
+                l1 = [(r.choice([-2, -1, 1, 1]), pt()) for _ in range(r.randint(1, 4))]
+                # partners of the first points: the same disc at a lower precision, so that they cancel
+                l2 = [(-n, P.add_bigoh(r.randint(1, 14))) for n, P in l1 if r.random() < 0.7] + [(r.choice([-1, 1]), pt())]
+                gs = [[1, 0, 0, p], [p, r.randint(0, 3), 0, 1], [1, 0, r.randint(0, 3), p], [r.randint(-4, 4) for _ in range(4)]]
+                gs = [Matrix(ZZ, 2, h) for h in gs if h[0] * h[3] != h[1] * h[2]]
+                r.shuffle(gs)
+
+                def run(a1, a2):
+                    D1, D2 = Div(a1), Div(a2)
+                    C = D1 + D2
+                    out = [C]
+                    for h in gs[:2]:
+                        C = C.act(h.change_ring(L))
+                        out.append(C)
+                    out.append(C - D2.act(gs[0].change_ring(L)))
+                    return out
+
+                try:
+                    got = run(l1, l2)
+                except PrecisionError:
+                    continue
+
+                def lift(l):
+                    return [(n, L(P.lift_to_precision(50)) + pi ** P.precision_absolute() * (r.randint(0, p**5) + r.randint(0, p**5) * a)) for n, P in l]
+
+                for s_ in range(3):
+                    want = run(lift(l1), lift(l2))
+                    for i, (y, w) in enumerate(zip(got, want)):
+                        N = y.working_precision()
+                        if N == Infinity or any(P is Infinity or not inexact(P) for P, _ in y):
+                            continue
+                        self.assertEqual(y._data, w.capped(N)._data, (p, name, t, i, l1, l2, gs, y.value(), w.value()))
+                        done += 1
+            self.assertGreater(done, 100, (p, name))
+            count("cancelled lifts p=%d" % p, done)
+
+    def test_lifts_p2(self):
+        self.lifts(2)
+
+    def test_lifts_p3(self):
+        self.lifts(3)
+
+    def test_lifts_p5(self):
+        self.lifts(5)
+
+    def test_lifts_p7(self):
+        self.lifts(7)
 
 
 def old_list(D):
