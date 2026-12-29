@@ -129,6 +129,54 @@ class TestDivisors(Base):
             self.run_groups(d1_pair(p)[1:])
 
 
+class TestNewDivisors(Base):
+    """Test 2 rerun with the NEW divisors through ``ActionModule``: new = old capped to the working precision."""
+
+    def run_groups(self, groups):
+        from darmonpoints.coh.divisors import Divisors
+
+        from ._chains import same_divisor
+
+        for lab, p, old, new in groups:
+            K = _padic.field(p)
+            D, vals = _padic.divisor_values(lab, K, len(new.gens()))
+            Div = Divisors(K)
+            oc = _padic.old_cohomology(old, D, _padic.old_action_map(K))(vals)
+            nc = CohomologyGroup(new, ActionModule(Div, act_new_divisor))([Div([(n, P) for P, n in v]) for v in vals])
+            stats = {}
+            words = self.words_of(lab, p, new, n=100)
+            for k, w in enumerate(words):
+                same_divisor(self, nc.evaluate_word(w), oc.evaluate(old(w)), (lab, w), stats)
+                count("evaluate_word new divisors")
+                if k % 7 == 0:
+                    x = new.gens()[k % len(new.gens())] * new.gen(0) ** -1
+                    same_divisor(self, nc.evaluate_word(w, left_act_by=x), oc.evaluate(old(w), left_act_by=old(x.quaternion_rep)), (lab, w, "left"), stats)
+                    count("left_act_by new divisors")
+            self.assertEqual(oc.check_cocycle_property(), nc.check_cocycle_property(), lab)
+            same_divisor(self, nc.check_cocycle_property(new.gen(0), new.gen(1), function=-1), oc.check_cocycle_property(old.gen(0), old.gen(1), function=-1), lab, stats)
+            count("new divisors lowered (%s)" % lab, stats.get("lowered", 0))
+            count("new divisors max digits lost (%s)" % lab, stats.get("max_lost", 0))
+
+    def test_p3(self):
+        self.run_groups(level_pair((3, 10, 1)) + level_pair((3, 10, 7))[1:])
+
+    def test_p5(self):
+        self.run_groups(level_pair((5, 6, 1)) + level_pair((5, 14, 3))[1:])
+
+    def test_p7(self):
+        self.run_groups(level_pair((7, 6, 5)))
+
+    def test_d1(self):
+        from ._helpers import d1_pair
+
+        for p in (3, 5, 7):
+            self.run_groups(d1_pair(p)[1:])
+
+
+def act_new_divisor(g, v):
+    return v.act(g.matrix().change_ring(v.parent().base()))
+
+
 def check_property(case, lab, kind, oc, nc, old, new):
     """``check_cocycle_property`` = old: all forms (relators and pairs; values, default test)."""
     relators = [rec(v) for v in oc.check_cocycle_property(function=-1)]

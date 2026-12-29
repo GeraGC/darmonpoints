@@ -1,8 +1,9 @@
-# darmonpoints.coh (L3, WP 3a part i)
+# darmonpoints.coh (L3, WP 3a)
 
-H^1, H_1, cocycles and the abelianization of a finitely presented group with coefficients. Successor of
-`cohomology_abstract.py`, `homology_abstract.py`, `darmonvonk._word_terms`, `representations.TrivialAction/MatrixAction`.
-Old modules are unchanged (oracle). Imports: Sage, `groups.element`, `groups.words`.
+H^1, H_1, cocycles, the abelianization, divisors and 1-chains of a finitely presented group with coefficients. Successor of
+`cohomology_abstract.py`, `homology_abstract.py`, `darmonvonk._word_terms`, `representations.TrivialAction/MatrixAction`, `divisors.py`, `homology.OneChains` (without Hecke operators) and
+`find_bounding_cycle`.
+Old modules are unchanged (oracle). Imports: Sage, `core.errors`, `padic.points`, `groups.element/words/relations`.
 
 A group `G` needs: `gens()`, `gen(i)`, `get_relation_words()`, `G(x)`, `G.one()`, elements with `word_rep`,
 `quaternion_rep`, `*`, `**`.
@@ -55,3 +56,31 @@ result is that of the old code on the same input.
 * `Cocycle["key"]` is a per-object attribute dictionary: ignored by arithmetic, `==`, hash; kept by pickle.
 * `space()` and `gen(i)` are built with the old sequence of Sage operations (identical bases, hence signs). With torsion,
   `gen(i)` for `i < dimension()` returns torsion generators (ported as is).
+
+## Divisors (`coh.divisors`)
+
+A point is (residue, absolute precision), a deliberate choice of value identity; a `Divisor` has ONE working precision
+(the minimum over its inexact points, also over points that cancelled), to which every inexact point is capped on
+construction; two divisors are capped to the smaller precision before `+`, `-`, `==`, `intersects`. Exact points
+(exact zero, infinity, rationals) have their own keys. `==` is therefore not transitive across precisions and the hash
+uses only the degree and the exact points. `3+O(5^5)` and `3+O(5^20)` are one point `3+O(5^5)` (the old `Q_p` keys
+merged them too; old `Q_{p^2}` keys kept them apart). `pair_with` does not cap first (each difference has the smaller
+precision anyway; merging first would claim more digits).
+
+**Known consequences of the rule (WP 3a report; open decision for the author).**
+
+* Capping compounds along the syllable decomposition of long words: in `zero_degree_equivalent` the working precision
+  can fall far below the smallest precision of any old value (old 13-15 digits, new 0-4 on random words of length
+  30-40 at precision 20), and a point of precision near 0 can then be sent to infinity (the old rule for an inexact
+  zero denominator), giving a wrong result. **Check `working_precision()` of the values.**
+* On Darmon-Vonk computations of the stored levels the final values `J0` (hence `J`) lose one digit in a few cases.
+* Points that agree at the common precision are identified: an evaluation of a divisor in which they cancel claims the
+  full precision.
+
+## Chains (`coh.chains`)
+
+`OneChains(G, V, emb=None)`; `V` a `Divisors` (action `v.act(emb(g.quaternion_rep, prec))`) or a coefficient module
+(`V.act`). `zero_degree_equivalent` needs `V.an_element` (divisors) and raises `core.errors.InconsistentElementError`
+when the result is not of degree zero (old: printed warning). `factor_into_generators` raises `AssertionError` on
+negative syllables as the old method. A chain keeps a zero value given for a new element (old), is unhashable, and `==`
+is `(a - b).is_zero()` for the same group and module objects (else `TypeError`). Pickles hold `(g, D)` pairs.

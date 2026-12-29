@@ -36,6 +36,28 @@ class TestHomology(unittest.TestCase):
         self.assertEqual(new(x.quaternion_rep).word_rep, [])
         self.assertNotEqual(Abelianization(new)(new([4])).vector(), Abelianization(new)(new([])).vector())
 
+    def test_coordinates_over_finite_fields(self):
+        """``H(class)`` / ``H(coordinates)`` over GF(p) gives that class (before: ``TypeError`` for many classes of a
+        nontrivial module)."""
+        from sage.all import GF
+
+        from darmonpoints.coh.actions import MatrixModule
+
+        from ._helpers import nontrivial_data
+
+        for lab, _, old, new in fuchsian_groups()[:4]:
+            n, m = nontrivial_data(lab, new)
+            for p in (2, 3, 5, 7):
+                H = HomologyGroup(new, MatrixModule(GF(p), n, m))
+                sp = H.space()
+                r = rng(seed_of(lab + "gfp%d" % p))
+                for _ in range(10):
+                    coords = [GF(p)(r.randrange(p)) for _ in range(sp.dimension())]
+                    x = sum((a * sp.gen(i) for i, a in enumerate(coords)), sp(0))
+                    for arg in (x, vector(GF(p), list(x))):
+                        self.assertEqual(sp(H(arg).vector()), x, (lab, p, coords))
+                        count("H_1 coordinates over GF(%d)" % p)
+
     def run_groups(self, groups):
         from darmonpoints.homology_abstract import HomologyGroup as OldH
 
