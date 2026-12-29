@@ -185,6 +185,15 @@ def _adj(g):
     return Matrix(g.base_ring(), 2, 2, [d, -b, -c, a])
 
 
+def _check_padic_integral(x, A):
+    # a p-adic entry or scalar must be known to be integral: ValueError for a negative valuation (also when fewer
+    # digits than the valuation are known), PrecisionError for a negative absolute precision (review 3bi, minor)
+    if A != Infinity and not x.is_zero() and x.valuation() < 0:
+        raise ValueError("negative valuation")
+    if A != Infinity and A < 0:
+        raise PrecisionError("%s is known modulo p^%s only: not known to be integral" % (x, A))
+
+
 def _valuation(x, p):
     # the p-adic valuation of a nonzero exact rational or p-adic number
     if isinstance(x, (int, Integer)) or (hasattr(x, "parent") and x.parent() in (ZZ, QQ)):
@@ -398,7 +407,13 @@ class SeriesModule:
         to `p`, residues modulo a multiple of `p^n`, elements of `\QQ_p`), or a moments element of the same prime and
         depth at least `n + 1` (truncated). Moment `m` gets precision `\min(n - m, A_m)`, `A_m` the absolute
         precision of the entry (`\infty` for exact entries). ``ValueError`` for a wrong length, a negative valuation
-        or `p` in a denominator. The input is copied (never aliased).
+        (also when the entry is known to fewer digits than its valuation) or `p` in a denominator;
+        ``PrecisionError`` for a p-adic entry of negative absolute precision (not known to be integral). The input
+        is copied (never aliased).
+
+        An element given in another chart than ``chart`` is transported: it is truncated into this module in its
+        own chart, then the identity acts on it to ``chart`` (:meth:`act_matrix`; ``ValueError`` when the transition
+        is not admissible for moments, e.g. between ``e0`` and ``ebar``). The numbers are never relabelled.
 
         EXAMPLES::
 
@@ -408,6 +423,14 @@ class SeriesModule:
             [3, 1, 1, 0]
             sage: MomentModule(3, 3)(V([1, 2, 3, 4])).list()
             [1, 2, 3]
+            sage: from darmonpoints.series.charts import Chart, ChartDomain
+            sage: T = Chart("T", matrix(ZZ, 2, 2, [1, 1, 0, 1]), ChartDomain(3, included=((0, 0),)))
+            sage: w = V([1, 2, 3, 4], chart=T); V(w) == w.act(identity_matrix(ZZ, 2), to_chart=V.chart)
+            True
+            sage: V([1, (K(1)/9).add_bigoh(0), 3, 4])
+            Traceback (most recent call last):
+            ...
+            ValueError: negative valuation
         """
         self._need_moments()
         if chart is None:
@@ -423,7 +446,11 @@ class SeriesModule:
                 raise ValueError("cannot convert %r into %r" % (data, self))
             reps = [x % self._N for x in data._data[: n + 1]]
             precs = [min(n - m, A) for m, A in enumerate(data._precs[: n + 1])]
-            return SeriesElement._make(self, chart, tuple(reps), tuple(precs))
+            v = SeriesElement._make(self, data._chart, tuple(reps), tuple(precs))
+            if data._chart != chart:
+                # transport, never relabel (review 3bi finding 4)
+                v = self.act_matrix(Matrix(ZZ, 2, 2, [1, 0, 0, 1]), v, to_chart=chart)
+            return v
         try:
             entries = list(data)
         except TypeError:
@@ -441,6 +468,8 @@ class SeriesModule:
                     A = x.precision_absolute()
                 except AttributeError:
                     A = Infinity
+                else:
+                    _check_padic_integral(x, A)
             k = n if A == Infinity else max(0, min(int(A), n))
             reps.append(residue(x, p, k) if k > 0 else ZZ(0))
             precs.append(min(n - m, k))
@@ -783,15 +812,26 @@ class SeriesModule:
         r"""
         The work representation of ``v``: the ``(n + 1) x 1`` integer column of its moments as stored (residues
         modulo `p^n`; the old Horner took ``v._moments.lift()``). ``v`` must have the full filtration precision
-        (``PrecisionError`` otherwise: the work representation carries no precisions).
+        (``PrecisionError`` otherwise: the work representation carries no precisions) and be expanded in the
+        module's chart (``ValueError`` otherwise: the work column carries no chart, and :meth:`act_work` and
+        :meth:`from_work` use the module's chart; transport it first with ``act(1, v, to_chart=module.chart)``).
 
         EXAMPLES::
 
             sage: from darmonpoints.series.moments import MomentModule
             sage: V = MomentModule(5, 3); V.to_work(V([1, 2, 3])).list()
             [1, 2, 3]
+            sage: from darmonpoints.series.charts import Chart, ChartDomain
+            sage: T = Chart("T", matrix(ZZ, 2, 2, [1, 1, 0, 1]), ChartDomain(5, included=((0, 0),)))
+            sage: V.to_work(V([1, 2, 3], chart=T))
+            Traceback (most recent call last):
+            ...
+            ValueError: to_work needs an element in the module's chart e0, not T
         """
         v = self.coerce(v)
+        if v._chart != self._chart:
+            raise ValueError("to_work needs an element in the module's chart %s, not %s"
+                             % (self._chart.name, v._chart.name))
         n = self._prec
         if any(A != n - m for m, A in enumerate(v._precs)):
             raise PrecisionError("to_work needs the full filtration precision")
@@ -1011,7 +1051,8 @@ class SeriesElement:
         r"""
         ``a`` times the element, for a scalar ``a`` (integer, rational with denominator prime to `p`, element of
         `\QQ_p` of valuation `\ge 0`); moment `m` gets precision `\min(n - m, A_m + v(a), A_a + v_m)` (`v_m` the
-        valuation of moment `m`, at least `A_m`; `A_a` the precision of ``a``).
+        valuation of moment `m`, at least `A_m`; `A_a` the precision of ``a``). ``ValueError`` for a negative
+        valuation, ``PrecisionError`` for a p-adic ``a`` of negative absolute precision (not known to be integral).
 
         EXAMPLES::
 
@@ -1027,6 +1068,8 @@ class SeriesElement:
             Aa = a.precision_absolute()
         except AttributeError:
             Aa = Infinity
+        else:
+            _check_padic_integral(a, Aa)
         if Aa != Infinity:
             Aa = min(int(Aa), n)
         r = residue(a, p, n if Aa == Infinity else Aa)

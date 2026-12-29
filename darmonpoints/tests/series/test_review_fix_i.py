@@ -177,5 +177,85 @@ class F3EbarAction(unittest.TestCase):
         self._check(7)
 
 
+def _T(p):
+    return Chart("T", Matrix(ZZ, 2, 2, [1, 1, 0, 1]), ChartDomain(p, included=((0, 0),)))
+
+
+class F4ChartNeverRelabelled(unittest.TestCase):
+    def test_work_hooks_reject_other_chart(self):
+        for p in (3, 5, 7):
+            r = seeded("hooks_chart_p%s" % p)
+            T = _T(p)
+            V = MomentModule(p, 5)
+            reps, _ = random_moments(r, p, 4)
+            vT = V(reps).act(identity_matrix(ZZ, 2), to_chart=T)
+            with self.assertRaises(ValueError):
+                V.to_work(vT)
+            g = rand_admissible(r, p, 4, "int", det_p=False)
+            u = vT.act(identity_matrix(ZZ, 2), to_chart=V.chart)
+            self.assertEqual(V.from_work(V.reduce_work(V.act_work(g, V.to_work(u)))), V.act(g, vT, to_chart=V.chart))
+            # a module whose chart is T accepts vT's numbers in T
+            VT = MomentModule(p, 5, chart=T)
+            wT = VT(vT)
+            self.assertEqual((wT.chart, wT.list(), wT.precisions()), (T, vT.list(), vT.precisions()))
+            self.assertEqual(VT.from_work(VT.to_work(wT)), wT)
+            count("chart.hooks", 4)
+
+    def test_constructor_transports(self):
+        for p in (2, 3, 5, 7):
+            r = seeded("ctor_chart_p%s" % p)
+            T = _T(p)
+            eb = standard_charts(None, p)["ebar"]
+            I = identity_matrix(ZZ, 2)
+            for _ in range(scaled(10)):
+                V = MomentModule(p, 6)
+                reps, _ = random_moments(r, p, 5)
+                v = V(reps)
+                vT = v.act(I, to_chart=T)
+                # V(vT): the element in V's chart e0, transported (it was relabelled before)
+                x = V(vT)
+                ref = vT.act(I, to_chart=V.chart)
+                self.assertEqual((x.chart, x.list(), x.precisions()), (V.chart, ref.list(), ref.precisions()))
+                self.assertEqual(x, v)
+                # explicit chart argument
+                y = V(v, chart=T)
+                self.assertEqual((y.chart, y.list(), y.precisions()), (T, vT.list(), vT.precisions()))
+                # a module of chart T built from an e0 element
+                z = MomentModule(p, 6, chart=T)(v)
+                self.assertEqual((z.chart, z.list(), z.precisions()), (T, vT.list(), vT.precisions()))
+                # truncation and transport commute
+                V4 = MomentModule(p, 4)
+                a, b = V4(vT), V4(V4(v, chart=T))
+                self.assertEqual((a.chart, b.chart), (V.chart, V.chart))
+                self.assertEqual((a, a.precisions()), (b, b.precisions()))
+                self.assertEqual(a, V4(v))
+                # ebar -> e0 is not admissible for moments: raise, never relabel
+                w = MomentModule(p, 6, chart=eb)(reps)
+                with self.assertRaises(ValueError):
+                    V(w)
+                count("chart.constructor", 6)
+
+
+class F5InputEdgeCases(unittest.TestCase):
+    def test_negative_valuation_at_low_precision(self):
+        for p in (3, 5, 7):
+            V = MomentModule(p, 4)
+            K = Qp(p, 10)
+            for bad in ((K(1) / p**2).add_bigoh(0), (K(1) / p).add_bigoh(0), (K(1) / p**2).add_bigoh(-1)):
+                with self.assertRaises(ValueError):
+                    V([1, bad, 1, 1])
+                with self.assertRaises(ValueError):
+                    V([1, 1, 1, 1]).scale(bad)
+            for unknown in (K(0).add_bigoh(-1), K(0).add_bigoh(-3)):
+                with self.assertRaises(PrecisionError):
+                    V([1, unknown, 1, 1])
+                with self.assertRaises(PrecisionError):
+                    V([1, 1, 1, 1]).scale(unknown)
+            # precision 0 and integral is still accepted
+            self.assertEqual(V([1, K(3).add_bigoh(0), 1, 1]).precisions(), [3, 0, 1, 0])
+            self.assertEqual(V([1, 1, 1, 1]).scale(K(0).add_bigoh(0)).precisions(), [0, 0, 0, 0])
+            count("edge.inputs", 12)
+
+
 if __name__ == "__main__":
     unittest.main()

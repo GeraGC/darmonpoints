@@ -56,7 +56,7 @@ pickling, the coefficient-module protocol), `moments`. Part ii adds `mer` and th
 `composable` (`True` for moments, `False` for `log`/`dlog`/`mer`), `finite_free` (`True` for moments), `clear_cache()`, `exact = False` (all kinds), `zero()`, `coerce(x)`
 (`TypeError`/`ValueError`, no silent reduction), `act(g, v)`, `is_zero(v)`, values with `+ - int*`, `right_act(v, g)`;
 finite free (moments): `base_ring()` (`Z/p^n`), `rank()`, `to_vector`, `from_vector`, `basis()`, `action_matrix(g)`;
-the work hooks of 3a correction C4 (moments): `to_work(v)` (the integer column, full filtration precision required),
+the work hooks of 3a correction C4 (moments): `to_work(v)` (the integer column, full filtration precision and the module's chart required),
 `act_work(g, w)` (filtered `action_matrix(g) * w`, no reduction; `g` admissible), `reduce_work(w)` (entries modulo
 `p^n`, as the old Horner of `cohomology_abstract`), `from_work(w)` (the element, once; full filtration precision).
 
