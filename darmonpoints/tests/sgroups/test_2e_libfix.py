@@ -9,7 +9,7 @@ import unittest
 from copy import copy
 
 import sage.all  # noqa: F401
-from sage.all import QQ, NumberField, dumps, loads, matrix, polygen, set_random_seed
+from sage.all import QQ, NumberField, dumps, loads, matrix, polygen, set_random_seed, vector
 
 from darmonpoints.sarithgroup import ArithGroup as OldArithGroup
 from darmonpoints.sarithgroup import BigArithGroup as OldBigArithGroup
@@ -214,6 +214,25 @@ class TestHeckeTiCache(unittest.TestCase):
                 differ += x.quaternion_rep != y.quaternion_rep
             self.assertGreater(differ, 0, (N, ell))
 
+    def test_reps_with_same_first_entry(self):
+        """All of ``reps`` is in the key: two sets with the same first entry give their own answers."""
+        for N, ell in ((3, 5), (11, 2), (11, 3)):
+            G, H = MatrixGroup(N, grouptype="PSL2"), old_matrix(N)
+            reps = G.get_hecke_reps(ell)
+            h = G.gen(0).quaternion_rep
+            other = [r * h for r in reps[1:]]  # the same cosets, other representatives
+            for m in other:
+                m.set_immutable()
+            other = (reps[0],) + tuple(other)
+            differ = 0
+            for gamma, ogamma in zip(G.gens(), H.gens()):
+                for gk1 in reps:
+                    a = G.get_hecke_ti(gk1, gamma, ell, reps=reps)
+                    b = G.get_hecke_ti(gk1, gamma, ell, reps=other)
+                    self.assertEqual(b.quaternion_rep, H.get_hecke_ti(gk1, ogamma, ell, reps=other).quaternion_rep)
+                    differ += a.quaternion_rep != b.quaternion_rep
+            self.assertGreater(differ, 0, (N, ell))
+
     def test_minus_gamma_shares_entry_as_old(self):
         G, H = MatrixGroup(11, grouptype="PSL2"), OldArithGroup(QQ, 1, None, 11, grouptype="PSL2")
         reps = G.get_hecke_reps(3)
@@ -312,6 +331,11 @@ class TestPickle(unittest.TestCase):
         values = {p: [G.get_archimedean_embedding(p)(q) for q in qs] for p in precs}
         splits = {p: G._splitting_at_infinity(p) for p in precs}
         self.assertEqual([splits[p][1].base_ring().precision() for p in precs], [53, 100, 200, 200])
+        for p, got in zip(precs, (53, 100, 200, 200)):
+            # the embedding itself, not only the splitting: its precision and the relation i^2 = a
+            m = G.get_archimedean_embedding(p)(G.B.gen(0))
+            self.assertEqual(m.base_ring().precision(), got, p)
+            self.assertLess(max(abs(c) for c in (m * m - 6).list()), 2.0 ** (10 - got), p)
         H = self.roundtrip(G)
         for p in precs:
             got = H._splitting_at_infinity(p)
@@ -446,8 +470,14 @@ class TestOutfile(unittest.TestCase):
             make_big_arith_group(p, 1, N, seed=3, outfile="/dev/null")
 
     def test_quaternion_header(self):
-        _, lines = self.read(lambda path: make_big_arith_group(5, 6, 1, outfile=path, seed=3))
-        self.assertTrue(any(l.startswith("# R with basis [(") for l in lines), lines)
+        G, lines = self.read(lambda path: make_big_arith_group(5, 6, 1, outfile=path, seed=3))
+        found = {}
+        for name, H in (("R", G.Gn), ("R(p)", G.Gpn)):
+            columns = [vector(QQ, b.coefficient_tuple()) for b in H._get_O_basis()]
+            found[name] = [l for l in lines if l.startswith("# %s with basis " % name)]
+            self.assertEqual(found[name], ["# %s with basis %s" % (name, columns)])
+        # the Eichler order of level p is not the maximal order
+        self.assertNotEqual(found["R"][0].split("basis ")[1], found["R(p)"][0].split("basis ")[1])
 
 
 if __name__ == "__main__":
