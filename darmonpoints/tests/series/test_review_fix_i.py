@@ -129,5 +129,53 @@ class F2EvaluateTail(unittest.TestCase):
                 count("evaluate.tail_oracle", 6)
 
 
+class F3EbarAction(unittest.TestCase):
+    def _check(self, p):
+        r = seeded("ebar_action_p%s" % p)
+        ch = standard_charts(None, p)
+        e0, eb = ch["e0"], ch["ebar"]
+        I = identity_matrix(ZZ, 2)
+        for _ in range(scaled(15)):
+            n = r.choice([1, 3, 5])
+            W = MomentModule(p, n + 1, chart=eb)
+            V = MomentModule(p, n + 1)
+            reps, _ = random_moments(r, p, n)
+            w = W(reps)
+            # the identity acts trivially in ebar (it raised before)
+            t = w.act(I)
+            self.assertEqual((t, t.precisions(), t.chart), (w, w.precisions(), eb))
+            # a Gamma_0(p) matrix with unit a: in ebar it acts as P g P^-1 = [[d, c/p], [p b, a]] acts in e0
+            g = rand_admissible(r, p, n, "int", det_p=False)
+            a, b, c, d = g.list()
+            conj = Matrix(QQ, 2, 2, [d, c / p, p * b, a])
+            got = W.act(g, w)
+            ref = V.act(conj, V(reps))
+            self.assertEqual(got.chart, eb)
+            self.assertEqual((got.list(), got.precisions()), (ref.list(), ref.precisions()))
+            # left action in ebar
+            h = rand_admissible(r, p, n, "int", det_p=False)
+            self.assertEqual(W.act(g, W.act(h, w)), W.act(g * h, w))
+            # the work hooks of an ebar module
+            self.assertEqual(W.from_work(W.reduce_work(W.act_work(g, W.to_work(w)))), got)
+            # between e0 and ebar the moments action is not admissible (expected)
+            with self.assertRaises(ValueError):
+                V(reps).act(I, to_chart=eb)
+            with self.assertRaises(ValueError):
+                w.act(I, to_chart=e0)
+            count("ebar.action", 6)
+
+    def test_p2(self):
+        self._check(2)
+
+    def test_p3(self):
+        self._check(3)
+
+    def test_p5(self):
+        self._check(5)
+
+    def test_p7(self):
+        self._check(7)
+
+
 if __name__ == "__main__":
     unittest.main()

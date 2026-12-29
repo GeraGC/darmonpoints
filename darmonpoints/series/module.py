@@ -56,6 +56,7 @@ from sage.rings.finite_rings.integer_mod_ring import Zmod
 from sage.rings.infinity import Infinity
 from sage.rings.integer import Integer
 from sage.rings.integer_ring import ZZ
+from sage.rings.rational_field import QQ
 from sage.structure.element import Matrix as _SageMatrix
 from sage.structure.element import Vector as _SageVector
 
@@ -182,6 +183,46 @@ def _copy_matrix(g):
 def _adj(g):
     a, b, c, d = g.list()
     return Matrix(g.base_ring(), 2, 2, [d, -b, -c, a])
+
+
+def _valuation(x, p):
+    # the p-adic valuation of a nonzero exact rational or p-adic number
+    if isinstance(x, (int, Integer)) or (hasattr(x, "parent") and x.parent() in (ZZ, QQ)):
+        return QQ(x).valuation(p)
+    return x.valuation()
+
+
+def _chart_matrix(M, c0, c1, p):
+    r"""
+    The matrix `x = P_1 M P_0^{-1}` of the action of ``M`` from the chart ``c0`` to the chart ``c1``, as a Moebius
+    map (review 3bi finding 3). It is computed as `P_1 M \operatorname{adj}(P_0)` (`= \det(P_0) P_1 M P_0^{-1}`),
+    divided by `\det P_0` when `\det P_0` is not a `p`-adic unit: a scalar does not change the Moebius map, but the
+    factor `\det P_0` of the adjugate makes `d` a non-unit for a chart such as ``ebar`` (`\det P = -p`), so that not
+    even the identity could act there. For unimodular charts `x` is `P_1 M \operatorname{adj}(P_0)` as before.
+    The division can make the entries non-integral (``check_admissible`` then raises ``ValueError``) or, for p-adic
+    entries, lower their absolute precision (``PrecisionError`` there if fewer than `n` digits are left).
+
+    EXAMPLES::
+
+        sage: from darmonpoints.series.module import _chart_matrix
+        sage: from darmonpoints.series.charts import standard_charts
+        sage: eb = standard_charts(None, 5)["ebar"]
+        sage: _chart_matrix(identity_matrix(ZZ, 2), eb, eb, 5)
+        [1 0]
+        [0 1]
+        sage: _chart_matrix(matrix(ZZ, 2, 2, [2, 1, 5, 3]), eb, eb, 5)
+        [3 1]
+        [5 2]
+    """
+    P0 = c0.matrix
+    x = c1.matrix * M * _adj(P0)
+    det0 = P0.determinant()
+    if _valuation(det0, p) != 0:
+        try:
+            x = x / det0
+        except (ZeroDivisionError, ArithmeticError, TypeError) as e:
+            raise ValueError("cannot divide the action matrix %s by det P0 = %s" % (x.list(), det0)) from e
+    return x
 
 
 def _rebuild_module(cls, K, p, prec, kind, chart, weight, embed, maxsize):
@@ -611,13 +652,13 @@ class SeriesModule:
                                                                     self._p, self._prec))
 
     def _act_data(self, M, c0, c1):
-        # (filtered matrix of the admissible matrix x = P1 M adj(P0)), cached by source, target and M
+        # (filtered matrix of the admissible matrix x = P1 M P0^-1), cached by source, target and M
         from darmonpoints.series.moments import check_admissible, filtered_matrix
 
         def compute():
             x = M
             if not (c0.matrix.is_one() and c1.matrix.is_one()):
-                x = c1.matrix * M * _adj(c0.matrix)
+                x = _chart_matrix(M, c0, c1, self._p)
             abcd = check_admissible(x, self._p, self._prec)
             return filtered_matrix(abcd, self._p, self._prec)
 
@@ -682,8 +723,9 @@ class SeriesModule:
         The left action of the 2x2 matrix ``M`` on the element ``v``, expressed in the chart ``to_chart`` (default:
         the chart of ``v``); ``M`` is not modified.
 
-        Moments: push-forward along the Moebius map of `x = P_1 M \operatorname{adj}(P_0)` (`P_0`, `P_1` the
-        matrices of the source and target charts; `x = M` in a single chart), i.e. `(x\mu)_i = \sum_j A(x)_{ij}
+        Moments: push-forward along the Moebius map of `x = P_1 M P_0^{-1}` (`P_0`, `P_1` the matrices of the
+        source and target charts; `x = M` in a single chart; computed as `P_1 M \operatorname{adj}(P_0)`, divided by
+        `\det P_0` when that is not a `p`-adic unit, e.g. for the chart ``ebar``), i.e. `(x\mu)_i = \sum_j A(x)_{ij}
         \mu_j` with the filtered moment matrix `A(x)` (:mod:`~darmonpoints.series.moments`). `x` must be admissible
         (`d` a unit, `p | c`, `\det x` not an exact zero: ``ValueError`` otherwise, ``PrecisionError`` if it is known
         modulo less than `p^n`; see :func:`~darmonpoints.series.moments.check_admissible`). Precision: moment `i` of the result is certified modulo
