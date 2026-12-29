@@ -1,0 +1,386 @@
+"""Test 5 (independent checks) and the state / cache / pickle / precision tests of the WP prompt."""
+import os
+import pickle
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import sage.all  # noqa: F401
+from sage.all import QQ, ZZ, Qq, dumps, loads, vector
+
+from darmonpoints.coh.actions import ActionModule, MatrixModule, TrivialModule, copy_value
+from darmonpoints.coh.cocycle import Cocycle, word_terms
+from darmonpoints.coh.cohomology import CohomologyGroup, fox_gradient
+from darmonpoints.coh.homology import Abelianization, HomologyGroup
+
+from . import _padic
+from ._helpers import (Conjugation, count, d1_pair, dump_counts, fuchsian_groups, is_matrix_group, level_pair, nontrivial_data, random_word, rng,
+                       sarith_groups, seed_of, d1_groups)
+from ._modules import Scalar, act_integer_matrix
+
+
+def tearDownModule():
+    dump_counts("test_properties")
+
+
+def vals(c):
+    return [tuple(v) for v in c.values()]
+
+
+def modules(lab, new):
+    n, m = nontrivial_data(lab, new)
+    return [TrivialModule(ZZ, 1), TrivialModule(ZZ, 3), MatrixModule(ZZ, n, m)]
+
+
+def rand_values(r, V, ng):
+    return [[r.randint(-6, 6) for _ in range(V.rank())] for _ in range(ng)]
+
+
+class TestIndependentChecks(unittest.TestCase):
+    def test_identities_on_all_groups(self):
+        for lab, p, old, new in fuchsian_groups() + sarith_groups() + d1_groups():
+            r = rng(seed_of(lab + "ind"))
+            ng = len(new.gens())
+            for V in modules(lab, new):
+                H = CohomologyGroup(new, V)
+                c = H(rand_values(r, V, ng))
+                for _ in range(15):
+                    w = random_word(r, ng, 14)
+                    # Horner = the sum of the terms = sum D_i c(g_i)
+                    a = c.evaluate_word(w)
+                    if w:
+                        self.assertEqual(c._horner(tuple(w), None), c._terms_sum(tuple(w), None), (lab, w))
+                    D = fox_gradient(H, w)
+                    self.assertEqual(a, sum((Di * v for Di, v in zip(D, c.values())), V.zero()), (lab, w))
+                    count("horner = terms = fox")
+                # cocycles: relators give 0 and Phi(g1 g2) = Phi(g1) + g1 Phi(g2) through the word problem
+                for i in range(len(H.space().invariants())):
+                    z = H.gen(i)
+                    if H.space().invariants()[i] == 0:
+                        self.assertTrue(z.check_cocycle_property(), (lab, i))
+                        for rel in new.get_relation_words():
+                            self.assertTrue(z.evaluate_word(rel) == 0)
+                    for _ in range(3):
+                        g1 = new([r.choice([-1, 1]) * r.randint(1, ng) for _ in range(3)])
+                        g2 = new([r.choice([-1, 1]) * r.randint(1, ng) for _ in range(3)])
+                        g12 = g1 * g2
+                        self.assertFalse(g12.has_word_rep)
+                        if H.space().invariants()[i] == 0:
+                            self.assertEqual(z.evaluate(g12), z.evaluate(g1) + V.act(g1, z.evaluate(g2)), (lab, i))
+                            count("cocycle identity by word problem")
+            A = Abelianization(new)
+            H = CohomologyGroup(new, TrivialModule())
+            self.assertEqual(H.dimension(), sum(1 for x in A.abelian_invariants() if x == 0), lab)
+            count("dim H^1 = rank of G^ab")
+
+
+class TestProtocol(unittest.TestCase):
+    def setUp(self):
+        self.lab, self.p, self.old, self.new = level_pair((5, 6, 1))[0]
+        n, m = nontrivial_data(self.lab, self.new)
+        self.V = MatrixModule(ZZ, n, m)
+        self.H = CohomologyGroup(self.new, self.V)
+        self.ng = len(self.new.gens())
+
+    def test_coerce_never_reduces(self):
+        for V in (TrivialModule(ZZ, 1), TrivialModule(ZZ, 3), self.V):
+            for bad in ([QQ(1) / 2] * V.rank(), [1] * (V.rank() + 1), 5, "a"):
+                with self.assertRaises((TypeError, ValueError)):
+                    V.coerce(bad)
+                count("coerce rejects")
+        self.assertEqual(self.V.coerce(0), self.V.zero())
+        with self.assertRaises(ValueError):
+            Cocycle(self.H, [self.V.zero()])
+
+    def test_homomorphism_check(self):
+        with self.assertRaises(ValueError):
+            CohomologyGroup(self.new, MatrixModule(ZZ, 2, Scalar(-1, 2)) if False else MatrixModule(ZZ, 2, Scalar(2, 2)))
+        with self.assertRaises(ValueError):
+            HomologyGroup(self.new, MatrixModule(ZZ, 2, Scalar(2, 2)))
+        # -I is invertible but not trivial on relators of odd length
+        if any(len(r) % 2 for r in self.new.get_relation_words()):
+            with self.assertRaises(ValueError):
+                CohomologyGroup(self.new, MatrixModule(ZZ, 2, Scalar(-1, 2)))
+
+    def test_non_finite_free_raises(self):
+        H = CohomologyGroup(self.new, ActionModule(ZZ**1, act_integer_matrix))
+        for f in (H.space, H.dimension, lambda: H.gen(0), lambda: fox_gradient(H, [1])):
+            with self.assertRaises(NotImplementedError):
+                f()
+        with self.assertRaises(NotImplementedError):
+            HomologyGroup(self.new, ActionModule(ZZ**1, act_integer_matrix))
+
+    def test_inexact_ring_has_no_space(self):
+        from sage.all import Zp
+
+        with self.assertRaises(NotImplementedError):
+            CohomologyGroup(self.new, TrivialModule(Zp(5, 10), 1)).space()
+
+    def test_length_one_value_is_a_copy(self):
+        r = rng(1)
+        c = self.H(rand_values(r, self.V, self.ng))
+        before = vals(c)
+        for word in ([1], [-1], [self.ng]):
+            for x in (c.evaluate_word(word), c._terms_sum(tuple(word), None), c._horner(tuple(word), None)):
+                x[0] += 7
+                x += x
+                self.assertEqual(vals(c), before, word)
+        z = c.evaluate_word([], left_act_by=self.new.gen(0))
+        z[0] = 100
+        self.assertTrue(c.evaluate_word([]) == 0)
+        out = c.values()
+        out[0][0] += 1
+        out[0] = None
+        self.assertEqual(vals(c), before)
+        t = TrivialModule(ZZ, 1)
+        d = CohomologyGroup(self.new, t)(rand_values(r, t, self.ng))
+        before = vals(d)
+        x = d.evaluate_word([1])
+        x[0] += 1
+        y = t.act(None, d._val[0])
+        y[0] += 1
+        self.assertEqual(vals(d), before)
+
+    def test_caller_data_not_mutated(self):
+        data = [self.V.coerce([1, 2, 3]) for _ in range(self.ng)]
+        keep = [tuple(v) for v in data]
+        c = self.H(data)
+        data[0][0] = 99
+        self.assertEqual(vals(c), keep)
+        lst = [[1, 2, 3]] * self.ng
+        d = self.H(lst)
+        d += d
+        d2 = 2 * d
+        self.assertEqual(lst, [[1, 2, 3]] * self.ng)
+        w = [1, 2, -1]
+        d2.evaluate_word(w)
+        self.assertEqual(w, [1, 2, -1])
+
+    def test_attributes(self):
+        c = self.H.gen(0) if self.H.space().invariants() else self.H.zero()
+        with self.assertRaises(KeyError):
+            c["liftee"]
+        c2 = self.H(c.values())
+        c2["liftee"] = 5
+        c2["sign_ap"] = -1
+        self.assertEqual(c2["liftee"], 5)
+        self.assertEqual(c2, c)
+        self.assertEqual(hash(c2), hash(c))
+        for d in (c2 + c2, c2 - c2, -c2, 3 * c2):
+            with self.assertRaises(KeyError):
+                d["liftee"]
+        self.assertEqual(loads(dumps(c2))["sign_ap"], -1)
+
+    def test_equality_and_hash(self):
+        r = rng(3)
+        c = self.H(rand_values(r, self.V, self.ng))
+        self.assertEqual(2 * c, c + c)
+        self.assertEqual(hash(2 * c), hash(c + c))
+        self.assertTrue(c - c == 0)
+        self.assertFalse(c == 0 and any(v != 0 for v in c.values()))
+        other = CohomologyGroup(self.new, self.V)(c.values())
+        self.assertEqual((c, hash(c)), (other, hash(other)))
+        self.assertEqual(sum([c, c]), 2 * c)
+        T = CohomologyGroup(self.new, TrivialModule())
+        with self.assertRaises(TypeError):
+            c + T.zero()
+        with self.assertRaises(TypeError):
+            QQ(1) / 2 * c
+
+    def test_clear_cache_and_two_modules(self):
+        n, m = nontrivial_data(self.lab, self.new)
+        V1 = MatrixModule(ZZ, n, m)
+        V2 = MatrixModule(ZZ, n, Scalar(1, n))
+        r = rng(5)
+        data = rand_values(r, V1, self.ng)
+        words = [random_word(r, self.ng, 12) for _ in range(20)]
+        a = [tuple(CohomologyGroup(self.new, V1)(data).evaluate_word(w)) for w in words]
+        b = [tuple(CohomologyGroup(self.new, V2)(data).evaluate_word(w)) for w in words]
+        expected_b = [tuple(CohomologyGroup(self.new, TrivialModule(ZZ, n))(data).evaluate_word(w)) for w in words]
+        self.assertEqual(b, expected_b)
+        self.assertNotEqual(a, b)
+        x = self.new.gen(0)
+        y = self.new.gen(1)
+        c = CohomologyGroup(self.new, V1)(data)
+        self.assertNotEqual([tuple(c.evaluate_word(w, left_act_by=x)) for w in words], [tuple(c.evaluate_word(w, left_act_by=y)) for w in words])
+        for w in words:
+            self.assertEqual(c.evaluate_word(w, left_act_by=y), V1.act(y, c.evaluate_word(w)))
+        H = CohomologyGroup(self.new, V1)
+        inv = H.space().invariants()
+        g = [vals(H.gen(i)) for i in range(len(inv))]
+        H.clear_cache()
+        self.assertEqual(V1._cache, {})
+        self.assertEqual(H.space().invariants(), inv)
+        self.assertEqual([vals(H.gen(i)) for i in range(len(inv))], g)
+        self.assertEqual([tuple(H(data).evaluate_word(w)) for w in words], a)
+
+    def test_presentation_is_snapshotted(self):
+        from darmonpoints.groups.store import import_arithgroup
+        from ..groups._helpers import stored_fuchsian
+
+        name, data, _ = stored_fuchsian()[0]
+        G = import_arithgroup(data, group_class="new")
+        H, A = CohomologyGroup(G, TrivialModule()), Abelianization(G)
+        inv, ainv = H.space().invariants(), A.abelian_invariants()
+        rels = G.get_relation_words()
+        G._relation_words = []
+        H.clear_cache()
+        A.clear_cache()
+        self.assertEqual(H.space().invariants(), inv)
+        self.assertEqual(A.abelian_invariants(), ainv)
+        self.assertEqual(H.relator_words(), rels)
+        self.assertNotEqual(CohomologyGroup(G, TrivialModule()).space().invariants(), inv)
+
+
+def _pickle_objects(level):
+    lab, p, old, new = level_pair(level)[0]
+    n, m = nontrivial_data(lab, new)
+    V = MatrixModule(ZZ, n, m)
+    H = CohomologyGroup(new, V)
+    r = rng(11)
+    ng = len(new.gens())
+    c = H(rand_values(r, V, ng))
+    c["sign_ap"] = 1
+    A = Abelianization(new)
+    h = HomologyGroup(new, V)((new([1, 2]), [1, 0, 2]))
+    words = [random_word(r, ng, 10) for _ in range(10)]
+    H.space()
+    c.evaluate_word(words[0])
+    return dict(H=H, c=c, A=A, a=A(new([1, -2, 1])), h=h, words=words)
+
+
+def _summary(o):
+    H, c, A, a, h, words = (o[k] for k in "H c A a h words".split())
+    return (
+        list(H.space().invariants()),
+        [vals(H.gen(i)) for i in range(len(H.space().invariants()))],
+        vals(c),
+        [tuple(c.evaluate_word(w)) for w in words],
+        list(A.abelian_invariants()),
+        vals(a),
+        list(a.vector()),
+        vals(h),
+        c["sign_ap"],
+    )
+
+
+FRESH = """
+import sys, pickle
+import sage.all
+with open(sys.argv[1], "rb") as f:
+    o = pickle.load(f)
+from darmonpoints.tests.coh.test_properties import _summary
+with open(sys.argv[2], "wb") as f:
+    pickle.dump(_summary(o), f)
+"""
+
+
+class TestPickle(unittest.TestCase):
+    def test_same_process(self):
+        for level in ((3, 10, 1), (5, 6, 1), (7, 6, 5)):
+            o = _pickle_objects(level)
+            o2 = loads(dumps(o))
+            self.assertEqual(_summary(o), _summary(o2))
+            for k in ("c", "a", "h"):
+                self.assertEqual(o[k], o2[k], k)
+                self.assertEqual(hash(o[k]), hash(o2[k]), k)
+            self.assertEqual(o2["H"].module._cache == {}, False)  # refilled by the summary above
+            self.assertEqual(loads(dumps(o["H"])).module._cache, {})
+            self.assertNotIn("space", loads(dumps(o["H"]))._cache)
+            count("pickle same process")
+
+    def test_fresh_process(self):
+        o = _pickle_objects((5, 6, 1))
+        with tempfile.TemporaryDirectory() as d:
+            a, b = os.path.join(d, "o.pkl"), os.path.join(d, "s.pkl")
+            with open(a, "wb") as f:
+                pickle.dump(o, f)
+            r = subprocess.run([sys.executable, "-c", FRESH, a, b], capture_output=True, text=True, timeout=900)
+            self.assertEqual(r.returncode, 0, r.stderr[-3000:])
+            with open(b, "rb") as f:
+                got = pickle.load(f)
+        self.assertEqual(got, _summary(o))
+        count("pickle fresh process")
+
+    def test_divisor_cocycle_and_unpicklable_action(self):
+        lab, p, old, new = d1_pair(5)[0]
+        K = _padic.field(p)
+        D, data = _padic.divisor_values(lab, K, len(new.gens()))
+        c = CohomologyGroup(new, ActionModule(D, act_integer_matrix))(data)
+        c2 = loads(dumps(c))
+        self.assertEqual(c2, c)
+        self.assertEqual(hash(c2), hash(c))
+        from ._helpers import rec
+
+        self.assertEqual([rec(v) for v in c2.values()], [rec(v) for v in c.values()])
+        self.assertEqual(rec(c2.evaluate_word([1, 2, -1])), rec(c.evaluate_word([1, 2, -1])))
+        bad = CohomologyGroup(new, ActionModule(D, lambda g, v: v))(data)
+        with self.assertRaises((pickle.PicklingError, AttributeError, TypeError)):
+            pickle.dumps(bad)
+
+
+class TestPrimesAndPrecision(unittest.TestCase):
+    """p = 2, 3, 5, 7 by name: divisor valued cocycles (``coh`` itself has no prime)."""
+
+    def run_prime(self, p):
+        from darmonpoints.divisors import Divisors
+
+        # Gamma0(11) acts on P^1(Q_{p^2}) by its integer matrices
+        lab, _, old, new = d1_pair(3)[0]
+        K = Qq(ZZ(p) ** 2, 12, names="a")
+        D = Divisors(K)
+        r = rng(100 + p)
+        ng = len(new.gens())
+        a = K.gen()
+
+        def point():
+            return (K(r.randint(0, 50)) + a * r.randint(1, 50)).add_bigoh(r.randint(5, 10))
+
+        data = [D([(r.choice([1, -1]), point()) for _ in range(2)]) for _ in range(ng)]
+        lifted = [D([(n, K(P.lift_to_precision(12)) + K(p) ** P.precision_absolute() * (r.randint(0, 9) + a * r.randint(0, 9))) for P, n in v])
+                  for v in data]
+        c = CohomologyGroup(new, ActionModule(D, act_integer_matrix))(data)
+        cl = CohomologyGroup(new, ActionModule(D, act_integer_matrix))(lifted)
+        oc = _padic.old_cohomology(old, D, lambda g, v: g.quaternion_rep.change_ring(K) * v)(data)
+        checked = 0
+        for _ in range(15):
+            w = random_word(r, ng, 5)
+            x, y = c.evaluate_word(w), cl.evaluate_word(w)
+            z = oc.evaluate(old(w))
+            self.assertEqual(sorted((str(P), n) for P, n in x), sorted((str(P), n) for P, n in z), (p, w))
+            count("p=%d evaluate = old" % p)
+            exact = list(y)
+            for P, n in x:
+                N = P.precision_absolute()
+                self.assertTrue(any((P - Q).add_bigoh(N) == 0 and n == m for Q, m in exact), (p, w, P, exact))
+                checked += 1
+                count("p=%d lift checks" % p)
+        self.assertGreater(checked, 10)
+
+    def test_p2(self):
+        self.run_prime(2)
+
+    def test_p3(self):
+        self.run_prime(3)
+
+    def test_p5(self):
+        self.run_prime(5)
+
+    def test_p7(self):
+        self.run_prime(7)
+
+    def test_inexact_zero_value_is_not_zero_point(self):
+        from darmonpoints.divisors import Divisors
+
+        lab, _, old, new = d1_pair(3)[0]
+        K = Qq(ZZ(9), 12, names="a")
+        D = Divisors(K)
+        ng = len(new.gens())
+        c = CohomologyGroup(new, ActionModule(D, act_integer_matrix))([D([(1, K(0).add_bigoh(3))])] + [D(0)] * (ng - 1))
+        P, n = next(iter(c.evaluate_word([1])))
+        self.assertEqual(P.precision_absolute(), 3)
+
+
+if __name__ == "__main__":
+    unittest.main()
