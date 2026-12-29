@@ -421,8 +421,10 @@ class TestPrimesAndPrecision(unittest.TestCase):
         ng = len(new.gens())
         a = K.gen()
 
+        N0 = r.randint(5, 10)  # one working precision for all points (director note 2026-12-29)
+
         def point():
-            return (K(r.randint(0, 50)) + a * r.randint(1, 50)).add_bigoh(r.randint(5, 10))
+            return (K(r.randint(0, 50)) + a * r.randint(1, 50)).add_bigoh(N0)
 
         data = [D([(r.choice([1, -1]), point()) for _ in range(2)]) for _ in range(ng)]
         lifted = [D([(n, K(P.lift_to_precision(12)) + K(p) ** P.precision_absolute() * (r.randint(0, 9) + a * r.randint(0, 9))) for P, n in v])
