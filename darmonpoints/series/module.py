@@ -294,37 +294,92 @@ def _valuation(x, p):
     return x.valuation()
 
 
-def _chart_matrix(M, c0, c1, p):
+def _scale_out_d(x, p, n):
+    # x / p^v with v = v_p(x[1, 1]) (the representative of the Moebius map of x whose d is a p-adic unit; v of
+    # either sign); x itself when v = 0 or d is an exact zero (check_admissible then decides); PrecisionError when
+    # n > 0 and d is zero to its precision (the scaling, hence the action, is not determined by the known digits)
+    d = x[1, 1]
+    P = d.parent()
+    if P is ZZ or P is QQ:
+        if d == 0:
+            return x
+        v = QQ(d).valuation(p)
+        return x.change_ring(QQ) / ZZ(p) ** v if v else x
+    if hasattr(P, "characteristic") and P.is_finite() and hasattr(d, "lift") and P.characteristic() > 0:
+        m = ZZ(P.characteristic())
+        N = m.valuation(p)
+        dl = ZZ(d.lift())
+        if N == 0:
+            return x
+        if dl % p**N == 0:
+            if n > 0:
+                raise PrecisionError("the lower right entry is zero modulo %s^%s: the scaling that makes it a unit "
+                                     "is not determined" % (p, N))
+            return x
+        v = dl.valuation(p)
+        if v <= 0:
+            return x
+        q = p**v
+        lifts = [ZZ(e.lift()) for e in x.list()]
+        if any(e % q for e in lifts):
+            raise ValueError("p divides denominator")
+        return Matrix(Zmod(m // q), 2, 2, [e // q for e in lifts])
+    if hasattr(d, "precision_absolute") and hasattr(P, "prime"):
+        if ZZ(P.prime()) != p or P.absolute_degree() != 1:
+            return x  # check_admissible raises TypeError (entries must lie in Q_p)
+        if d.is_zero():
+            if d.precision_absolute() != Infinity and n > 0:
+                raise PrecisionError("the lower right entry %s is zero to its precision: the scaling that makes it a "
+                                     "unit is not determined" % (d,))
+            return x
+        v = d.valuation()
+        if v == 0:
+            return x
+        try:
+            return x / ZZ(p) ** v if v > 0 else x * ZZ(p) ** (-v)
+        except (ZeroDivisionError, ArithmeticError, TypeError) as e:
+            raise ValueError("cannot divide the action matrix %s by %s^%s" % (x.list(), p, v)) from e
+    return x
+
+
+def _chart_matrix(M, c0, c1, p, n):
     r"""
     The matrix `x = P_1 M P_0^{-1}` of the action of ``M`` from the chart ``c0`` to the chart ``c1``, as a Moebius
-    map (review 3bi finding 3). It is computed as `P_1 M \operatorname{adj}(P_0)` (`= \det(P_0) P_1 M P_0^{-1}`),
-    divided by `\det P_0` when `\det P_0` is not a `p`-adic unit: a scalar does not change the Moebius map, but the
-    factor `\det P_0` of the adjugate makes `d` a non-unit for a chart such as ``ebar`` (`\det P = -p`), so that not
-    even the identity could act there. For unimodular charts `x` is `P_1 M \operatorname{adj}(P_0)` as before.
-    The division can make the entries non-integral (``check_admissible`` then raises ``ValueError``) or, for p-adic
-    entries, lower their absolute precision (``PrecisionError`` there if fewer than `n` digits are left).
+    map, in the representative whose lower right entry `d` is a `p`-adic unit when there is one (review 3bi finding
+    3 and its verify): `x` is computed as `P_1 M \operatorname{adj}(P_0)` (`= \det(P_0) P_1 M P_0^{-1}`) and then
+    divided by `p^{v}`, `v = v_p(d)` (of either sign: `p` in a denominator of ``M`` is allowed here). A scalar
+    does not change the Moebius map (module :mod:`~darmonpoints.series.moments`), and this is the only power of `p`
+    that can make `d` a unit, so ``M`` acts from ``c0`` to ``c1`` iff this representative is admissible. (Dividing
+    by `\det P_0` instead, as the first fix did, rejected admissible ``ebar -> e0`` actions; not dividing at all
+    rejected even the identity in ``ebar``.) If `v = 0` or `d` is an exact zero, `x` is returned as computed and
+    :func:`~darmonpoints.series.moments.check_admissible` decides (``ValueError``); if `d` is zero to its known
+    precision and `n > 0` the scaling is not determined: ``PrecisionError``. The division can make other entries
+    non-integral (``ValueError``) or, for p-adic or ``Zmod`` entries, lower their absolute precision by `v > 0`
+    (``PrecisionError`` in ``check_admissible`` if fewer than `n` digits are left). Only used between charts that are
+    not both the identity chart: in the chart ``e0`` alone the old rule applies (`d` must be a unit, no scaling, `p`
+    in a denominator raises), so ``p * M`` or ``M / p`` act in ``ebar`` but not in ``e0`` (open question for the
+    author, REVIEW_FIX "Verify fix round").
 
     EXAMPLES::
 
         sage: from darmonpoints.series.module import _chart_matrix
         sage: from darmonpoints.series.charts import standard_charts
-        sage: eb = standard_charts(None, 5)["ebar"]
-        sage: _chart_matrix(identity_matrix(ZZ, 2), eb, eb, 5)
-        [1 0]
-        [0 1]
-        sage: _chart_matrix(matrix(ZZ, 2, 2, [2, 1, 5, 3]), eb, eb, 5)
-        [3 1]
-        [5 2]
+        sage: ch = standard_charts(None, 5); e0, eb = ch["e0"], ch["ebar"]
+        sage: _chart_matrix(identity_matrix(ZZ, 2), eb, eb, 5, 3)
+        [-1  0]
+        [ 0 -1]
+        sage: _chart_matrix(matrix(ZZ, 2, 2, [2, 1, 5, 3]), eb, eb, 5, 3)
+        [-3 -1]
+        [-5 -2]
+        sage: _chart_matrix(matrix(ZZ, 2, 2, [1, 0, 1, 1]), eb, e0, 5, 3)      # d = -1 is a unit: no scaling
+        [ 0 -1]
+        [-5 -1]
+        sage: _chart_matrix(matrix(ZZ, 2, 2, [0, -1, 5, 0]), e0, eb, 5, 3)     # w_p: a scalar matrix
+        [ 1  0]
+        [ 0 -1]
     """
-    P0 = c0.matrix
-    x = c1.matrix * M * _adj(P0)
-    det0 = P0.determinant()
-    if _valuation(det0, p) != 0:
-        try:
-            x = x / det0
-        except (ZeroDivisionError, ArithmeticError, TypeError) as e:
-            raise ValueError("cannot divide the action matrix %s by det P0 = %s" % (x.list(), det0)) from e
-    return x
+    x = c1.matrix * M * _adj(c0.matrix)
+    return _scale_out_d(x, p, n)
 
 
 def _rebuild_module(cls, K, p, prec, kind, chart, weight, embed, maxsize):
@@ -982,7 +1037,7 @@ class SeriesModule:
         def compute():
             x = M
             if not (c0.matrix.is_one() and c1.matrix.is_one()):
-                x = _chart_matrix(M, c0, c1, self._p)
+                x = _chart_matrix(M, c0, c1, self._p, self._prec)
             abcd = check_admissible(x, self._p, self._prec)
             return filtered_matrix(abcd, self._p, self._prec)
 
@@ -1056,8 +1111,9 @@ class SeriesModule:
 
         Moments: push-forward along the Moebius map of `x = P_1 M P_0^{-1}` (`P_0`, `P_1` the matrices of the
         source and target charts; `x = M` in a single chart; computed as `P_1 M \operatorname{adj}(P_0)`, divided by
-        `\det P_0` when that is not a `p`-adic unit, e.g. for the chart ``ebar``), i.e. `(x\mu)_i = \sum_j A(x)_{ij}
-        \mu_j` with the filtered moment matrix `A(x)` (:mod:`~darmonpoints.series.moments`). `x` must be admissible
+        `p^{v_p(d)}` when the lower right entry `d` is not a unit, e.g. for the chart ``ebar``; see
+        ``_chart_matrix``), i.e. `(x\mu)_i = \sum_j A(x)_{ij} \mu_j` with the filtered moment matrix `A(x)`
+        (:mod:`~darmonpoints.series.moments`). `x` must be admissible
         (`d` a unit, `p | c`, `\det x` not an exact zero: ``ValueError`` otherwise, ``PrecisionError`` if it is known
         modulo less than `p^n`; see :func:`~darmonpoints.series.moments.check_admissible`). Precision: moment `i` of the result is certified modulo
         `p^{\min(n - i, \min_j(v(A_{ij}) + A_j))}` (`A_j` the precision of moment `j` of ``v``), which is the full

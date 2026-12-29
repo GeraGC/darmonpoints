@@ -1,0 +1,253 @@
+"""WP 3b part i, verify fix round (PLAN/stage3/3b/REVIEW_FIX.md, "Verify fix round"). Each test class fails on the
+code before its fix (V1-V3: module.py of a78f3f0; logs in PLAN/stage3/3b/verify_fix2/).
+
+V1. ebar -> e0: the chart matrix is scaled by p^v(d) (not by det P0), so admissible ebar -> e0 actions (c a unit)
+    are computed again (independent Dirac-mass oracle).
+V2. w_p and scalars: w_p acts in both directions between e0 and ebar; M and lambda M act alike between charts that
+    are not both e0 (e0 alone keeps the old rule: p I raises there).
+V3. p-adic and Zmod matrices on the chart path: equal to the integer matrix; d zero to its precision raises
+    PrecisionError; digits lost by the scaling raise PrecisionError; an exact zero d raises ValueError.
+"""
+import unittest
+
+import sage.all  # noqa: F401
+from sage.all import QQ, ZZ, Matrix, PowerSeriesRing, Qp, Zmod, identity_matrix
+
+from darmonpoints.core.errors import PrecisionError
+from darmonpoints.series.charts import Chart, ChartDomain, standard_charts
+from darmonpoints.series.moments import MomentModule
+
+from ._helpers import adj, count, dump_counts, moments_input, rand_admissible, rand_unit, random_moments, scaled, seeded
+
+
+def tearDownModule():
+    dump_counts("test_verify_fix_i")
+
+
+def _charts(p):
+    ch = standard_charts(None, p)
+    D = ChartDomain(p, included=((0, 0),))
+    return {
+        "e0": ch["e0"],
+        "ebar": ch["ebar"],
+        "T": Chart("T", Matrix(ZZ, 2, 2, [1, 1, 0, 1]), D),          # unimodular
+        "S": Chart("S", Matrix(ZZ, 2, 2, [1, 0, 0, p]), D),          # det p, d not a unit
+    }
+
+
+def _moebius(x, s):
+    a, b, c, d = x.list()
+    return (a * s + b) / (c * s + d)
+
+
+def _x_exact(M, c0, c1):
+    # P1 M P0^-1 over QQ (M exact)
+    return c1.matrix.change_ring(QQ) * M.change_ring(QQ) * c0.matrix.change_ring(QQ).inverse()
+
+
+def _oracle_x(M, c0, c1, p):
+    """The representative the action uses, computed independently: P1 M P0^-1 over QQ scaled by p^-v(d) between charts
+    that are not both the identity chart; M itself (no scaling: the old rule) in e0 alone. None if d = 0."""
+    if c0.matrix.is_one() and c1.matrix.is_one():
+        return M.change_ring(QQ)
+    x = _x_exact(M, c0, c1)
+    if x[1, 1] == 0:
+        return None
+    return x * QQ(p) ** (-x[1, 1].valuation(p))
+
+
+def _admissible(x, p, need_det=True):
+    # need_det=False: a lift of an inexact matrix may be singular (check_admissible: the action is defined for every
+    # lift of a matrix whose determinant is zero to its precision)
+    if x is None or (need_det and x.det() == 0):
+        return False
+    if any(e != 0 and e.valuation(p) < 0 for e in x.list()):
+        return False
+    a, b, c, d = x.list()
+    return d.valuation(p) == 0 and (c == 0 or c.valuation(p) >= 1)
+
+
+def _oracle_moments(x, mu, p, n):
+    """Moment i of x . mu = sum_{j <= n} [z^j] ((b + a z) / (d + c z))^i mu_j, exactly over QQ (for admissible x the
+    terms j > n vanish modulo p^(n - i)); independent of the moments code."""
+    R = PowerSeriesRing(QQ, "z", default_prec=n + 1)
+    z = R.gen()
+    a, b, c, d = x.list()
+    f = (b + a * z) / (d + c * z)
+    out, fi = [], R(1).add_bigoh(n + 1)
+    for _ in range(n + 1):
+        co = fi.padded_list(n + 1)
+        out.append(sum(co[j] * mu[j] for j in range(n + 1)))
+        fi = (fi * f).add_bigoh(n + 1)
+    return out
+
+
+def _agrees(r, ref, p):
+    # every answered digit of r equals ref (rational with p-unit denominators)
+    for rep, A, t in zip(r.list(), r.precisions(), ref):
+        diff = QQ(rep) - QQ(t)
+        if diff != 0 and diff.valuation(p) < A:
+            return False
+    return True
+
+
+class V1EbarToE0(unittest.TestCase):
+    def _check(self, p):
+        r = seeded("vfix_ebar_e0_p%s" % p)
+        ch = _charts(p)
+        e0, eb = ch["e0"], ch["ebar"]
+        # the verify example
+        n = 4
+        W = MomentModule(p, n + 1, chart=eb)
+        M = Matrix(ZZ, 2, 2, [1, 0, 1, 1])
+        s = ZZ(3)
+        w = W([s**k for k in range(n + 1)])
+        got = W.act(M, w, to_chart=e0)
+        t1 = _moebius(_x_exact(M, eb, e0), s)
+        self.assertEqual(got.chart, e0)
+        self.assertTrue(_agrees(got, [t1**i for i in range(n + 1)], p))
+        self.assertEqual(list(got.precisions()), list(range(n, -1, -1)))
+        checks = 1
+        for _ in range(scaled(40)):
+            n = r.choice([1, 2, 3, 5, 6])
+            W = MomentModule(p, n + 1, chart=eb)
+            N = p ** (n + 2)
+            while True:
+                a, b, d = (ZZ(r.randrange(-N, N)) for _ in range(3))
+                c = rand_unit(r, p, N) * r.choice([1, -1])
+                M = Matrix(ZZ, 2, 2, [a, b, c, d])
+                if M.det() != 0:
+                    break
+            # a combination of Dirac masses at chart points s_k of ebar (t in Z_p)
+            pts = [(ZZ(r.randrange(-50, 50)), ZZ(r.randrange(p**n + 1))) for _ in range(r.randint(1, 3))]
+            mu = [sum(wk * sk**j for wk, sk in pts) for j in range(n + 1)]
+            got = W.act(M, W(mu), to_chart=e0)
+            x = _x_exact(M, eb, e0)
+            ref = [sum(wk * _moebius(x, sk) ** i for wk, sk in pts) for i in range(n + 1)]
+            self.assertEqual(got.chart, e0)
+            self.assertTrue(_agrees(got, ref, p), (p, n, M.list(), pts, got.list()))
+            self.assertEqual(list(got.precisions()), list(range(n, -1, -1)))
+            # left action across the charts: (h g) from ebar to ebar = h (e0 -> ebar) after g (ebar -> e0), when h
+            # acts from e0 to ebar (h = w_p g', g' admissible in e0)
+            g1 = rand_admissible(r, p, n, "int")
+            h = Matrix(ZZ, 2, 2, [0, -1, p, 0]) * g1
+            back = W.act(h, got, to_chart=eb)
+            direct = W.act(h * M, W(mu))
+            self.assertEqual((back.chart, list(back.precisions())), (eb, list(direct.precisions())))
+            self.assertTrue(_agrees(back, direct.list(), p), (back, direct))
+            checks += 3
+        count("vfix.ebar_to_e0", checks)
+
+    def test_p2(self):
+        self._check(2)
+
+    def test_p3(self):
+        self._check(3)
+
+    def test_p5(self):
+        self._check(5)
+
+    def test_p7(self):
+        self._check(7)
+
+
+class V2WpAndScalars(unittest.TestCase):
+    def _check(self, p):
+        r = seeded("vfix_wp_scalars_p%s" % p)
+        ch = _charts(p)
+        e0, eb = ch["e0"], ch["ebar"]
+        wp = Matrix(ZZ, 2, 2, [0, -1, p, 0])
+        checks = 0
+        for _ in range(scaled(10)):
+            n = r.choice([1, 3, 4, 6])
+            V, W = MomentModule(p, n + 1), MomentModule(p, n + 1, chart=eb)
+            reps, _ = random_moments(r, p, n)
+            sign = [(-1) ** k * reps[k] for k in range(n + 1)]
+            # w_p: z -> -1/(p z) is t -> -t from e0 to ebar and from ebar to e0
+            for S, tgt in ((V, eb), (W, e0)):
+                got = S.act(wp, S(reps), to_chart=tgt)
+                self.assertEqual((got.chart, list(got.precisions())), (tgt, list(range(n, -1, -1))))
+                self.assertTrue(_agrees(got, sign, p), (p, n, got.list(), sign))
+            # scalars: lambda M acts as M between charts that are not both e0
+            for c0, c1 in ((eb, eb), (eb, e0), (e0, eb), (ch["T"], eb), (ch["S"], ch["T"])):
+                S = MomentModule(p, n + 1, chart=c0)
+                g = rand_admissible(r, p, n, "int")
+                # M with P1 M P0^-1 = g up to scalars: adj(P1) g P0
+                M = adj(c1.matrix) * g * c0.matrix
+                v = S(reps)
+                ref = S.act(M, v, to_chart=c1)
+                for lam in (ZZ(p), ZZ(p) ** 2, QQ(1) / p, ZZ(-1), rand_unit(r, p, p**n)):
+                    self.assertEqual(S.act(lam * M, v, to_chart=c1), ref, (c0.name, c1.name, lam))
+                checks += 5
+            # e0 alone keeps the old rule (d must be a unit): p I raises
+            with self.assertRaises(ValueError):
+                V.act(p * identity_matrix(ZZ, 2), V(reps))
+            checks += 3
+        count("vfix.wp_scalars", checks)
+
+    def test_p2(self):
+        self._check(2)
+
+    def test_p3(self):
+        self._check(3)
+
+    def test_p5(self):
+        self._check(5)
+
+    def test_p7(self):
+        self._check(7)
+
+
+class V3PadicZmodOnCharts(unittest.TestCase):
+    def _check(self, p):
+        r = seeded("vfix_padic_zmod_p%s" % p)
+        ch = _charts(p)
+        e0, eb = ch["e0"], ch["ebar"]
+        checks = 0
+        for _ in range(scaled(10)):
+            n = r.choice([2, 3, 5])
+            W = MomentModule(p, n + 1, chart=eb)
+            reps, _ = random_moments(r, p, n)
+            w = W(reps)
+            g = rand_admissible(r, p, n, "int", det_p=False)
+            ref = W.act(g, w)
+            # ebar -> ebar: x = P g adj(P) = [[-p d, -c], [-p^2 b, -p a]] (a a unit) is scaled by p; the entry -c/p
+            # keeps n digits iff c has n + 1
+            k = 1
+            K = Qp(p, n + 20)
+            gK = Matrix(K, 2, 2, [K(e).add_bigoh(n + k) for e in g.list()])
+            self.assertEqual(W.act(gK, w), ref)
+            gZ = Matrix(Zmod(p ** (n + k) * 7 if p != 7 else p ** (n + k) * 11), 2, 2, g.list())
+            self.assertEqual(W.act(gZ, w), ref)
+            # one digit fewer: not enough digits after the scaling
+            with self.assertRaises(PrecisionError):
+                W.act(Matrix(K, 2, 2, [K(e).add_bigoh(n + k - 1) for e in g.list()]), w)
+            with self.assertRaises(PrecisionError):
+                W.act(Matrix(Zmod(p ** (n + k - 1)), 2, 2, g.list()), w)
+            # d zero to its precision (a = O(p^A)): the scaling is not determined
+            gz = Matrix(K, 2, 2, [K(0).add_bigoh(n + 2), K(g[0, 1]), K(g[1, 0]), K(g[1, 1])])
+            with self.assertRaises(PrecisionError):
+                W.act(gz, w)
+            with self.assertRaises(PrecisionError):
+                W.act(Matrix(Zmod(p ** (n + 2)), 2, 2, [0, g[0, 1], g[1, 0], g[1, 1]]), w)
+            # an exact zero d: no scaling can help (ebar -> e0 with c = 0)
+            with self.assertRaises(ValueError):
+                W.act(Matrix(ZZ, 2, 2, [1, 2, 0, 1]), w, to_chart=e0)
+            checks += 7
+        count("vfix.padic_zmod", checks)
+
+    def test_p2(self):
+        self._check(2)
+
+    def test_p3(self):
+        self._check(3)
+
+    def test_p5(self):
+        self._check(5)
+
+    def test_p7(self):
+        self._check(7)
+
+
+if __name__ == "__main__":
+    unittest.main()
