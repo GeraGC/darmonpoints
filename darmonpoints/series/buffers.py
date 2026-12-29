@@ -111,27 +111,82 @@ class KernelLayout:
 
     @property
     def K(self):
-        r"""The field (its fraction field if a ring was given)."""
+        r"""
+        The field (its fraction field if a ring was given).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.buffers import KernelLayout
+            sage: KernelLayout(Zp(5, 10)).K
+            5-adic Field with capped relative precision 10
+        """
         return self._K
 
     @property
     def p(self):
+        r"""
+        The prime.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.buffers import KernelLayout
+            sage: KernelLayout(Qq(49, 20, names='a')).p
+            7
+        """
         return self._p
 
     @property
     def dK(self):
+        r"""
+        The number of coordinates of a point: 1 for `\QQ_p`, 2 for an unramified quadratic field.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.buffers import KernelLayout
+            sage: KernelLayout(Qp(7, 20)).dK, KernelLayout(Qq(49, 20, names='a')).dK
+            (1, 2)
+        """
         return self._dK
 
     @property
     def t0(self):
+        r"""
+        The constant `t_0` of `g^2 = t_1 g + t_0` (0 for `\QQ_p`).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.buffers import KernelLayout
+            sage: K = Qp(7, 10); L = KernelLayout(K.extension(QQ['x']([-1, -1, 1]).change_ring(K), names='g'))
+            sage: L.t0, KernelLayout(K).t0
+            (1, 0)
+        """
         return self._t0
 
     @property
     def t1(self):
+        r"""
+        The coefficient `t_1` of `g^2 = t_1 g + t_0` (0 for `\QQ_p`).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.buffers import KernelLayout
+            sage: K = Qp(7, 10); L = KernelLayout(K.extension(QQ['x']([-1, -1, 1]).change_ring(K), names='g'))
+            sage: L.t1, KernelLayout(K.extension(QQ['x']([-3, 0, 1]).change_ring(K), names='g')).t1
+            (1, 0)
+        """
         return self._t1
 
     @property
     def kind(self):
+        r"""
+        ``"Qp"`` or ``"unramified"``.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.buffers import KernelLayout
+            sage: KernelLayout(Qp(7, 20)).kind, KernelLayout(Qq(49, 20, names='a')).kind
+            ('Qp', 'unramified')
+        """
         return self._kind
 
     def __eq__(self, other):

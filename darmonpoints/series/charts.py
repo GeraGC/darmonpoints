@@ -231,18 +231,55 @@ class ChartDomain:
 
     @property
     def p(self):
+        r"""
+        The prime.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.charts import ChartDomain
+            sage: ChartDomain(7).p
+            7
+        """
         return self._p
 
     @property
     def included(self):
+        r"""
+        The tuple of the balls ``(center, radius_val)`` whose union is the domain before removals, or ``None``
+        (all of `K`).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.charts import ChartDomain
+            sage: ChartDomain(5, included=((0, 1),)).included, ChartDomain(5).included is None
+            (((0, 1),), True)
+        """
         return self._inc
 
     @property
     def removed(self):
+        r"""
+        The tuple of the removed balls ``(center, radius_val)``.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.charts import ChartDomain
+            sage: ChartDomain.standard_affinoid(3).removed
+            ((0, 1), (1, 1), (2, 1))
+        """
         return self._rem
 
     @property
     def infinity(self):
+        r"""
+        Whether `\infty` belongs to the domain.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.charts import ChartDomain
+            sage: ChartDomain(5, removed=((0, 0),), infinity=True).infinity, ChartDomain(5).infinity
+            (True, False)
+        """
         return self._inf
 
     def contains(self, x):
@@ -339,25 +376,70 @@ class Chart:
 
     @property
     def name(self):
+        r"""
+        The name of the chart.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.charts import standard_charts
+            sage: standard_charts(None, 5)["ebar"].name
+            'ebar'
+        """
         return self._name
 
     @property
     def matrix(self):
-        r"""The parameter matrix (immutable)."""
+        r"""
+        The parameter matrix (immutable).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.charts import standard_charts
+            sage: P = standard_charts(None, 5)["ebar"].matrix; P, P.is_immutable()
+            (
+            [0 1]
+            [5 0], True
+            )
+        """
         return self._matrix
 
     @property
     def domain(self):
+        r"""
+        The convergence domain (a :class:`ChartDomain`).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.charts import standard_charts
+            sage: standard_charts(None, 5)["ebar"].domain
+            ChartDomain(K - B(0, 0) + {oo})
+        """
         return self._domain
 
     @property
     def edge_class(self):
+        r"""
+        The oriented-edge class: ``"E0"``, ``"E1"`` or ``None``.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.charts import standard_charts
+            sage: ch = standard_charts(None, 5); ch["e0"].edge_class, ch["ebar"].edge_class
+            ('E0', 'E1')
+        """
         return self._edge
 
     def contains(self, x):
         r"""
         Whether the point ``x`` lies in the convergence domain (see :meth:`ChartDomain.contains`; ``PrecisionError``
         if its digits do not decide).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.charts import standard_charts
+            sage: K = Qp(5, 10); eb = standard_charts(K, 5)["ebar"]
+            sage: eb.contains(K(1)/5), eb.contains(K(1)), eb.contains(Infinity)
+            (True, False, True)
         """
         return self._domain.contains(x)
 

@@ -297,5 +297,34 @@ class F5InputEdgeCases(unittest.TestCase):
         count("edge.embed", 10)
 
 
+class F6DoctestCoverage(unittest.TestCase):
+    def test_every_public_function_has_a_doctest(self):
+        import darmonpoints.series as S
+
+        d = os.path.dirname(S.__file__)
+        missing = []
+        total = 0
+        for fn in sorted(os.listdir(d)):
+            if not fn.endswith(".py"):
+                continue
+            with open(os.path.join(d, fn)) as f:
+                tree = ast.parse(f.read())
+
+            def visit(body, prefix):
+                nonlocal total
+                for node in body:
+                    if isinstance(node, ast.ClassDef) and not node.name.startswith("_"):
+                        visit(node.body, prefix + node.name + ".")
+                    elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and not node.name.startswith("_"):
+                        total += 1
+                        if "EXAMPLES" not in (ast.get_docstring(node) or ""):
+                            missing.append(fn + ":" + prefix + node.name)
+
+            visit(tree.body, "")
+        self.assertGreater(total, 100)
+        self.assertEqual(missing, [])
+        count("doctest_coverage.public_functions", total)
+
+
 if __name__ == "__main__":
     unittest.main()
