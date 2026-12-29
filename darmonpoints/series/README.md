@@ -23,7 +23,9 @@ pickling, the coefficient-module protocol), `moments`. Part ii adds `mer` and th
   vector of depth `n + 1` has moment `m` known modulo `p^(n - m)` at most (the filtration); every element records its
   certified precision per coefficient (`precisions()`), and every public function states its guarantee in its
   docstring. Inputs known to fewer digits than a function needs raise `core.errors.PrecisionError`; an inexact zero is
-  never treated as an exact zero; buffers never pad unknown digits with zeros.
+  never treated as an exact zero; buffers never pad unknown digits with zeros, and a series known modulo `t^k` with
+  `k < prec` (a Sage power series with `O(t^k)`, a shorter `TruncatedSeries`) raises `PrecisionError` instead of
+  being padded with exact zeros (review 3bii).
 - **Actions are left actions** (S2_COMMON). `SeriesModule.act(g, v)` / `SeriesElement.act(g)`: `g` a 2x2 matrix, or a
   group element mapped by the module's `embed`. Moments: push-forward along `z -> (az + b)/(cz + d)` (the old `OCVn`
   convention, `x.list() = (a, b, c, d)`), certified for admissible matrices (`d` a unit, `p | c`, `det != 0`), between

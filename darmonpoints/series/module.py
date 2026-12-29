@@ -72,6 +72,8 @@ __all__ = ["KINDS", "ActionCache", "CacheKeys", "SeriesModule", "SeriesElement"]
 KINDS = ("moments", "log", "dlog", "mer")
 _WEIGHT = MappingProxyType({"moments": 0, "log": 0, "dlog": 2, "mer": 0})
 _MOMENTS_ONLY = "this operation exists for the moments kind only, not for %r"
+_SHORT_SERIES = ("the series is known modulo t^%s only, the module needs t^%s: unknown coefficients are never taken as "
+                 "zeros (truncate the series to a module of smaller prec, or pass the known polynomial as a list)")
 _DEFAULT = "default"
 
 
@@ -670,10 +672,13 @@ class SeriesModule:
         The element of this module given by ``data`` in the chart ``chart`` (default: the module's chart).
 
         Kinds ``"mer"``, ``"log"``, ``"dlog"``: ``data`` is a list of coefficients (elements of `K`, integers,
-        rationals; missing ones up to ``prec`` are exact zeros, extra ones are dropped), a
-        :class:`~darmonpoints.padic.truncated.TruncatedSeries` over `K`, a Sage power series or polynomial, an
-        element of a module of the same kind and field with ``prec`` at least this one (truncated; transported if it
-        is in another chart), or a divisor (an iterable of ``(point, multiplicity)`` pairs: :meth:`from_divisor`).
+        rationals; a list is a polynomial: missing ones up to ``prec`` are exact zeros, extra ones are dropped), a
+        :class:`~darmonpoints.padic.truncated.TruncatedSeries` over `K` of `t`-adic precision at least ``prec``, a
+        Sage polynomial or power series (of precision at least ``prec``), an element of a module of the same kind and
+        field with ``prec`` at least this one (truncated; transported if it is in another chart), or a divisor (an
+        iterable of ``(point, multiplicity)`` pairs: :meth:`from_divisor`). A series known modulo `t^k` with
+        `k <` ``prec`` raises ``PrecisionError``: its coefficients `k, \ldots,` ``prec`` `- 1` are unknown and are
+        never taken as zeros.
         ``"mer"``: divided by its constant term (certified; ``ValueError`` if that is an exact zero,
         ``PrecisionError`` if it is zero to its precision), as the old constructor; ``"log"``: the constant term must be
         zero to its precision (``ValueError`` otherwise) and becomes an exact 0. ``tail``: a
@@ -709,6 +714,14 @@ class SeriesModule:
             Traceback (most recent call last):
             ...
             ValueError: negative valuation
+            sage: from darmonpoints.series.module import SeriesModule
+            sage: M = SeriesModule(Qp(5, 10), 5, 4, "mer"); t = PowerSeriesRing(Qp(5, 10), "t").gen()
+            sage: M(1 + 5*t + O(t^2))
+            Traceback (most recent call last):
+            ...
+            PrecisionError: the series is known modulo t^2 only, the module needs t^4: ...
+            sage: M(1 + 5*t + 25*t^2 + O(t^5)).precisions(), M(1 + 5*t).precisions()
+            ([+Infinity, 11, 12, +Infinity], [+Infinity, 11, +Infinity, +Infinity])
         """
         if self._kind != "moments":
             return self._series_call(data, chart, tail, exact_poly)
@@ -1248,9 +1261,15 @@ class SeriesModule:
         if isinstance(data, TruncatedSeries):
             if data.base_ring() is not K and _field_data(data.base_ring()) != self._field_data:
                 raise ValueError("the series is over another field")
+            if data.prec() < n:
+                raise PrecisionError(_SHORT_SERIES % (data.prec(), n))
             coeffs = data.coefficients()
         elif hasattr(data, "padded_list") and hasattr(data, "parent"):
-            coeffs = list(data.padded_list(n))
+            # a Sage power series known modulo t^k: the coefficients k .. n - 1 are unknown, never exact zeros
+            k = data.prec() if hasattr(data, "prec") else Infinity
+            if k != Infinity and k < n:
+                raise PrecisionError(_SHORT_SERIES % (k, n))
+            coeffs = list(data.list()) if k == Infinity else list(data.padded_list(max(n, k)))
         else:
             try:
                 items = list(data)
