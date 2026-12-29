@@ -12,10 +12,12 @@ thread pool (a kernel call with more than one thread, or an old ``darmonpoints.m
 inherits the pool without its threads and deadlocks in ``flint_set_num_threads`` (seen 2026-12-29 on a01). Tests that
 use threads are therefore ``isolated`` too, and the others pass ``KernelContext(1)``.
 """
+import functools
 import json
 import os
 import random
 import sys
+import unittest
 
 import sage.all  # noqa: F401
 from sage.all import QQ, ZZ, Infinity, Matrix, Qp, set_random_seed
@@ -23,7 +25,7 @@ from sage.all import QQ, ZZ, Infinity, Matrix, Qp, set_random_seed
 from ..groups._helpers import STORE, require_store  # noqa: F401
 from ..padic._helpers import field, least_nonresidue  # noqa: F401
 from ..sgroups._helpers import PRIMES as LEVELS_BY_PRIME  # noqa: F401
-from ..sgroups._helpers import isolated, label, old_group  # noqa: F401
+from ..sgroups._helpers import label, old_group  # noqa: F401
 
 COUNTS = {}
 SARITH_LEVELS = [(3, 10, 1), (3, 10, 7), (3, 14, 5), (5, 14, 3), (5, 6, 1), (5, 6, 7), (7, 6, 5)]
@@ -138,3 +140,56 @@ def moments_input(p, n, reps, precs):
     for m, (r, A) in enumerate(zip(reps, precs)):
         out.append(r if A >= n - m else K(r).add_bigoh(A))
     return out
+
+
+def isolated(cls):
+    """Class decorator: run every ``test_*`` method in a forked child process (the pattern of
+    ``tests/sgroups/_helpers.isolated``; the child's counts are merged into this module's ``COUNTS``)."""
+
+    def wrap(fn):
+        @functools.wraps(fn)
+        def runner(self):
+            import multiprocessing
+            import traceback
+
+            mp = multiprocessing.get_context("fork")
+            recv, send = mp.Pipe(duplex=False)
+
+            def child():
+                try:
+                    fn(self)
+                    msg = ("ok", dict(COUNTS))
+                except unittest.SkipTest as e:
+                    msg = ("skip", str(e))
+                except BaseException:  # noqa: BLE001
+                    msg = ("fail", traceback.format_exc())
+                try:
+                    send.send(msg)
+                finally:
+                    send.close()
+                    os._exit(0)
+
+            proc = mp.Process(target=child)
+            proc.start()
+            send.close()
+            try:
+                msg = recv.recv()
+            except EOFError:
+                proc.join()
+                self.fail("the test process died (exit code %s)" % proc.exitcode)
+            proc.join()
+            kind, payload = msg
+            if kind == "ok":
+                for k, v in payload.items():
+                    COUNTS[k] = max(COUNTS.get(k, 0), v)
+            elif kind == "skip":
+                self.skipTest(payload)
+            else:
+                self.fail("in the forked test process:\n" + payload)
+
+        return runner
+
+    for name in list(vars(cls)):
+        if name.startswith("test_") and callable(getattr(cls, name)):
+            setattr(cls, name, wrap(getattr(cls, name)))
+    return cls

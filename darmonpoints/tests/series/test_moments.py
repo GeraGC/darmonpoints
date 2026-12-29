@@ -304,6 +304,69 @@ class TestActLiftP7(_ActLift, unittest.TestCase):
     P = 7
 
 
+class _OtherLifts:
+    """Lift tests of the other operations with a claimed precision: combine, power, scale (p-adic scalar known to fewer
+    digits), evaluate_at_poly. Each inexact input is replaced by exact completions; every claimed digit must agree."""
+
+    P = None
+
+    def test_lifts(self):
+        p = self.P
+        r = seeded("other_lifts_p%s" % p)
+        K = Qp(p, 60)
+        R = PolynomialRing(QQ, "x")
+        stats = dict(answered=0, checked=0, unsound=0)
+        for _ in range(scaled(80)):
+            depth = r.choice([2, 4, 7, 12])
+            n = depth - 1
+            V = MomentModule(p, depth)
+            a, pa = random_moments(r, p, n, full=r.random() < 0.5)
+            b, pb = random_moments(r, p, n, full=r.random() < 0.5)
+            x, y = V(moments_input(p, n, a, pa)), V(moments_input(p, n, b, pb))
+            k = r.choice([0, 1, -1, p, -p**2, r.randint(-100, 100)])
+            s = K(r.randrange(1, p**n)).add_bigoh(r.randint(0, n))
+            P = R([r.randint(-9, 9) for _ in range(r.randint(1, depth))])
+            res = dict(comb=x + y, pow=k * x, scale=x.scale(s), ev=x.evaluate_at_poly(P) if P != 0 else None)
+            stats["answered"] += 1
+            for _ in range(4):
+                al = [(a[m] % p**pa[m]) + p**pa[m] * ZZ(r.randrange(p**(n + 3))) for m in range(depth)]
+                bl = [(b[m] % p**pb[m]) + p**pb[m] * ZZ(r.randrange(p**(n + 3))) for m in range(depth)]
+                sl = ZZ(s.lift()) + p**s.precision_absolute() * ZZ(r.randrange(p**4))
+                exact = dict(comb=[u + v for u, v in zip(al, bl)], pow=[k * u for u in al], scale=[sl * u for u in al])
+                for key in ("comb", "pow", "scale"):
+                    w = res[key]
+                    for m in range(depth):
+                        stats["checked"] += 1
+                        if (w[m] - exact[key][m]) % p**w.precisions()[m]:
+                            stats["unsound"] += 1
+                if res["ev"] is not None:
+                    ev = res["ev"]
+                    true = sum(al[i] * P[i] for i in range(min(P.degree() + 1, depth)))
+                    stats["checked"] += 1
+                    if (ev - true).add_bigoh(ev.precision_absolute()) != 0:
+                        stats["unsound"] += 1
+        for kk, vv in stats.items():
+            count("other_lifts." + kk, vv)
+        self.assertEqual(stats["unsound"], 0)
+        self.assertGreater(stats["checked"], 0)
+
+
+class TestOtherLiftsP2(_OtherLifts, unittest.TestCase):
+    P = 2
+
+
+class TestOtherLiftsP3(_OtherLifts, unittest.TestCase):
+    P = 3
+
+
+class TestOtherLiftsP5(_OtherLifts, unittest.TestCase):
+    P = 5
+
+
+class TestOtherLiftsP7(_OtherLifts, unittest.TestCase):
+    P = 7
+
+
 class TestFiltrationEquality(unittest.TestCase):
     """Equality compares moment m modulo p^(n-m) (deviation from the old unfiltered comparison); not transitive, hash by
     module."""
