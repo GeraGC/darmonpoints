@@ -20,6 +20,9 @@ A group `G` needs: `gens()`, `gen(i)`, `get_relation_words()`, `G(x)`, `G.one()`
 | `to_work(v)`, `act_work(g, w)`, `reduce_work(w)`, `from_work(w)` | composable modules only (all four; the kernel does no `hasattr` probing). Defaults in the base class: identity, `act`, identity, identity |
 | `base_ring()`, `rank()`, `to_vector(v)`, `from_vector(list)`, `basis()`, `action_matrix(g)` | finite free only; `act(g, v) = action_matrix(g) * v`; a homomorphism, checked on the relators |
 
+`H^1` and `H_1` (`space`, `gen`, `Cocycle.vector` / `is_zero`) need a base ring `ZZ` or a field; other exact rings
+(`Zmod(4)`) raise `NotImplementedError` there, while evaluation and `fox_gradient` work over them.
+
 Values use `+`, `-`, unary `-`, `int * v`. Classes: `TrivialModule`, `MatrixModule(R, n, matrix_of)`,
 `ActionModule(V, act)` (not composable, not exact).
 `MatrixModule` is composable only over an exact ring; `TrivialModule` always (no matrix is applied). A composable Horner step is `val + act_work(g, ans)`, then
@@ -45,6 +48,8 @@ result is that of the old code on the same input.
   different one.
 * Known old behaviour, ported: stored and D = 1 presentations have a generator equal to +-1 whose only relator is
   `[k,k]`, so `G^ab` has an extra `Z/2` (free rank and `dim H^1(ZZ)` unaffected).
+* Known old behaviour, ported: `is_zero` of zero `OCVn` and meromorphic values is `False` (those classes define only the
+  Python 2 `__nonzero__`), so `== 0` and `check_cocycle_property` with the default test answer `False` on them.
 * Groups and homology objects compare by identity. `Cocycle` / `HomologyClass` compare value lists (`== 0`: all zero);
   hash from the values only (inexact: from their number).
 * `Cocycle["key"]` is a per-object attribute dictionary: ignored by arithmetic, `==`, hash; kept by pickle.

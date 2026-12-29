@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 import sage.all  # noqa: F401
-from sage.all import QQ, ZZ, Qq, dumps, identity_matrix, loads, vector
+from sage.all import GF, QQ, ZZ, Qp, Qq, Zmod, Zp, dumps, identity_matrix, loads, vector
 
 from darmonpoints.coh.actions import ActionModule, MatrixModule, TrivialModule, copy_value
 from darmonpoints.coh.cocycle import Cocycle, word_terms
@@ -542,6 +542,129 @@ class NoClearCache:
 
     def action_matrix(self, g):
         return identity_matrix(ZZ, 1)
+
+
+class BorrowingModule(TrivialModule):
+    """``coerce`` hands back the caller's vector itself (allowed by the protocol), so ``coh`` must copy."""
+
+    def coerce(self, x):
+        return x if getattr(x, "parent", None) is not None and x.parent() is self._F else TrivialModule.coerce(self, x)
+
+
+def _dual(V):
+    return MatrixModule(V.base_ring(), V.rank(), lambda g: V.action_matrix(g**-1).transpose())
+
+
+class TestVerifyFix(unittest.TestCase):
+    """Findings of the verification of the review fixes."""
+
+    def test_homology_class_values_are_copies(self):
+        lab, p, old, new = level_pair((5, 6, 1))[0]
+        V = BorrowingModule(ZZ, 2)
+        data = [V.zero().__copy__() for _ in new.gens()]
+        h = HomologyGroup(new, V)(data)
+        data[0][0] = 7
+        self.assertEqual(h.values()[0], V.zero(), "constructor")
+        x = h.values()[1]
+        x[0] = 9
+        self.assertEqual(h.values()[1], V.zero(), "values()")
+
+    def _field_groups(self):
+        fu = {l: new for l, p, old, new in fuchsian_groups()}
+        out = [(l, fu[l]) for l in ("fuchsian EO_10_1", "fuchsian EO_6_1", "fuchsian EO_10_3", "fuchsian EO_6_5", "fuchsian EO_6_7") if l in fu]
+        return out + [(l, new) for l, p, old, new in level_pair((3, 10, 1))]
+
+    def run_field(self, R):
+        p = R.characteristic()
+        for lab, G in self._field_groups():
+            inv = Abelianization(G).abelian_invariants()
+            n, m = nontrivial_data(lab, G)
+            for name, V in (("triv", TrivialModule(R, 1)), ("adjoint", MatrixModule(R, n, m))):
+                H = CohomologyGroup(G, V)
+                d = H.dimension()
+                if name == "triv":  # Hom(G^ab, R)
+                    self.assertEqual(d, len([o for o in inv if o == 0 or (p and o % p == 0)]), (lab, R))
+                self.assertEqual(d, HomologyGroup(G, _dual(V)).rank(), (lab, R, name))
+                gens = H.gens()
+                self.assertEqual(len(gens), d)
+                for i, c in enumerate(gens):
+                    self.assertTrue(c.check_cocycle_property(), (lab, R, name, i))
+                    self.assertEqual(c.vector(), H.space().gen(i), (lab, R, name, i))
+                    self.assertFalse(c.is_zero())
+                A = HomologyGroup(G, V)
+                for i, h in enumerate(A.gens()):
+                    self.assertEqual(h.vector(), A.space().gen(i), (lab, R, name, i))
+                count("field %s" % R, d)
+
+    def test_field_p2(self):
+        self.run_field(GF(2))
+
+    def test_field_p3(self):
+        self.run_field(GF(3))
+
+    def test_field_QQ(self):
+        self.run_field(QQ)
+
+    def test_non_field_ring_raises(self):
+        lab, p, old, new = level_pair((3, 10, 1))[1]
+        r = rng(331)
+        ng = len(new.gens())
+        for N in (4, 9):
+            V = TrivialModule(Zmod(N), 2)
+            data = [[r.randint(-50, 50), r.randint(-50, 50)] for _ in range(ng)]
+            c = CohomologyGroup(new, V)(data)
+            z = CohomologyGroup(new, TrivialModule(ZZ, 2))(data)
+            for _ in range(30):  # evaluation needs no space()
+                w = random_word(r, ng, 8)
+                self.assertEqual(list(c.evaluate_word(w)), [V.base_ring()(x) for x in z.evaluate_word(w)], (N, w))
+            for f in (CohomologyGroup(new, V).space, HomologyGroup(new, V).space, c.is_zero, lambda: CohomologyGroup(new, V).gen(0)):
+                with self.assertRaisesRegex(NotImplementedError, "ZZ or a field"):
+                    f()
+
+    def run_padic(self, p):
+        """Random lift oracle: the exact values of any lifts of the inputs agree to the claimed precision."""
+        r = rng(970 + p)
+        for lab, G in self._field_groups():
+            n, m = nontrivial_data(lab, G)
+            ng = len(G.gens())
+            for K in (Zp(p, 12), Qp(p, 12)):
+                V = MatrixModule(K, n, m)
+                precs = [[r.randint(2, 9) for _ in range(n)] for _ in range(ng)]
+                exact = [[ZZ(r.randint(-10**6, 10**6)) * p ** r.randint(0, 3) for _ in range(n)] for _ in range(ng)]
+                data = [[K(x).add_bigoh(k) for x, k in zip(a, b)] for a, b in zip(exact, precs)]
+                lifts = [[x + p**k * r.randint(-50, 50) for x, k in zip(a, b)] for a, b in zip(exact, precs)]
+                c = CohomologyGroup(G, V)(data)
+                e = CohomologyGroup(G, MatrixModule(ZZ, n, m))(lifts)
+                for t in range(12):
+                    w = random_word(r, ng, 8)
+                    g = G.gen(r.randrange(ng)) if t % 2 else None
+                    if not w:
+                        continue
+                    for a, b in zip(c.evaluate_word(w, left_act_by=g), e.evaluate_word(w, left_act_by=g)):
+                        self.assertGreaterEqual((a - K(b)).valuation(), a.precision_absolute(), (lab, p, w))
+                        count("p=%d module lift checks" % p)
+                s = c + c - c
+                for u, v in zip(s.values(), data):
+                    self.assertEqual([a.precision_absolute() for a in u], [a.precision_absolute() for a in v])
+
+    def test_padic_module_p2(self):
+        self.run_padic(2)
+
+    def test_padic_module_p3(self):
+        self.run_padic(3)
+
+    def test_is_zero_of_zero_values_as_old(self):
+        """Pre-existing: ``is_zero`` of zero ``OCVn`` / meromorphic values is False (they define only ``__nonzero__``)."""
+        from darmonpoints.meromorphic import MeromorphicFunctions
+        from darmonpoints.ocmodule import OCVn
+
+        K = _padic.field(3)
+        Mer = MeromorphicFunctions(K, ZZ(3), 8)
+        for V, v in ((OCVn(3, 6), OCVn(3, 6)(list(range(1, 7)))), (Mer, _padic.mer_values("x", K, 3, 1)[1][0])):
+            A = ActionModule(V, _trivial)
+            for z in (v - v, A.zero()):
+                self.assertEqual(A.is_zero(z), z.is_zero())
+                self.assertFalse(A.is_zero(z))
 
 
 class TestReviewFix(unittest.TestCase):

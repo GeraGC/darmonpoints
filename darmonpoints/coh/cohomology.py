@@ -9,6 +9,7 @@ identical (this fixes the signs of eigenclasses).
 from sage.matrix.constructor import Matrix, block_matrix
 from sage.matrix.matrix_space import MatrixSpace
 from sage.rings.integer import Integer
+from sage.rings.integer_ring import ZZ
 
 from .actions import copy_value
 from .cocycle import Cocycle, _element, _is_int_zero, word_terms
@@ -17,6 +18,16 @@ from .cocycle import Cocycle, _element, _is_int_zero, word_terms
 def _require_free(V):
     if not (V.exact and getattr(V, "finite_free", False)):
         raise NotImplementedError("this needs an exact finite free coefficient module")
+
+
+def _require_quotient_ring(V):
+    r"""
+    ``space()`` is built over ``ZZ`` or a field; other exact rings (e.g. ``Zmod(4)``) raise ``NotImplementedError``.
+    """
+    _require_free(V)
+    R = V.base_ring()
+    if not (R is ZZ or R.is_field()):
+        raise NotImplementedError("H^1 and H_1 need a module over ZZ or a field, not %s" % R)
 
 
 def _check_homomorphism(G, V, relators):
@@ -106,7 +117,7 @@ class CohomologyGroup:
         if "space" in self._cache:
             return self._cache["space"]
         V = self.module
-        _require_free(V)
+        _require_quotient_ring(V)
         R = V.base_ring()
         Vdim = V.rank()
         gens = self._gens
@@ -139,13 +150,19 @@ class CohomologyGroup:
         key = ("gen", int(Integer(i)))
         if key in self._cache:
             return self._cache[key]
-        vi = self.space().gen(i)
-        try:
-            vi = vi.lift()
-        except AttributeError:
-            pass
-        vi = list(vi)
+        S = self.space()
         V = self.module
+        vi = S.gen(i)
+        if V.base_ring() is not ZZ:
+            # a quotient vector space: its elements are quotient coordinates (and ``vi.lift()`` over GF(p) only lifts
+            # those to ZZ), so lift through the space
+            vi = S.lift(vi)
+        else:
+            try:
+                vi = vi.lift()
+            except AttributeError:
+                pass
+        vi = list(vi)
         n = V.rank()
         ans = self._cache[key] = self.element_class(self, [V.from_vector(vi[j : j + n]) for j in range(0, len(vi), n)])
         return ans

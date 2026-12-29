@@ -12,7 +12,7 @@ from ..groups.element import GroupElement
 from ..groups.words import tietze_to_syllables
 from .actions import TrivialModule, copy_of, same_module
 from .cocycle import _is_int_zero
-from .cohomology import _check_homomorphism, _require_free
+from .cohomology import _check_homomorphism, _require_free, _require_quotient_ring
 
 
 class HomologyClass:
@@ -128,6 +128,7 @@ class HomologyGroup:
         if "space" in self._cache:
             return self._cache["space"]
         V = self.module
+        _require_quotient_ring(V)
         R = V.base_ring()
         Vdim = V.rank()
         gens = self._gens
