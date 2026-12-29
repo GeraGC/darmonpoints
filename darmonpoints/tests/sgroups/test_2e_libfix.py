@@ -14,7 +14,7 @@ from sage.all import QQ, NumberField, dumps, loads, matrix, polygen, set_random_
 from darmonpoints.sarithgroup import ArithGroup as OldArithGroup
 from darmonpoints.sarithgroup import BigArithGroup as OldBigArithGroup
 from darmonpoints.groups.fuchsian import FuchsianGroup
-from darmonpoints.groups.hecke_reps import HeckeData, frozen
+from darmonpoints.groups.hecke_reps import HeckeData, frozen, hecke_reps
 from darmonpoints.groups.matrix import MatrixGroup
 from darmonpoints.groups.matrix_nf.group import BianchiMatrixGroup
 from darmonpoints.groups.store import Store
@@ -141,6 +141,15 @@ class TestMutableHeckeData(unittest.TestCase):
         self.assertEqual(new.get_hecke_reps(13, g0=copy(r[3])), (r[3],))
         self.assertTrue(g0.is_mutable())
         new.get_hecke_reps.clear_cache()
+
+    def test_hecke_reps_function_leaves_g0(self):
+        G = new_matrix(11)
+        r = G.get_hecke_reps(5)
+        g0 = copy(r[4])
+        reps = hecke_reps(G, 5, g0=g0)
+        self.assertTrue(g0.is_mutable())
+        self.assertEqual(reps[0], g0)
+        self.assertFalse(any(m.is_mutable() for m in reps))
 
     def test_frozen(self):
         m = matrix(QQ, 2, 2, [1, 2, 3, 4])
@@ -294,18 +303,36 @@ class TestPickle(unittest.TestCase):
         return loads(dumps(G))
 
     def test_fuchsian_splitting_precisions(self):
+        """Layout B caches the matrices per precision: they and the embeddings survive the round trip."""
+        G = FuchsianGroup.from_order(
+            eichler_order(QuaternionAlgebra(QQ, 6, 5), 1), compute_presentation=False
+        )
+        qs = [G.B([1, 2, 3, 4]), G.B([0, 1, 0, 0]), G.B([1, 1, 1, 1]) / 7]
+        precs = (53, 100, 200, 80)  # 80 is asked after 200: it gets the matrices of precision 200
+        values = {p: [G.get_archimedean_embedding(p)(q) for q in qs] for p in precs}
+        splits = {p: G._splitting_at_infinity(p) for p in precs}
+        self.assertEqual([splits[p][1].base_ring().precision() for p in precs], [53, 100, 200, 200])
+        H = self.roundtrip(G)
+        for p in precs:
+            got = H._splitting_at_infinity(p)
+            self.assertEqual([m.base_ring().precision() for m in got], [m.base_ring().precision() for m in splits[p]], p)
+            self.assertEqual([m.list() for m in got], [m.list() for m in splits[p]], p)
+            got = [H.get_archimedean_embedding(p)(q) for q in qs]
+            self.assertEqual([m.base_ring().precision() for m in got], [m.base_ring().precision() for m in values[p]], p)
+            self.assertEqual([m.list() for m in got], [m.list() for m in values[p]], p)
+
+    def test_fuchsian_group(self):
         G = FuchsianGroup.from_order(eichler_order(QuaternionAlgebra(QQ, 6, 5), 1))
         ell = 7
         G.get_hecke_data(ell)
         G.get_hecke_ti(G.get_hecke_reps(ell)[0], G.gen(0), ell, reps=G.get_hecke_reps(ell))
         qs = [g.quaternion_rep for g in G.gens()]
-        precs = (53, 100, 200, 80)  # 80 is asked after 200: it keeps the higher precision matrices
-        values = {p: [G.get_archimedean_embedding(p)(q) for q in qs] for p in precs}
+        values = [G.get_archimedean_embedding(53)(q) for q in qs]
         H = self.roundtrip(G)
-        for p in precs:
-            got = [H.get_archimedean_embedding(p)(q) for q in qs]
-            self.assertEqual([m.base_ring().precision() for m in got], [m.base_ring().precision() for m in values[p]], p)
-            self.assertEqual([m.list() for m in got], [m.list() for m in values[p]], p)
+        # the caches of the old cached_method (hecke data / ti) are not pickled
+        self.assertFalse([k for k in H._cache if k[0] in ("hecke_ti", "hecke_data")])
+        self.assertTrue([k for k in G._cache if k[0] == "hecke_data"])
+        self.assertEqual([H.get_archimedean_embedding(53)(q) for q in qs], values)
         self.same_group(G, H, ell)
         self.same_group(G, self.roundtrip(H), ell)
         x = H.gen(0)

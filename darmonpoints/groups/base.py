@@ -34,7 +34,9 @@ the Magma helpers (discarded). ``get_hecke_reps`` (a callable object with ``set_
 are delegations to :mod:`darmonpoints.groups.hecke_reps` (WP 2c part ii).
 
 Cached state and its keys (all per object, plain dictionaries; no ``cached_method``): ``_cache["invmat"]`` (the
-inverse of the matrix of the basis of the order, one entry), ``failed_actions``, ``_lattice``.
+inverse of the matrix of the basis of the order, one entry), ``failed_actions``, ``_lattice``,
+``_cache["hecke_ti", gk1, gamma, l, use_magma, reps, embedding, conservative]`` (the arguments of ``get_hecke_ti``, as
+the old ``cached_method``) and ``_cache["hecke_data", ell, reps, g0]``; these two are not pickled.
 
 EXAMPLES::
 
