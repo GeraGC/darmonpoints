@@ -207,7 +207,7 @@ class MutableInputs(unittest.TestCase):
 
 
 SERIES_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "series")
-SERIES_MODULES = ["buffers", "charts", "module", "moments"]
+SERIES_MODULES = ["buffers", "charts", "module", "moments", "mer"]  # mer: part ii
 
 
 class NoHiddenState(unittest.TestCase):

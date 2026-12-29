@@ -365,8 +365,14 @@ class F5ZeroDepthUndeterminedScaling(unittest.TestCase):
         t = K(1) / 3
         M = Matrix(K, 2, 2, [(2 * t**2 + t).add_bigoh(0), (t**2).add_bigoh(0), t.add_bigoh(0), K(0).add_bigoh(-2)])
         S = MomentModule(p, 1, chart=ch["R"])
-        res = S.act(M, S([ZZ(0)]), to_chart=ch["e0"])
-        self.assertEqual(res.precisions(), [0])
+        # part ii decision (director note 22:30): n = 0 accepts and rejects the same matrices as n = 1; these entries
+        # are known modulo p^0 / p^-2 only, so the admissibility (read modulo p) is not decided: PrecisionError, as
+        # at n = 1 (the follow-up fix answered O(p^0) here)
+        with self.assertRaises(PrecisionError):
+            S.act(M, S([ZZ(0)]), to_chart=ch["e0"])
+        S1 = MomentModule(p, 2, chart=ch["R"])
+        with self.assertRaises(PrecisionError):
+            S1.act(M, S1([ZZ(0), ZZ(0)]), to_chart=ch["e0"])
         lift = Matrix(QQ, 2, 2, [_qq(e) for e in M.list()[:3]] + [QQ(1) / 9])
         self.assertTrue(_admissible(_oracle_x(lift, ch["R"], ch["e0"], p), p))
         count("followup.n0.found")

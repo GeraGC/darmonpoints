@@ -21,7 +21,7 @@ from ._helpers import count, dump_counts
 PKG = os.path.dirname(darmonpoints.__file__)
 NEW_PACKAGES = {"core", "padic", "fields", "qalg", "groups", "sgroups", "series"}
 MODULES = ["darmonpoints.series", "darmonpoints.series.buffers", "darmonpoints.series.charts",
-           "darmonpoints.series.module", "darmonpoints.series.moments"]
+           "darmonpoints.series.module", "darmonpoints.series.moments", "darmonpoints.series.mer"]  # mer: part ii
 
 CODE = r"""
 import sys, types, json
@@ -42,6 +42,14 @@ V.to_work(v); V.from_work(V.reduce_work(V.act_work(g, V.to_work(v)))); v.evaluat
 sigma0_action(g, 5); U = Matrix(ZZ, 4, 4); accumulate_scaled_products(U, [(5, 1, 5, 2, [(0, 0, 1)])], 5, 3, 4)
 K = Qp(5, 10); L = KernelLayout(K); to_point_buffer([K(1)], 3, L); series_to_coefficient_buffer(TruncatedSeries(K, [1, 2]), 3, L)
 moment_column(v, 5, 3); standard_charts(K, 5)["ebar"].contains(K(1))
+# part ii: the kinds mer, log, dlog and the integer backend
+from darmonpoints.series.module import SeriesModule
+from darmonpoints.series.mer import IntegerBackend, ml_integrality_check
+for kind in ("mer", "log", "dlog"):
+    M = SeriesModule(K, 5, 4, kind); F = M.from_divisor([(K(1)/5, 1), (K(2)/25, -1)]); G = F.act(g); G.evaluate_at_point(K(1))
+    F.combine(G); F.power(3); F.inverse()
+M = SeriesModule(K, 5, 4, "mer"); F = M.from_divisor([(K(1)/5, 1)]); F.eval_dlog(K(1)); F.evaluate_derivative(K(1))
+I = IntegerBackend(M); I.to_series(I.inverse(I.from_series(F))); ml_integrality_check(F)
 new = set(sys.modules) - base
 old = sorted(m for m in new if m.startswith("darmonpoints.") and m.split(".")[1] not in %(newpk)r)
 bad = sorted(m for m in new if "interfaces.gp" in m or "interfaces.magma" in m or "pollack_stevens" in m)
