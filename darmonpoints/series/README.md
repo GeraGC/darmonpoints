@@ -25,7 +25,8 @@ pickling, the coefficient-module protocol), `moments`. Part ii adds `mer` and th
   docstring. Inputs known to fewer digits than a function needs raise `core.errors.PrecisionError`; an inexact zero is
   never treated as an exact zero; buffers never pad unknown digits with zeros, and a series known modulo `t^k` with
   `k < prec` (a Sage power series with `O(t^k)`, a shorter `TruncatedSeries`) raises `PrecisionError` instead of
-  being padded with exact zeros (review 3bii).
+  being padded with exact zeros (review 3bii); given coefficients of index `>= prec` that contradict the tail bound
+  raise `ValueError`.
 - **Actions are left actions** (S2_COMMON). `SeriesModule.act(g, v)` / `SeriesElement.act(g)`: `g` a 2x2 matrix, or a
   group element mapped by the module's `embed`. Moments: push-forward along `z -> (az + b)/(cz + d)` (the old `OCVn`
   convention, `x.list() = (a, b, c, d)`), certified for admissible matrices (`d` a unit, `p | c`, `det != 0`), between
@@ -41,6 +42,8 @@ pickling, the coefficient-module protocol), `moments`. Part ii adds `mer` and th
 - **Equality and hash.** Charts, domains, layouts, modules: by value (matrix entries with their precisions; modules also
   by `embed`: the same object, `==`, or bound methods of one function with equal owners; review 3bi). Elements: same module and chart, coefficients equal to the smaller precision
   (`equal_to_precision`); not transitive, so `hash(element) = hash(module)`. Tests compare `precisions()` explicitly.
+  Kinds `mer`/`log`/`dlog`: an exact polynomial (`exact_poly=True`) never equals a series with a tail bound; tails of
+  two series are not compared.
 - **Caches.** No global cache and no `UniqueRepresentation`. A module owns an `ActionCache` (`maxsize`, LRU, `clear()`,
   `hits`/`misses`), or shares one passed as `cache=`; keys contain kind, field data, `p`, `prec`, source and target
   charts and every matrix entry with its precision. Caches are not pickled.

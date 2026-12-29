@@ -124,6 +124,92 @@ class F1ShortSeriesP7(_F1, unittest.TestCase):
     p = 7
 
 
+# -- F6 ----------------------------------------------------------------------------------------------------------------
+
+
+class _F6:
+    p = None
+
+    def test_exact_poly_never_equals_tailed(self):
+        """(a) documented: an exact polynomial and a series with a tail are different structures."""
+        p = self.p
+        K = Qp(p, 10)
+        for kind, co in (("mer", [1, p]), ("log", [0, p]), ("dlog", [p, p])):
+            M = SeriesModule(K, p, 3, kind)
+            a, b = M(co), M(co, exact_poly=True)
+            self.assertIsNone(a.equal_to_precision(b))
+            self.assertNotEqual(a, b)
+            self.assertEqual(hash(a), hash(b))
+            self.assertIsNotNone(a.equal_to_precision(M(co, tail=MER.TailBound(5))))
+        from darmonpoints.series.module import SeriesElement
+
+        self.assertIn("exact polynomial", SeriesElement.equal_to_precision.__doc__)
+        count("rfii.f6a", 3)
+
+    def test_contradicting_coefficients(self):
+        """(b) a given coefficient of index >= prec (dropped) whose known valuation is below the tail bound raises
+        ValueError, for the default tail and for a given one; coefficients at the bound, unknown ones (zero to their
+        precision), tail=None and exact polynomials are accepted. The visible coefficients (index < prec) are not
+        checked against the default tail (an assumption of the caller, B2): the reviewer's [1, 1, 1, 1] is accepted,
+        and is_ml_integral says that it does not satisfy v(F_m) >= m."""
+        p = self.p
+        rng = seeded("rfii_f6b_p%s" % p)
+        n_cases = 0
+        for fk in fields_for(p):
+            K = field(fk, p, 12)
+            R = PowerSeriesRing(K, "t")
+            for kind in ("mer", "log", "dlog"):
+                M = SeriesModule(K, p, 4, kind)
+                T = MER.default_tail(kind, K)
+                c0 = K(1) if kind == "mer" else K(0) if kind == "log" else K(p)
+                good = [c0] + [K(p) ** max(int(T.at(m, p)), 0) * rand_unit_elt(rng, K, p) for m in range(1, 7)]
+                ref = M(good[:4])
+                for x in (good, good[:4] + [K(0).add_bigoh(1)], R(good).add_bigoh(7)):
+                    y = M(x)                                       # at the bound / unknown: accepted, same element
+                    self.assertEqual(y.precisions(), ref.precisions())
+                    self.assertIsNotNone(y.equal_to_precision(ref))
+                for i in range(1, 7):
+                    bad = list(good)
+                    bad[i] = rand_unit_elt(rng, K, p)
+                    if i >= 4:
+                        for tl in (MER.TailBound(1, 1), T):
+                            with self.assertRaises(ValueError):
+                                M(bad, tail=tl)
+                        with self.assertRaises(ValueError):
+                            M(bad)
+                        with self.assertRaises(ValueError):
+                            M(R(bad).add_bigoh(7))
+                        self.assertIsNotNone(M(bad, tail=MER.TailBound(0)))     # consistent with a weaker tail
+                    else:
+                        self.assertEqual(M(bad).tail, T)                   # visible part: the caller's assumption
+                        if kind == "mer":
+                            self.assertFalse(MER.is_ml_integral(M(bad)))
+                    self.assertIsNone(M(bad, tail=None).tail)
+                    self.assertTrue(M(bad, exact_poly=True).exact_poly)
+                    n_cases += 1
+            M = SeriesModule(K, p, 4, "mer")
+            self.assertEqual(M([1, 1, 1, 1]).tail, MER.TailBound(0, 1))
+            with self.assertRaises(ValueError):
+                M([1, 1, 1, 1, 1])
+        count("rfii.f6b.cases", n_cases)
+
+
+class F6SemanticsP2(_F6, unittest.TestCase):
+    p = 2
+
+
+class F6SemanticsP3(_F6, unittest.TestCase):
+    p = 3
+
+
+class F6SemanticsP5(_F6, unittest.TestCase):
+    p = 5
+
+
+class F6SemanticsP7(_F6, unittest.TestCase):
+    p = 7
+
+
 def tearDownModule():
     dump_counts("test_review_fix_ii")
 

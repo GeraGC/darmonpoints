@@ -397,6 +397,20 @@ def _chart_matrix(M, c0, c1, p, n):
     return _scale_out_d(x, p, n)
 
 
+def _check_against_tail(coeffs, start, tail, p, default):
+    # ValueError if a coefficient of index >= max(start, 1) has a known valuation (below its absolute precision) that
+    # is smaller than the tail bound at its index (start = prec: the dropped coefficients)
+    for m in range(max(start, 1), len(coeffs)):
+        c = coeffs[m]
+        if c.is_zero():
+            continue
+        v = c.valuation()
+        b = tail.at(m, p)
+        if v < c.precision_absolute() and v < b:
+            raise ValueError("the coefficient of index %s has valuation %s, below the %s tail bound %s (%r): pass "
+                             "tail= explicitly (None = unknown)" % (m, v, "default" if default else "given", b, tail))
+
+
 def _rebuild_module(cls, K, p, prec, kind, chart, weight, embed, maxsize):
     M = cls.__new__(cls)
     SeriesModule.__init__(M, K, p, prec, kind, chart=chart, weight=weight, embed=embed, cache=ActionCache(maxsize))
@@ -678,7 +692,11 @@ class SeriesModule:
         field with ``prec`` at least this one (truncated; transported if it is in another chart), or a divisor (an
         iterable of ``(point, multiplicity)`` pairs: :meth:`from_divisor`). A series known modulo `t^k` with
         `k <` ``prec`` raises ``PrecisionError``: its coefficients `k, \ldots,` ``prec`` `- 1` are unknown and are
-        never taken as zeros.
+        never taken as zeros. Given coefficients of index `\ge` ``prec`` (dropped) whose known valuation is below
+        the tail bound raise ``ValueError`` (they contradict it). The default tail (WP prompt B2) is an assumption on
+        the series that the caller makes; it is not checked against the coefficients of index `<` ``prec``
+        (``"mer"``: :func:`~darmonpoints.series.mer.is_ml_integral` says whether they satisfy the same bound
+        `v(F_m) \ge m`); pass ``tail`` explicitly (``None`` = unknown) for series of another kind.
         ``"mer"``: divided by its constant term (certified; ``ValueError`` if that is an exact zero,
         ``PrecisionError`` if it is zero to its precision), as the old constructor; ``"log"``: the constant term must be
         zero to its precision (``ValueError`` otherwise) and becomes an exact 0. ``tail``: a
@@ -722,6 +740,15 @@ class SeriesModule:
             PrecisionError: the series is known modulo t^2 only, the module needs t^4: ...
             sage: M(1 + 5*t + 25*t^2 + O(t^5)).precisions(), M(1 + 5*t).precisions()
             ([+Infinity, 11, 12, +Infinity], [+Infinity, 11, +Infinity, +Infinity])
+            sage: M([1, 1, 1, 1, 1])
+            Traceback (most recent call last):
+            ...
+            ValueError: the coefficient of index 4 has valuation 0, below the default tail bound 4 (TailBound(0, 1, 0)): ...
+            sage: from darmonpoints.series.mer import TailBound, is_ml_integral
+            sage: M([1, 1, 1, 1, 1], tail=TailBound(0)).tail, M([1, 1, 1, 1, 1], tail=None).tail
+            (TailBound(0, 0, 0), None)
+            sage: M([1, 1, 1, 1]).tail, is_ml_integral(M([1, 1, 1, 1])), is_ml_integral(M([1, 5, 25, 5^3]))
+            (TailBound(0, 1, 0), False, True)
         """
         if self._kind != "moments":
             return self._series_call(data, chart, tail, exact_poly)
@@ -1229,7 +1256,8 @@ class SeriesModule:
             chart = self._chart
         elif not isinstance(chart, Chart):
             raise TypeError("chart must be a Chart")
-        if tail is _DEFAULT:
+        default = tail is _DEFAULT
+        if default:
             tail = _mer.default_tail(kind, K)
         elif tail is not None and not isinstance(tail, _mer.TailBound):
             raise TypeError("tail must be a TailBound, None or omitted")
@@ -1279,7 +1307,12 @@ class SeriesModule:
                 return self.from_divisor(items, chart=chart, exact_poly=exact_poly)
             coeffs = items
         first_is_one = bool(coeffs) and isinstance(coeffs[0], (int, Integer)) and coeffs[0] == 1
-        coeffs = [_mer._to_field(x, K) for x in coeffs[:n]]
+        coeffs = [_mer._to_field(x, K) for x in coeffs]
+        if not exact_poly and tail is not None:
+            # a given coefficient of index >= prec (it is dropped) whose known valuation is below the tail bound
+            # contradicts the tail (review 3bii, finding 6b)
+            _check_against_tail(coeffs, n, tail, self._p, default)
+        coeffs = coeffs[:n]
         coeffs += [K.zero()] * (n - len(coeffs))
         S = TruncatedSeries(K, coeffs, n)
         if kind == "mer":
@@ -2209,6 +2242,11 @@ class SeriesElement:
         The list of common precisions (coefficient by coefficient, the smaller of the two) if ``other`` has the same
         module and chart and agrees with ``self`` to it; ``None`` otherwise.
 
+        Kinds ``"mer"``, ``"log"``, ``"dlog"``: the structure includes the semantics, so an exact polynomial
+        (``exact_poly=True``) and a series with a tail bound are never equal, even with identical coefficients
+        (``None``); two series with tail bounds are compared on their coefficients only (their tails are not
+        compared, as precisions are not).
+
         EXAMPLES::
 
             sage: from darmonpoints.series.moments import MomentModule
@@ -2217,6 +2255,13 @@ class SeriesElement:
             [2, 0, 0]
             sage: V([1, 2, 3]).equal_to_precision(V([2, 2, 3])) is None
             True
+            sage: from darmonpoints.series.module import SeriesModule
+            sage: from darmonpoints.series.mer import TailBound
+            sage: M = SeriesModule(Qp(5, 10), 5, 4, "mer")
+            sage: M([1, 5]).equal_to_precision(M([1, 5], exact_poly=True)) is None, M([1, 5]) == M([1, 5], exact_poly=True)
+            (True, False)
+            sage: M([1, 5]).equal_to_precision(M([1, 5], tail=TailBound(3)))
+            [+Infinity, 11, +Infinity, +Infinity]
         """
         if not isinstance(other, SeriesElement) or other._module != self._module or other._chart != self._chart:
             return None
