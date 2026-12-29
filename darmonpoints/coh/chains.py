@@ -2,8 +2,8 @@ r"""
 1-chains ``sum g|v`` on a finitely presented group (WP 3a part ii; successor of ``homology.OneChains`` without the
 Hecke operators), ``zero_degree_equivalent`` and :func:`find_bounding_cycle`.
 
-The module ``V`` is a :class:`~darmonpoints.coh.divisors.Divisors` (then ``g`` acts by the matrix
-``emb(g.quaternion_rep, prec)``, ``prec`` the precision cap of the base field, else -1) or a coefficient module of
+The module ``V`` is a :class:`~darmonpoints.coh.divisors.Divisors` (then ``g`` acts by ``g.matrix()``, or by
+``emb(g.quaternion_rep, prec)`` when ``emb`` is given) or a coefficient module of
 :mod:`darmonpoints.coh.actions` (then ``V.act(g, v)``). The group needs
 ``gens()``, ``gen(i)``, ``relation_lattice()``, ``get_relation_words()``, ``G(x)``, ``B`` (for
 :func:`find_bounding_cycle`).
@@ -20,13 +20,15 @@ from ..core.errors import InconsistentElementError
 from ..groups.element import GroupElement
 from ..groups.relations import calculate_relation
 from ..groups.words import get_weight_vector, syllables_to_tietze, tietze_to_syllables
+from .actions import add_values, is_empty_value
 from .divisors import Divisors, _Accumulator
 from .homology import Abelianization
 
 
 class OneChains:
     r"""
-    The group of 1-chains on ``G`` with values in ``V``. ``emb`` (default ``G.embed``) is used for divisors only.
+    The group of 1-chains on ``G`` with values in ``V``. ``emb`` is used for divisors only (default: the matrices of
+    the elements, :meth:`act`).
     """
 
     def __init__(self, G, V, emb=None):
@@ -53,16 +55,20 @@ class OneChains:
 
     def act(self, g, v):
         r"""
-        The LEFT action of the group element ``g`` on the value ``v``.
+        The LEFT action of the group element ``g`` on the value ``v``. Divisors, without an ``emb`` of this object: the
+        matrix ``g.matrix()``, at the current precision of the group's embedding, as in the old code (there ``g * v`` is
+        the action of the element, not ``ArithGroupAction``, whose matrix at the precision cap of the field loses a
+        digit). With ``emb``: ``emb(g.quaternion_rep, precision cap of the field)``.
         """
         if not isinstance(self.module, Divisors):
             return self.module.act(g, v)
+        if self.emb is None:
+            return v.act(g.matrix())
         try:
             prec = v.parent().base_ring().precision_cap()
         except AttributeError:
             prec = -1
-        emb = self.group.embed if self.emb is None else self.emb
-        return v.act(emb(g.quaternion_rep, prec))
+        return v.act(self.emb(g.quaternion_rep, prec))
 
     def _element(self, g):
         if isinstance(g, GroupElement):
@@ -96,8 +102,10 @@ class OneChains:
 
 class OneChain:
     r"""
-    A 1-chain: values indexed by group elements (in order of first insertion). As in the old code, a zero value given
-    for a new element is kept. ``==`` means ``(self - other).is_zero()``; unhashable.
+    A 1-chain: values indexed by group elements (in order of first insertion). Sums are raw (divisors keep the
+    precision of each point; ``==`` compares the values at their common precision). As in the old code, a zero value given
+    for a new element is kept. ``==`` means that ``self - other`` has no value left, except values that are equal on
+    both sides; unhashable.
     """
 
     def __init__(self, parent, data):
@@ -157,8 +165,8 @@ class OneChain:
         newdict = {}
         for g, v in list(self._data.items()) + list(other._data.items()):
             if g in newdict:
-                newdict[g] = newdict[g] + v
-                if V.is_zero(newdict[g]):
+                newdict[g] = add_values(newdict[g], v)
+                if is_empty_value(V, newdict[g]):
                     del newdict[g]
             else:
                 newdict[g] = v
@@ -174,8 +182,8 @@ class OneChain:
         newdict = dict(self._data)
         for g, v in other._data.items():
             if g in newdict:
-                newdict[g] = newdict[g] - v
-                if V.is_zero(newdict[g]):
+                newdict[g] = add_values(newdict[g], v, -1)
+                if is_empty_value(V, newdict[g]):
                     del newdict[g]
             else:
                 newdict[g] = -v
@@ -193,7 +201,9 @@ class OneChain:
     def __eq__(self, other):
         if not isinstance(other, OneChain):
             return NotImplemented
-        return (self - other).is_zero()
+        diff = self - other
+        # the difference is raw: a value present on both sides may still be equal at the common precision
+        return all(g in self._data and g in other._data and self._data[g] == other._data[g] for g in diff._data)
 
     __hash__ = None
 
@@ -218,7 +228,7 @@ class OneChain:
         HH = self._parent
         res = HH.module.zero()
         for g, v in self._data.items():
-            res = res + (HH.act(g**-1, v) - v)
+            res = add_values(res, add_values(HH.act(g**-1, v), v, -1))
         ans = HH.module.is_zero(res)
         return (ans, res) if return_residue else ans
 
@@ -289,7 +299,7 @@ class OneChain:
                             acc = newdict[g] = _Accumulator(V.zero())
                         acc.add(sign, oldv)
                     else:
-                        newdict[g] = (newdict[g] if g in newdict else V.zero()) + sign * oldv
+                        newdict[g] = add_values(newdict[g] if g in newdict else V.zero(), oldv, sign)
                     if return_boundary:
                         boundary_list.append((i, g, g ** (a - j - 1), HH.act(g, -sign * oldv)))  # negative sign included
                     if j < a - 1:
@@ -327,7 +337,7 @@ class OneChain:
                     oldv = HH.act(g**a, oldv)
                     sign = -1
                 for j in range(a):
-                    newdict[g] = (newdict[g] if g in newdict else V.zero()) + sign * oldv
+                    newdict[g] = add_values(newdict[g] if g in newdict else V.zero(), oldv, sign)
                     oldv = HH.act(g**-1, oldv)
                 if a > 0 and not oldv == newv:  # as old: fails for a negative syllable unless g^|a| fixes v
                     raise AssertionError("factor_into_generators: oldv != newv")

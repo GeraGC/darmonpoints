@@ -1,30 +1,29 @@
 r"""
 Divisors of points of `\mathbb{P}^1` (WP 3a part ii; successor of ``divisors.DivisorsElement`` / ``Divisors``).
 
-**One working precision per divisor** (director note 2026-12-29). A p-adic point is (residue, absolute precision).
-A :class:`Divisor` has ONE working precision, the minimum absolute precision of its inexact points: on construction
-every inexact point is capped to it (``add_bigoh``) and points with equal residue are merged (multiplicities added).
-Exact points (the exact zero of the field, rationals, infinity) stay exact and have their own keys. When two divisors
-are combined or compared (``+``, ``-``, ``==``, :meth:`Divisor.intersects`), the more precise one is first capped to the
-smaller precision; raw points of different precisions are never compared. In an evaluation
-(:meth:`Divisor.pair_with`) every difference has the smaller precision by p-adic arithmetic, without merging first. Consequences:
+**Cap only at the edges** (author 2026-12-29). A p-adic point is (residue, absolute precision).
 
-- ``3+O(5^5)`` and ``3+O(5^20)`` (in one divisor, or in two compared divisors) are one point ``3+O(5^5)``;
-- ``==`` compares at the smaller precision, so it is NOT transitive across precisions. The hash therefore uses only
-  what capping cannot change: the degree and the exact points with their multiplicities;
-- the precision is remembered when points cancel: ``D - D`` of inexact points is zero only modulo ``p^N`` and keeps
-  its working precision ``N`` (an inexact zero is not the exact zero; forgetting ``N`` would let a later sum claim
-  more digits than it has, because points that were merged or cancelled at precision ``N`` may differ beyond it).
-  Only a divisor built without inexact points (``Div(0)``, ``0 * D``) has working precision ``Infinity``;
-- a map changes precisions (``z -> z/p`` loses a digit), so the discs of the cancelled points are kept (not part of the
-  divisor: invisible to ``==``, iteration, the degree) and :meth:`Divisor.act` and :meth:`Divisor.apply_map` map them
-  too: their images bound the working precision of the result. :meth:`Divisor.restrict` never raises the working
-  precision;
+- INSIDE computations every point keeps its own absolute precision, as in the old code: construction, :meth:`Divisor.act`,
+  :meth:`Divisor.apply_map`, :meth:`Divisor.restrict`, :meth:`Divisor.raw_add` (the sum used by cocycle evaluation,
+  chains and decompositions) and :meth:`Divisor.pair_with` never cap. Two points are merged when they have the same
+  residue AND the same precision (the old keys on extensions of `\QQ_p`; on `\QQ_p` the old ``hash`` also merged
+  different precisions, and even different points, which is not reproduced).
+- A finished divisor reports ONE working precision (:meth:`Divisor.working_precision`), the minimum absolute precision
+  of its inexact points; exact points (the exact zero of the field, rationals, infinity) stay exact.
+- AT THE EDGES (``==``, ``!=``, ``is_zero``, ``== 0``, :meth:`Divisor.intersects`, and ``+``, ``-`` of the user) the
+  more precise operand is first capped to the smaller precision (``add_bigoh``) and points with equal residue are merged
+  (:meth:`Divisor.capped`). Consequences: ``3+O(5^5)`` and ``3+O(5^20)`` compare equal; ``==`` is NOT transitive across
+  precisions, so the hash uses only what capping cannot change (the degree and the exact points); ``support()``,
+  ``size()``, ``gcd()`` and iteration show the raw points.
+- The precision is remembered when points cancel: ``D - D`` of inexact points is zero only modulo ``p^N`` and keeps its
+  working precision ``N`` (an inexact zero is not the exact zero). The discs of the cancelled points are kept (not part
+  of the divisor: invisible to iteration and the degree), and :meth:`Divisor.act` and :meth:`Divisor.apply_map` map them
+  too: their images bound the working precision of the result. :meth:`Divisor.restrict` never raises it.
 - :meth:`Divisor.act` raises :class:`~darmonpoints.core.errors.PrecisionError` when the data do not decide whether a
   point is sent to infinity (the denominator is an inexact zero; the old class chose infinity).
 
-Point keys are compared as keys, never as hashes: :func:`darmonpoints.padic.points.point_key` at the working
-precision, a separate key for the exact zero, ``INFINITY_KEY`` for infinity, ``("exact", P)`` for exact points.
+Point keys are compared as keys, never as hashes: :func:`darmonpoints.padic.points.point_key` at the precision of
+the point, a separate key for the exact zero, ``INFINITY_KEY`` for infinity, ``("exact", P)`` for exact points.
 
 EXAMPLES::
 
@@ -32,7 +31,9 @@ EXAMPLES::
     sage: K = Qp(5, 20); Div = Divisors(K)
     sage: D = Div([(1, K(3, 5)), (1, K(3 + 5^7)), (-1, K(1))])
     sage: D.working_precision(), D.degree(), len(D.support())
-    (5, 1, 2)
+    (5, 1, 3)
+    sage: len(D.capped(5).support()), D == Div([(1, K(3, 5)), (1, K(3, 5)), (-1, K(1))])
+    (2, True)
     sage: Div(0).is_zero(), Div(K(0)).degree(), Div(K(0)) == Div(O(K(5)^8))
     (True, 1, False)
 """
@@ -110,11 +111,12 @@ class Divisors:
             return (field_id(R), "exact-zero")
         return keys(P, A)
 
-    def _normalize(self, pairs, target=Infinity, ghosts=()):
+    def _normalize(self, pairs, target=Infinity, ghosts=(), cap=False):
         r"""
-        ``(data, points, precision, ghosts)`` of the formal sum of the pairs ``(n, P)``: the inexact points are capped to
-        the minimum of their absolute precisions (those of the points ``ghosts``, which cancelled earlier, included, and
-        ``target``) and merged by key. The returned ghosts are the inexact points that are not in the sum (any more).
+        ``(data, points, precision, ghosts)`` of the formal sum of the pairs ``(n, P)``, merged by key (residue and
+        precision). ``precision`` is the minimum of ``target`` and of the absolute precisions of the inexact points,
+        those of the points ``ghosts``, which cancelled earlier, included. With ``cap`` every inexact point is first
+        capped to it. The returned ghosts are the inexact points that are not in the sum (any more).
         """
         pairs = [(n, P) for n, P in pairs if n != 0]
         ghosts = [P for P in ghosts if _is_inexact(P)]
@@ -124,11 +126,11 @@ class Divisors:
                 N = min(N, P.precision_absolute())
         data, points, gone = {}, {}, {}
         for P in ghosts:
-            if P.precision_absolute() > N:
+            if cap and P.precision_absolute() > N:
                 P = _cap(P, N)
             gone[self._key(P)] = P
         for n, P in pairs:
-            if _is_inexact(P) and P.precision_absolute() > N:
+            if cap and _is_inexact(P) and P.precision_absolute() > N:
                 P = _cap(P, N)
             k = self._key(P)
             m = data.get(k, ZZ(0)) + n
@@ -181,7 +183,8 @@ class Divisors:
 class Divisor:
     r"""
     A divisor (see the module documentation for the precision rule). Iteration gives ``(P, n)`` in the order in which
-    the points appeared. Operations return new divisors; ``D[key] = P`` is the only mutation.
+    the points appeared, each point with its own precision. Operations return new divisors; ``D[key] = P`` is the only
+    mutation.
     """
 
     __slots__ = ("_parent", "_data", "_points", "_prec", "_ghosts")
@@ -195,8 +198,8 @@ class Divisor:
 
     def working_precision(self):
         r"""
-        The common absolute precision of the inexact points, also of those that cancelled (``Infinity`` if there never
-        was one).
+        The minimum absolute precision of the inexact points, also of those that cancelled (``Infinity`` if there never
+        was one). Points may be known to more digits; comparisons and user sums use this precision.
         """
         return self._prec
 
@@ -214,14 +217,19 @@ class Divisor:
     def __setstate__(self, state):
         self._parent, self._data, self._points, self._prec, self._ghosts = state
 
-    def capped(self, N):
+    def capped(self, N=Infinity):
         r"""
-        This divisor at working precision ``min(N, working_precision())``.
+        This divisor with every inexact point at precision ``min(N, working_precision())``, points that agree there
+        merged (the form in which divisors are compared and combined by the user).
         """
-        if N >= self._prec:
+        N = min(N, self._prec)
+        if N == Infinity or (N == self._prec and all(P.precision_absolute() == N for P in self._all_inexact())):
             return self
         pairs = [(n, P) for P, n in self]
-        return self._parent._make(*self._parent._normalize(pairs, N, self._ghosts.values()))
+        return self._parent._make(*self._parent._normalize(pairs, N, self._ghosts.values(), cap=True))
+
+    def _all_inexact(self):
+        return [P for P in list(self._points.values()) + list(self._ghosts.values()) if _is_inexact(P)]
 
     def __iter__(self):
         return iter([(self._points[k], n) for k, n in self._data.items()])
@@ -247,7 +255,16 @@ class Divisor:
         return [self._points[k] for k in self._data]
 
     def is_zero(self):
-        return all(n == 0 for n in self._data.values())
+        r"""
+        Whether the divisor is zero at its working precision (an edge comparison, the same as ``== 0``).
+        """
+        return not self._data or not self.capped()._data
+
+    def is_empty(self):
+        r"""
+        Whether there is no point with a nonzero multiplicity, without capping (the old ``is_zero``).
+        """
+        return not self._data
 
     def gcd(self):
         return GCD([n for n in self._data.values()])
@@ -257,12 +274,14 @@ class Divisor:
 
     def __setitem__(self, key, P):
         r"""
-        Replace the representative of the point with key ``key`` by ``P`` (the same point at the working precision).
+        Replace the representative of the point with key ``key`` by ``P`` (the same point at the precision of the
+        stored one).
         """
         if key not in self._data:
             raise KeyError(key)
-        if _is_inexact(P) and P.precision_absolute() > self._prec:
-            P = _cap(P, self._prec)
+        Q = self._points[key]
+        if _is_inexact(Q) and _is_inexact(P) and P.precision_absolute() > Q.precision_absolute():
+            P = _cap(P, Q.precision_absolute())
         if self._parent._key(P) != key:
             raise ValueError("not the same point: %s" % (P,))
         self._points[key] = P
@@ -294,10 +313,18 @@ class Divisor:
 
     # ---- arithmetic ----
 
-    def _combine(self, other, sign):
+    def raw_add(self, other, sign=1):
+        r"""
+        ``self + sign * other`` with every point at its own precision: the sum used INSIDE computations (cocycle
+        evaluation, chains, Hecke operators). The ``+`` and ``-`` of the user cap both operands first.
+        """
         acc = _Accumulator(self)
         acc.add(sign, other)
         return acc.divisor()
+
+    def _combine(self, other, sign):
+        a, b = self._common(other)
+        return a.raw_add(b, sign)
 
     def __add__(self, other):
         if isinstance(other, (int, Integer)) and other == 0:
@@ -401,9 +428,9 @@ class Divisor:
         ``prod_{Q in D} f(Q)^{n_Q}`` with ``f = prod (z - P)^{n_P}`` of this divisor; ``D`` must have degree zero.
         Returns its logarithm unless ``multiplicative``.
 
-        Each difference ``Q - P`` has the smaller of the two precisions, so the evaluation is at the common precision.
-        The points of the two divisors are NOT capped and merged first: points of ``D`` that agree to the precision of
-        this divisor would cancel and the product would claim more digits than it has.
+        The points of both divisors are used with their own precisions (no cap and merge first, which would let points
+        that agree at the smaller precision cancel and the product claim more digits than it has). Points that
+        cancelled exactly (same residue and precision) do not enter, as in the old code.
         """
         if D.degree() != 0:
             raise AssertionError("the divisor paired with must have degree zero")
@@ -433,15 +460,12 @@ class Divisor:
 
 class _Accumulator:
     r"""
-    A private mutable sum of divisors: ``add(sign, D)`` has the effect of ``acc = acc + sign * D`` without copying
-    ``acc`` when ``D`` is not less precise than it.
+    A private mutable sum of divisors: ``add(sign, D)`` has the effect of ``acc = acc.raw_add(D, sign)`` without
+    copying ``acc``. Nothing is capped.
     """
 
     def __init__(self, D):
         self._parent = D._parent
-        self._set(D)
-
-    def _set(self, D):
         self.data = dict(D._data)
         self.points = dict(D._points)
         self.prec = D._prec
@@ -451,10 +475,7 @@ class _Accumulator:
         return self._parent._make(self.data, self.points, self.prec, self.ghosts)
 
     def add(self, sign, D):
-        N = min(self.prec, D._prec)
-        if N < self.prec:
-            self._set(self.divisor().capped(N))
-        D = D.capped(N)
+        self.prec = min(self.prec, D._prec)
         data, points, ghosts = self.data, self.points, self.ghosts
         for k, P in D._ghosts.items():
             if k not in data:

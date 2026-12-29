@@ -1,6 +1,7 @@
 """Test 6 (divisors): every ``Divisor`` operation on random divisors = old, with the working-precision rule.
 
-The oracle of the rule is the OLD class applied to inputs capped by hand (``add_bigoh``) to the minimum precision."""
+Inside computations (construction, maps, raw sums, pairing) the oracle is the OLD class on the same inputs. At the
+edges (``==``, ``+``, ``-``) it is the OLD class applied to inputs capped by hand (``add_bigoh``)."""
 import pickle
 import unittest
 from contextlib import contextmanager
@@ -124,14 +125,16 @@ def undecided(g, P):
     return inexact(den) and den.is_zero()
 
 
+def bound(points):
+    """The minimum absolute precision of the inexact points."""
+    return min([pt_prec(P) for P in points if inexact(P)], default=Infinity)
+
+
 class Base(unittest.TestCase):
     def check(self, new, old, where):
-        """new (class under test) = old (old class on hand-capped inputs), in order, value and precision."""
+        """new (class under test) = old, in order, value and precision; the working precision claims no more."""
         self.assertEqual(flat(new), flat(old), where)
-        ns = {pt_prec(P) for P, _ in new if inexact(P)}
-        self.assertLessEqual(len(ns), 1, (where, ns))
-        if ns:  # an empty divisor remembers the precision at which its points cancelled
-            self.assertEqual(new.working_precision(), min(ns), where)
+        self.assertLessEqual(new.working_precision(), bound(P for P, _ in new), where)
 
     def run_prime(self, p, trials=60):
         for K in fields(p):
@@ -147,21 +150,31 @@ class Base(unittest.TestCase):
                 c1, N1 = cap(l1)
                 c2, N2 = cap(l2)
                 D1, D2 = Div(l1), Div(l2)
-                O1, O2 = Old(c1), Old(c2)
+                O1, O2 = Old(l1), Old(l2)
                 where = (p, K.absolute_degree(), K.absolute_e(), t, l1, l2)
                 self.check(D1, O1, where)
+                self.assertEqual(D1.working_precision(), N1, where)
                 count("construct p=%d" % p)
-                self.assertEqual((D1.degree(), D1.size(), D1.is_zero(), D1.value()), (O1.degree(), O1.size(), O1.is_zero(), O1.value()), where)
-                if not D1.is_zero():
+                self.assertEqual((D1.degree(), D1.size(), D1.is_empty(), D1.value()), (O1.degree(), O1.size(), O1.is_zero(), O1.value()), where)
+                self.assertEqual(D1.is_zero(), Old(c1).is_zero(), where)
+                if not D1.is_empty():
                     self.assertEqual(D1.gcd(), O1.gcd(), where)
                 self.assertEqual(sorted(map(value, D1.support())), sorted(map(value, O1.support())), where)
-                # binary operations: cap both to the common precision
-                M = min(D1.working_precision(), D2.working_precision())
+                # raw sums: old, at every point's own precision
+                self.check(D1.raw_add(D2), O1 + O2, where)
+                self.check(D1.raw_add(D2, -1), O1 - O2, where)
+                self.assertEqual(D1.raw_add(D2).working_precision(), min(N1, N2), where)
+                acc = _Accumulator(D1)
+                acc.add(1, D2)
+                acc.add(-1, D1)
+                self.check(acc.divisor(), (O1 + O2) - O1, where)
+                # user sums and comparisons: both operands capped to the common precision
+                M = min(N1, N2)
                 A = Old(cap(old_list(O1), M)[0])
                 B = Old(cap(old_list(O2), M)[0])
                 self.check(D1 + D2, A + B, where)
                 self.check(D1 - D2, A - B, where)
-                self.check(D1 - D1, O1 - O1, where)
+                self.check(D1 - D1, A - A, where)
                 self.check(-D1, -O1, where)
                 self.check(3 * D1, O1.scale_by(3), where)
                 self.check(D1 * 0, O1.scale_by(0), where)
@@ -171,40 +184,33 @@ class Base(unittest.TestCase):
                 self.assertEqual(D1.intersects(D2), A.intersects(B), where)
                 if D1 == D2:
                     self.assertEqual(hash(D1), hash(D2), where)
-                acc = _Accumulator(D1)
-                acc.add(1, D2)
-                acc.add(-1, D1)
-                self.check(acc.divisor(), Old(cap(old_list(A + B), min((D1 + D2).working_precision(), M))[0]) - Old(cap(old_list(O1), (D1 + D2).working_precision())[0]), where)
-                self.check(acc.divisor(), O_of(Old, (D1 + D2) - D1), where)
                 count("binary ops p=%d" % p)
                 self.check(D1.restrict(lambda P: P is Infinity or P.valuation() >= 0), O1.restrict(lambda P: P is Infinity or P.valuation() >= 0), where)
+                all_points = [P for n, P in l1 if n != 0 and inexact(P)]
                 if D1.size() and all(P is not Infinity for P, _ in D1):
                     f = lambda P: P + 1
-                    images = [(n, f(P)) for P, n in O1]
-                    # the images of the discs of cancelled points bound the precision too
-                    bounds = [pt_prec(f(P)) for n, P in c1 if n != 0 and inexact(P)]
-                    ref = cap(images, min(bounds + [cap(images)[1]]))[0]
-                    self.assertEqual(flat(D1.apply_map(f)), flat(OldDivisors(ref[0][1].parent())(ref)), where)
+                    want = O1.apply_map(f)
+                    got = D1.apply_map(f)
+                    self.check(got, want, where)
+                    self.assertEqual(got.working_precision(), bound([P for P, _ in want] + [f(P) for P in all_points]), where)
                     count("apply_map p=%d" % p)
                 for g in matrices(K, r):
-                    # the discs of the points that cancelled are mapped too: their images bound the precision
-                    all_points = [P for n, P in c1 if n != 0 and inexact(P)]
                     if any(undecided(g, P) for P in all_points + [P for P, _ in O1]):
                         with self.assertRaises(PrecisionError):
                             D1.act(g)
                         count("act undecided pole p=%d" % p)
                         continue
                     act1 = lambda P: list(Old([(1, P)]).left_act_by_matrix(g))[0][0]
-                    images = [(n, act1(P)) for P, n in O1]
-                    bounds = [pt_prec(act1(P)) for P in all_points if act1(P) is not Infinity]
-                    ref, N = cap(images, min(bounds + [cap(images)[1]]))
+                    want = O1.left_act_by_matrix(g)
                     got = D1.act(g)
-                    self.check(got, Old(ref), (where, g))
+                    self.check(got, want, (where, g))
                     if all_points:
+                        # the discs of the points that cancelled are mapped too: their images bound the precision
+                        N = bound([act1(P) for P, _ in O1] + [act1(P) for P in all_points])
                         self.assertEqual(got.working_precision(), N, (where, g))
                     count("act p=%d" % p)
                 # degree zero: differences and pairing
-                z1 = D1 - D1.degree() * Div([(1, K(2))]) if D1.degree() else D1
+                z1 = D1.raw_add(D1.degree() * Div([(1, K(2))]), -1) if D1.degree() else D1
                 if z1.degree() == 0:
                     Z = O_of(Old, z1)
                     self.assertEqual([(value(a), value(b)) for a, b in z1.as_list_of_differences()], [(value(a), value(b)) for a, b in Z.as_list_of_differences()], where)
@@ -273,7 +279,7 @@ class TestLifts(unittest.TestCase):
                 if g.determinant() == 0:
                     continue
                 D1, D2, Z = Div(l1), Div(l2), Div(zero)
-                got = [D1 + D2, D1 - D2, D1.act(g), (D1 + D2).act(g) - D2.act(g)]
+                got = [D1 + D2, D1 - D2, D1.act(g), (D1 + D2).act(g) - D2.act(g), D1.raw_add(D2).act(g).raw_add(D2.act(g), -1)]
                 pair = D1.pair_with(Z, multiplicative=True) if unmerged and all(P - Q != 0 for P, _ in D1 for Q, _ in Z) else None
                 for s_ in range(4):
                     def lift(l):
@@ -282,12 +288,12 @@ class TestLifts(unittest.TestCase):
                     m1, m2 = lift(l1), lift(l2)
                     mz = [(1, m2[0][1]), (-1, lift(zero[1:])[0][1])]
                     E1, E2 = Div(m1), Div(m2)
-                    want = [E1 + E2, E1 - E2, E1.act(g), (E1 + E2).act(g) - E2.act(g)]
+                    want = [E1 + E2, E1 - E2, E1.act(g), (E1 + E2).act(g) - E2.act(g), E1.raw_add(E2).act(g).raw_add(E2.act(g), -1)]
                     for i, (x, y) in enumerate(zip(got, want)):
                         N = x.working_precision()
                         if N == Infinity or N < 1 or any(P is Infinity for P, _ in x):
                             continue
-                        self.assertEqual(x._data, y.capped(N)._data, (p, K, t, i, l1, l2, x.value(), y.value()))
+                        self.assertEqual(x.capped(N)._data, y.capped(N)._data, (p, K, t, i, l1, l2, x.value(), y.value()))
                         count("lift divisor p=%d" % p)
                     if pair is not None:
                         v = E1.pair_with(Div(mz), multiplicative=True)
@@ -326,10 +332,29 @@ class TestCancelled(unittest.TestCase):
             G = F + Div(K(1))
             truth = Div([(1, K(7) / 5), (-1, (K(7) + K(5) ** 3) / 5), (1, K(1))])
             self.assertEqual((G.working_precision(), G), (2, truth.capped(2)), name)
-        self.assertEqual(D.apply_map(lambda z: z).working_precision() if not D.is_zero() else 3, 3)
         E = D + Div(K(1).add_bigoh(3))
         self.assertEqual(E.apply_map(lambda z: z / 5).working_precision(), 2)
         self.assertEqual(E.capped(1).act(g).working_precision(), 0)
+
+    def test_cancelled_discs_are_carried(self):
+        """By copies, by ``+ 0`` and from the right operand of a sum."""
+        import copy
+
+        K = Qp(5, 20)
+        Div = Divisors(K)
+        P = K(7).add_bigoh(3)
+        g = Matrix(K, 2, [1, 0, 0, 5])  # z -> z/5
+        Z = Div(P).raw_add(Div(P), -1)
+        self.assertTrue(Z.is_empty())
+        for name, E in [("copy", copy.copy(Z)), ("deepcopy", copy.deepcopy(Z)), ("add 0", Z + 0), ("sub 0", Z - 0), ("call", Div(Z)),
+                        ("right of +", Div(Infinity) + Z), ("right of -", Div(Infinity) - Z), ("right of raw_add", Div(Infinity).raw_add(Z)),
+                        ("right of raw_add, precise", Div(K(1)).raw_add(Z))]:
+            self.assertEqual(E.act(g).working_precision(), 2, name)
+        self.assertEqual(Div(Infinity).raw_add(Z).apply_map(lambda z: z if z is Infinity else z / 5).working_precision(), 2)
+        self.assertEqual((-3 * Z).act(g).working_precision(), 2, "scaled")
+        self.assertEqual(Div(Infinity).raw_add(Z).scale_by(2).act(g).working_precision(), 2, "scaled with a point")
+        self.assertEqual(Z.capped(2).act(g).working_precision(), 1, "capped")
+        self.assertEqual(Div(Infinity).raw_add(Z).capped(2).act(g).working_precision(), 1, "capped with a point")
 
     def test_precision_is_not_forgotten(self):
         K = Qp(5, 20)
@@ -380,7 +405,8 @@ class TestCancelled(unittest.TestCase):
             pi = K.uniformizer()
             z, far = K(0).add_bigoh(0), (1 / pi**3).add_bigoh(-2)
             D = Div([(1, z), (1, far)])
-            self.assertEqual((D.working_precision(), D.degree(), [pt_prec(P) for P in D.support()]), (-2, 2, [-2, -2]))
+            self.assertEqual((D.working_precision(), D.degree(), [pt_prec(P) for P in D.support()]), (-2, 2, [0, -2]))
+            self.assertEqual([pt_prec(P) for P in D.capped().support()], [-2, -2])
             E = Div(z).capped(-2)
             self.assertEqual((E.working_precision(), E.support()[0].is_zero()), (-2, True))
             self.assertEqual((Div(z) + Div(far)).working_precision(), -2)
@@ -413,7 +439,8 @@ class TestCancelled(unittest.TestCase):
                 def run(a1, a2):
                     D1, D2 = Div(a1), Div(a2)
                     C = D1 + D2
-                    out = [C]
+                    out = [C, D1.raw_add(D2), D1.raw_add(D2, -1).act(gs[0].change_ring(L))]
+                    C = D1.raw_add(D2)
                     for h in gs[:2]:
                         C = C.act(h.change_ring(L))
                         out.append(C)
@@ -434,7 +461,7 @@ class TestCancelled(unittest.TestCase):
                         N = y.working_precision()
                         if N == Infinity or any(P is Infinity or not inexact(P) for P, _ in y):
                             continue
-                        self.assertEqual(y._data, w.capped(N)._data, (p, name, t, i, l1, l2, gs, y.value(), w.value()))
+                        self.assertEqual(y.capped(N)._data, w.capped(N)._data, (p, name, t, i, l1, l2, gs, y.value(), w.value()))
                         done += 1
             self.assertGreater(done, 100, (p, name))
             count("cancelled lifts p=%d" % p, done)
@@ -470,8 +497,9 @@ class TestRule(Base):
             lo, hi = a.add_bigoh(5), a.add_bigoh(15)
             b = (a + K(p) ** 7).add_bigoh(15)  # equal to a modulo p^5 only
             D = Div([(1, hi), (1, lo)])
-            self.assertEqual((D.working_precision(), D.degree(), len(D.support())), (5, 2, 1))
-            self.assertEqual([pt_prec(P) for P in D.support()], [5])
+            self.assertEqual((D.working_precision(), D.degree(), len(D.support())), (5, 2, 2))
+            self.assertEqual([pt_prec(P) for P in D.support()], [15, 5])
+            self.assertEqual([(pt_prec(P), n) for P, n in D.capped()], [(5, 2)])
             E = Div([(1, hi), (-1, b)])
             self.assertEqual((E.working_precision(), len(E.support())), (15, 2))
             F = E + Div(a.add_bigoh(5) + 1)  # caps E: a and b merge and cancel
@@ -525,21 +553,21 @@ class TestRule(Base):
     def test_p7(self):
         self.rule(7)
 
-    def test_merged_points_claim_precision(self):
-        """A consequence of the rule (reported): two points that agree at the smaller precision are ONE point, so
-        ``[q + O(p^5)] - [q + O(p^12)]`` is the zero divisor and pairs to 1 with all the digits of the field; the old
-        class kept the two points and claimed about 5."""
+    def test_points_of_different_precision(self):
+        """``[q + O(p^5)] - [q + O(p^12)]`` is zero at the edge (its working precision is 5), but keeps both points: the
+        evaluation is the old one and claims no more digits than the data give."""
         for p in (2, 3, 5, 7):
             K = Qp(p, 30)
             q = K(1 + p)
-            D = Divisors(K)([(1, q.add_bigoh(5)), (-1, q.add_bigoh(12))])
-            E = Divisors(K)([(1, K(0).add_bigoh(20)), (-1, K(-1).add_bigoh(20))])
-            self.assertEqual((D.is_zero(), D.working_precision()), (True, 5))
-            self.assertGreaterEqual(pt_prec(D.pair_with(E, multiplicative=True)), 30)
             lst = [(1, q.add_bigoh(5)), (-1, q.add_bigoh(12))]
+            D = Divisors(K)(lst)
+            E = Divisors(K)([(1, K(0).add_bigoh(20)), (-1, K(-1).add_bigoh(20))])
+            self.assertEqual((D.is_zero(), D == 0, D.is_empty(), D.working_precision(), len(D.support())), (True, True, False, 5, 2))
+            got = D.pair_with(E, multiplicative=True)
             with old_keys(K):
                 old = OldDivisors(K)(lst).pair_with(OldDivisors(K)([(n, P) for P, n in E]), multiplicative=True)
-            self.assertLessEqual(pt_prec(old), 7)
+            self.assertEqual(value(got), value(old))
+            self.assertLessEqual(pt_prec(got), 7)
 
     def test_p2_last_digit(self):
         K = Qq(ZZ(4), 20, names="f2")

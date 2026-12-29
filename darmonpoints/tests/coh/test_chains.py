@@ -18,18 +18,11 @@ from darmonpoints.divisors import Divisors as OldDivisors
 from darmonpoints.homology import OneChains as OldOneChains
 from darmonpoints.groups.words import tietze_to_syllables
 
-from ._chains import PREC, embedding, min_prec, old_pairs, pt_prec, same_divisor
+from ._chains import PREC, embedding, flat_divisor, min_prec, old_pairs, pt_prec, same_divisor
 from ._helpers import SARITH_LEVELS, count, d1_pair, dump_counts, exact_modules, level_pair, rec, rng, seed_of
-
-STATS = {}
 
 
 def tearDownModule():
-    from . import _helpers
-
-    print("\nPRECISION", STATS)
-
-    _helpers.COUNTS.update({"precision " + k: v for k, v in STATS.items()})
     dump_counts("test_chains")
 
 
@@ -117,32 +110,13 @@ class Chains:
         return pairs
 
 
-# (compared divisors, sum of their finite working precisions, infinite ones, zde calls that raise), from the run on
-# the reviewed code; a change of the precision rule changes them.
-PINNED = {
-    ("TestD1", "test_p3"): (473, 9316, 0, 0),
-    ("TestD1", "test_p5"): (482, 9642, 0, 0),
-    ("TestD1", "test_p7"): (500, 9994, 0, 0),
-    ("TestSarith", "test_3_10_1_p3"): (637, 12559, 0, 0),
-    ("TestSarith", "test_3_10_7_p3"): (1544, 30343, 0, 0),
-    ("TestSarith", "test_3_14_5_p3"): (862, 17184, 0, 1),
-    ("TestSarith", "test_5_14_3_p5"): (779, 15090, 0, 0),
-    ("TestSarith", "test_5_6_1_p5"): (643, 12422, 0, 0),
-    ("TestSarith", "test_5_6_7_p5"): (814, 15487, 0, 0),
-    ("TestSarith", "test_7_6_5_p7"): (742, 14775, 0, 0),
-}
-
-
 class Base(unittest.TestCase):
     def setUp(self):
-        self.seen, self.undecided = [], []
+        self.undecided = []
 
-    def check_pinned(self):
-        """The working precisions of all compared divisors (number, sum of the finite ones, number of infinite ones) and
-        the number of ``zero_degree_equivalent`` calls that raise for lack of precision."""
-        finite = [N for N in self.seen if N != Infinity]
-        got = (len(self.seen), int(sum(finite)), len(self.seen) - len(finite), len(self.undecided))
-        self.assertEqual(got, PINNED[self.id().split(".")[-2], self.id().split(".")[-1]])
+    def check_no_raise(self):
+        """No ``zero_degree_equivalent`` call raised for lack of precision."""
+        self.assertEqual(self.undecided, [])
 
     def same_chain(self, new, old, where):
         nk = [(g.quaternion_rep, list(g.word_rep)) for g, _ in new]
@@ -150,7 +124,7 @@ class Base(unittest.TestCase):
         self.assertEqual(nk, ok, where)
         for (g, v), (_, w) in zip(new, old):
             self.assertEqual(type(g).__module__, "darmonpoints.groups.element", where)
-            same_divisor(self, v, w, where, STATS)
+            same_divisor(self, v, w, where)
 
     def zde(self, cn, co, where, lab):
         """``zero_degree_equivalent`` = old (term by term, x_ord, boundary list) and the boundary identity."""
@@ -163,7 +137,7 @@ class Base(unittest.TestCase):
             return
         try:
             ans, x_ord, bdry = cn.zero_degree_equivalent(allow_multiple=True, return_boundary=True)
-        except PrecisionError:  # the cap rule left an intermediate point too imprecise (see TestCapRuleLoss)
+        except PrecisionError:
             self.undecided.append(where)
             count("zde undecided pole (new raises)")
             return
@@ -198,7 +172,6 @@ class Base(unittest.TestCase):
             return
         diff = d1.capped(N) - (x_ord * d2).capped(N)
         self.assertTrue(diff.is_zero(), (where, N, diff.value()))
-        STATS["identity min N"] = min(STATS.get("identity min N", N), N)
         count("boundary identity")
 
     def run_group(self, lab, p, old, new, level=None, inert=True):
@@ -308,7 +281,7 @@ class TestSarith(Base):
         (lab, p, old, new), (lab2, _, old2, new2) = level_pair(level)
         self.run_group(lab, p, old, new, level=level, inert=True)
         self.run_group(lab2, p, old2, new2)
-        self.check_pinned()
+        self.check_no_raise()
 
     def test_3_10_1_p3(self):
         self.run_level((3, 10, 1))
@@ -336,7 +309,7 @@ class TestD1(Base):
     def run_prime(self, p):
         for lab, q, old, new in d1_pair(p):
             self.run_group(lab, q, old, new)
-        self.check_pinned()
+        self.check_no_raise()
 
     def test_p3(self):
         self.run_prime(3)
@@ -348,12 +321,9 @@ class TestD1(Base):
         self.run_prime(7)
 
 
-class TestCapRuleLoss(unittest.TestCase):
-    """The consequence of the working-precision rule on a long word (director note 18:15: reported to the author).
-    Capping at every step of the syllable decomposition compounds the loss of the iterated action: here the old values
-    keep 15 digits, while an intermediate point of the new computation keeps none. The denominator of the next action
-    is then an inexact zero and ``act`` raises (it sent the point to infinity before the review fix, and the result was
-    not even the old one modulo p^N). The test pins this behaviour; a change of the rule must change it."""
+class TestLongWord(unittest.TestCase):
+    """The long word of 3_14_5 where capping at every step kept no digit (and once raised): with capping only at the
+    edges the values are the old ones, with at least 13 digits."""
 
     def test_long_word_3_14_5(self):
         lab, p, old, new = level_pair((3, 14, 5))[0]
@@ -364,9 +334,49 @@ class TestCapRuleLoss(unittest.TestCase):
         self.assertTrue(first and len(data) == 2)
         cn, co = C.chain(data)
         want, ox = quiet(co.zero_degree_equivalent, allow_multiple=True)
-        self.assertGreaterEqual(min(min_prec(v) for _, v in want), 13)
-        with self.assertRaises(PrecisionError):
-            cn.zero_degree_equivalent(allow_multiple=True)
+        got, x = cn.zero_degree_equivalent(allow_multiple=True)
+        self.assertEqual((x, flat(got)), (ox, flat(want)))
+        self.assertGreaterEqual(min(min_prec(v) for _, v in got), 13)
+
+
+class TestMixedPrecisionChains(unittest.TestCase):
+    """Chain sums, ``is_cycle``, ``factor_into_generators`` and ``zero_degree_equivalent`` with points of different
+    precisions = old: nothing is capped inside."""
+
+    def run_level(self, level):
+        lab, p, old, new = level_pair(level)[0]
+        K = field(p, 0)
+        C = Chains(lab, p, old, new, K)
+        r = C.r
+        base = [rand_points(K, r) for _ in range(3)]
+
+        def divisor():
+            return [(r.choice([-2, -1, 1, 2]), (r.choice(base) + r.randint(0, 1) * K(p) ** 7).add_bigoh(r.randint(8, 19))) for _ in range(r.randint(1, 3))]
+
+        ng = len(new.gens())
+        differ = 0
+        for t in range(8):
+            ws = [[r.randint(1, ng) for _ in range(3)], [1], [ng, ng]]
+            a, ao = C.chain([(w, divisor()) for w in ws[:2]])
+            b, bo = C.chain([(w, divisor()) for w in ws[1:]] + [(ws[0], divisor())])
+            for x, y in ((a + b, ao + bo), (a - b, ao - bo), (a - a, ao - ao)):
+                self.assertEqual(flat(x), flat(y), (level, t))
+            s, so = (a + b).is_cycle(return_residue=True)[1], (ao + bo).is_cycle(return_residue=True)[1]
+            self.assertEqual(flat_divisor(s), flat_divisor(so), (level, t))
+            differ += len({pt_prec(P) for P, _ in s}) > 1
+            try:
+                fo = ao.factor_into_generators(PREC)
+            except AssertionError:
+                fo = old_factor(ao)
+            self.assertEqual(flat(a.factor_into_generators(PREC)), flat(fo), (level, t))
+            count("mixed precision chains")
+        self.assertGreater(differ, 0)
+
+    def test_3_10_1_p3(self):
+        self.run_level((3, 10, 1))
+
+    def test_5_6_1_p5(self):
+        self.run_level((5, 6, 1))
 
 
 def act_int(g, v):
@@ -428,6 +438,15 @@ class TestChainBehaviour(unittest.TestCase):
         with self.assertRaises(TypeError):
             hash(a)
         self.assertTrue(a == OneChains(self.new, self.D)({self.new.gen(0): v}))
+
+    def test_equality_at_the_common_precision(self):
+        g = self.new.gen(0)
+        q = self.K(7)
+        a = self.H({g: self.D(q.add_bigoh(5))})
+        b = self.H({g: self.D(q.add_bigoh(12))})
+        self.assertTrue(a == b and b == a)
+        self.assertEqual((a - b).size_of_support(), 1)  # the difference itself is raw, as old
+        self.assertFalse(a == self.H({g: self.D(q.add_bigoh(12) + 5)}))
 
     def test_degree_map_needed(self):
         V = ActionModule(self.D, act_int)

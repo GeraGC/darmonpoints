@@ -3,11 +3,12 @@
 import unittest
 
 import sage.all  # noqa: F401
-from sage.all import QQ, ZZ, vector
+from sage.all import QQ, ZZ, Qq, vector
 
 from darmonpoints.coh.actions import ActionModule
 from darmonpoints.coh.cocycle import word_terms
 from darmonpoints.coh.cohomology import CohomologyGroup
+from darmonpoints.divisors import Divisors as OldDivisors
 
 from . import _padic
 from ._helpers import (all_groups, count, d1_groups, dump_counts, exact_modules, good_prime, hecke_words, level_pair, rec, rng, sarith_groups, seed_of,
@@ -130,7 +131,7 @@ class TestDivisors(Base):
 
 
 class TestNewDivisors(Base):
-    """Test 2 rerun with the NEW divisors through ``ActionModule``: new = old capped to the working precision."""
+    """Test 2 rerun with the NEW divisors through ``ActionModule``: new = old, value and precision."""
 
     def run_groups(self, groups):
         from darmonpoints.coh.divisors import Divisors
@@ -143,19 +144,16 @@ class TestNewDivisors(Base):
             Div = Divisors(K)
             oc = _padic.old_cohomology(old, D, _padic.old_action_map(K))(vals)
             nc = CohomologyGroup(new, ActionModule(Div, act_new_divisor))([Div([(n, P) for P, n in v]) for v in vals])
-            stats = {}
             words = self.words_of(lab, p, new, n=100)
             for k, w in enumerate(words):
-                same_divisor(self, nc.evaluate_word(w), oc.evaluate(old(w)), (lab, w), stats)
+                same_divisor(self, nc.evaluate_word(w), oc.evaluate(old(w)), (lab, w))
                 count("evaluate_word new divisors")
                 if k % 7 == 0:
                     x = new.gens()[k % len(new.gens())] * new.gen(0) ** -1
-                    same_divisor(self, nc.evaluate_word(w, left_act_by=x), oc.evaluate(old(w), left_act_by=old(x.quaternion_rep)), (lab, w, "left"), stats)
+                    same_divisor(self, nc.evaluate_word(w, left_act_by=x), oc.evaluate(old(w), left_act_by=old(x.quaternion_rep)), (lab, w, "left"))
                     count("left_act_by new divisors")
             self.assertEqual(oc.check_cocycle_property(), nc.check_cocycle_property(), lab)
-            same_divisor(self, nc.check_cocycle_property(new.gen(0), new.gen(1), function=-1), oc.check_cocycle_property(old.gen(0), old.gen(1), function=-1), lab, stats)
-            count("new divisors lowered (%s)" % lab, stats.get("lowered", 0))
-            count("new divisors max digits lost (%s)" % lab, stats.get("max_lost", 0))
+            same_divisor(self, nc.check_cocycle_property(new.gen(0), new.gen(1), function=-1), oc.check_cocycle_property(old.gen(0), old.gen(1), function=-1), lab)
 
     def test_p3(self):
         self.run_groups(level_pair((3, 10, 1)) + level_pair((3, 10, 7))[1:])
@@ -175,6 +173,63 @@ class TestNewDivisors(Base):
 
 def act_new_divisor(g, v):
     return v.act(g.matrix().change_ring(v.parent().base()))
+
+
+def mixed_values(label_, K, ng):
+    """Divisor values whose points have different precisions."""
+    r = rng(seed_of(label_ + "mixed"))
+    D = OldDivisors(K)
+    base = [_padic.random_point(K, r) for _ in range(3)]
+    out = []
+    for i in range(ng):
+        out.append(D([(r.choice([-2, -1, 1, 2]), (r.choice(base) + r.randint(0, 1) * K(K.prime()) ** 7).add_bigoh(r.randint(6, 18))) for _ in range(r.randint(1, 3))]))
+    return D, out
+
+
+class TestMixedPrecision(Base):
+    """Cocycle evaluation and cocycle arithmetic with points of different precisions = old (nothing is capped inside),
+    p = 2, 3 on the D = 1 groups and p = 5 on a stored level."""
+
+    def run_group(self, lab, K, old, new, good):
+        from darmonpoints.coh.divisors import Divisors
+
+        from ._chains import same_divisor
+
+        ng = len(new.gens())
+        D, v1 = mixed_values(lab + "a", K, ng)
+        _, v2 = mixed_values(lab + "b", K, ng)
+        Div = Divisors(K)
+        # D = 1 elements are rational matrices: they act over Q_2 too
+        matrix_of = (lambda g: g.matrix()) if K.prime() == good else (lambda g: g.quaternion_rep)
+        H = _padic.old_cohomology(old, D, lambda g, v: matrix_of(g).change_ring(K) * v)
+        o1, o2 = H(v1), H(v2)
+        NH = CohomologyGroup(new, ActionModule(Div, lambda g, v: v.act(matrix_of(g).change_ring(K))))
+        n1, n2 = [NH([Div([(n, P) for P, n in v]) for v in vals]) for vals in (v1, v2)]
+        for a, b in ((n1, o1), (n1 + n2, o1 + o2), (n1 - n2, o1 - o2), (n1 - n1, o1 - o1)):
+            for x, y in zip(a.values(), b.values()):
+                same_divisor(self, x, y, (lab, "arithmetic"))
+        for w in word_list(lab, new, n=40, maxlen=8, name="mixed") + [list(r) for r in new.get_relation_words()]:
+            same_divisor(self, n1.evaluate_word(w), o1.evaluate(old(w)), (lab, w))
+            same_divisor(self, (n1 + n2).evaluate_word(w), (o1 + o2).evaluate(old(w)), (lab, w, "sum"))
+            count("mixed precision evaluate_word")
+        g1, g2 = new.gen(0), new.gen(ng - 1)
+        same_divisor(self, n1.check_cocycle_property(g1, g2, function=-1), o1.check_cocycle_property(old.gen(0), old.gen(ng - 1), function=-1), (lab, "property"))
+
+    def run_d1(self, p):
+        from ._helpers import d1_pair
+
+        for lab, _, old, new in d1_pair(3):
+            self.run_group(lab + "p%d" % p, Qq(ZZ(p) ** 2, 20, names="x%d" % p), old, new, 3)
+
+    def test_p2(self):
+        self.run_d1(2)
+
+    def test_p3(self):
+        self.run_d1(3)
+
+    def test_p5(self):
+        lab, p, old, new = level_pair((5, 6, 1))[0]
+        self.run_group(lab, _padic.field(p), old, new, p)
 
 
 def check_property(case, lab, kind, oc, nc, old, new):

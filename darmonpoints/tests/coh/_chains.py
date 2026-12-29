@@ -1,4 +1,4 @@
-"""Shared helpers of the divisor and chain tests (WP 3a part ii): embeddings, and the oracle of the divisor cap rule."""
+"""Shared helpers of the divisor and chain tests (WP 3a part ii): embeddings, and the oracle of the divisor precision rule."""
 import sage.all  # noqa: F401
 from sage.all import QQ, ZZ, Infinity, Qp, Qq, fundamental_discriminant, kronecker_symbol
 
@@ -21,29 +21,16 @@ def min_prec(D):
     return min([pt_prec(P) for P, _ in D], default=Infinity)
 
 
-def same_divisor(case, newD, oldD, where, stats=None):
-    """``newD`` (new class, one working precision) equals the old divisor ``oldD`` capped to that precision."""
+def flat_divisor(D):
+    return [(str(P), str(pt_prec(P)), int(n)) for P, n in D]
+
+
+def same_divisor(case, newD, oldD, where):
+    """``newD`` (new class) = the old divisor ``oldD``: the same points in the same order with the same precisions (no
+    capping inside computations), and a working precision that claims no more than any of them."""
     case.assertEqual(type(newD).__name__, "Divisor", where)
-    N = newD.working_precision()
-    seen = getattr(case, "seen", None)
-    if seen is not None:  # pinned by the caller: the comparison below alone accepts any loss of precision
-        seen.append(N)
-    Div = newD.parent()
-    case.assertIn({pt_prec(P) for P, _ in newD if pt_prec(P) != Infinity}, [{N}, set()], where)
-    ref = Div(old_pairs(oldD)).capped(N)
-    case.assertEqual(newD._data, ref._data, (where, N, newD.value(), oldD.value()))
-    if len(ref._data) and N != Infinity:
-        lost = max((pt_prec(P) - N for P, _ in oldD if pt_prec(P) != Infinity), default=0)
-        old_min = min([pt_prec(P) for P, _ in oldD if pt_prec(P) != Infinity], default=N)
-        if stats is not None:
-            stats["below old minimum"] = stats.get("below old minimum", 0) + int(N < old_min)
-            stats["max below old minimum"] = max(stats.get("max below old minimum", 0), old_min - N)
-            stats["min old"] = min(stats.get("min old", old_min), old_min)
-        if stats is not None:
-            stats["divisors"] = stats.get("divisors", 0) + 1
-            stats["lowered"] = stats.get("lowered", 0) + int(lost > 0)
-            stats["max_lost"] = max(stats.get("max_lost", 0), lost)
-            stats["min_N"] = min(stats.get("min_N", N), N)
+    case.assertEqual(flat_divisor(newD), flat_divisor(oldD), where)
+    case.assertLessEqual(newD.working_precision(), min_prec(newD), where)
 
 
 def candidates(level, split):

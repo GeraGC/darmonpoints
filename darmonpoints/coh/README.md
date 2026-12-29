@@ -37,8 +37,9 @@ inexact module whose iterated action loses precision (divisors: up to several di
 ## Precision guarantee
 
 Exact modules: all results exact. Inexact modules: `coh` performs only the module's `act` (`act_work`, the module's own
-`reduce_work`), `+` and `-`; it never calls `add_bigoh`, `lift`, `lift_to_precision` or reduces. The precision of a
-result is that of the old code on the same input.
+`reduce_work`), `+` and `-` (through `actions.add_values`: a value with `raw_add` is added without capping); it never
+calls `add_bigoh`, `lift`, `lift_to_precision` or reduces. The precision of a result is that of the old code on the same
+input.
 
 ## State, equality, pickling
 
@@ -59,36 +60,33 @@ result is that of the old code on the same input.
 
 ## Divisors (`coh.divisors`)
 
-A point is (residue, absolute precision), a deliberate choice of value identity; a `Divisor` has ONE working precision
-(the minimum over its inexact points, also over points that cancelled), to which every inexact point is capped on
-construction; two divisors are capped to the smaller precision before `+`, `-`, `==`, `intersects`. Exact points
-(exact zero, infinity, rationals) have their own keys. `==` is therefore not transitive across precisions and the hash
-uses only the degree and the exact points. `3+O(5^5)` and `3+O(5^20)` are one point `3+O(5^5)` (the old `Q_p` keys
-merged them too; old `Q_{p^2}` keys kept them apart). `pair_with` does not cap first (each difference has the smaller
-precision anyway; merging first would claim more digits).
+A point is (residue, absolute precision). **Cap only at the edges** (author decision 2026-12-29):
 
-A map changes precisions, so the discs of cancelled points are kept beside the divisor (invisible to `==`, iteration and
-the degree); `act`, `apply_map` map them too and their images bound the working precision of the result; `restrict`
-never raises it. `act` raises `core.errors.PrecisionError` when the denominator is an inexact zero (it is not known
-whether the point, or a point of a cancelled disc, goes to infinity; the old class chose infinity). A denominator that
-is an exact zero still gives infinity.
+* inside computations (construction, `act`, `apply_map`, `restrict`, `raw_add`, cocycle evaluation, chains,
+  `zero_degree_equivalent`, `pair_with`) every point keeps its own precision and points are merged only when residue and
+  precision agree, as the old keys on extensions of `Q_p` did (the old `Q_p` keys also merged different precisions and
+  some different points; not reproduced);
+* a divisor reports ONE `working_precision()`, the minimum over its inexact points, also over points that cancelled;
+* `==`, `is_zero`, `intersects` and the user's `+`, `-` cap the more precise side to that precision first
+  (`capped()`). So `==` is not transitive across precisions and the hash uses only the degree and the exact points.
+  `is_empty()` is the raw test (the old `is_zero`). Code that sums divisors inside a computation must use `raw_add` (or
+  `actions.add_values`), not `+`.
 
-**Known consequences of the rule (WP 3a report; open decision for the author).**
+A map changes precisions, so the discs of cancelled points are kept beside the divisor (invisible to iteration and the
+degree); `act`, `apply_map` map them too and their images bound the working precision of the result; `restrict` never
+raises it. `act` raises `core.errors.PrecisionError` when the denominator is an inexact zero (it is not known whether the
+point, or a point of a cancelled disc, goes to infinity; the old class chose infinity, a value that may be wrong). A
+denominator that is an exact zero still gives infinity.
 
-* Capping compounds along the syllable decomposition of long words: in `zero_degree_equivalent` the working precision
-  can fall far below the smallest precision of any old value (old 13-15 digits, new 0-4 on random words of length
-  30-40 at precision 20); when an intermediate precision is too low for the next action, `PrecisionError` is raised
-  (one stored 3_14_5 case). A result that is returned is correct modulo its `working_precision()`, which may be small:
-  check it.
-* On Darmon-Vonk computations of the stored levels the final value `J0` loses one digit in a few cases (and `J+` with
-  it in most of them).
-* Points that agree at the common precision are identified: an evaluation of a divisor in which they cancel claims the
-  full precision.
+As in the old code, two points with the same residue and precision cancel exactly, and an evaluation does not see them,
+although the true points may differ beyond that precision: `working_precision()` records it.
 
 ## Chains (`coh.chains`)
 
-`OneChains(G, V, emb=None)`; `V` a `Divisors` (action `v.act(emb(g.quaternion_rep, prec))`) or a coefficient module
+`OneChains(G, V, emb=None)`; `V` a `Divisors` (action `v.act(g.matrix())`, at the group's embedding precision as old
+`g * v`; with `emb`: `v.act(emb(g.quaternion_rep, prec))`, `prec` the field's cap) or a coefficient module
 (`V.act`). `zero_degree_equivalent` needs `V.an_element` (divisors) and raises `core.errors.InconsistentElementError`
 when the result is not of degree zero (old: printed warning). `factor_into_generators` raises `AssertionError` on
-negative syllables as the old method. A chain keeps a zero value given for a new element (old), is unhashable, and `==`
-is `(a - b).is_zero()` for the same group and module objects (else `TypeError`). Pickles hold `(g, D)` pairs.
+negative syllables as the old method. A chain keeps a zero value given for a new element (old), is unhashable, and
+its sums are raw. `a == b` means that `a - b` has no value left, except values present on both sides that are equal at
+their common precision (same group and module objects, else `TypeError`). Pickles hold `(g, D)` pairs.
