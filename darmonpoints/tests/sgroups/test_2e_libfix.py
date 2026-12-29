@@ -338,6 +338,33 @@ class TestPickle(unittest.TestCase):
         x = H.gen(0)
         self.assertIs(self.roundtrip(x).parent().__class__, FuchsianGroup)
 
+    def test_equality_and_hash_after_roundtrip(self):
+        """Elements hashed before ``dumps`` must equal freshly built ones (the hash contains ``hash(parent)``)."""
+        order = eichler_order(QuaternionAlgebra(QQ, 6, 5), 1)
+        for grouptype in ("PSL2", "SL2"):
+            for G in (FuchsianGroup.from_order(order, grouptype=grouptype), MatrixGroup(11, grouptype=grouptype)):
+                reps = G.get_hecke_reps(3 if G.discriminant == 1 else 7)
+                ell = 3 if G.discriminant == 1 else 7
+                elements = [G.gen(i) for i in range(len(G.gens()))] + [G.gen(0) * G.gen(1)]
+                stored = {x: k for k, x in enumerate(elements)}  # hashes every element
+                G2, elements2, stored2 = loads(dumps((G, elements, stored)))
+                for H, loaded in (self.roundtrip((G, elements)), (G2, elements2)):
+                    for k, a in enumerate(loaded):
+                        self.assertIs(a.parent(), H)
+                        c = H(a.quaternion_rep)
+                        self.assertTrue(a == c and c == a and not a != c, (grouptype, k))
+                        self.assertEqual(hash(a), hash(c), (grouptype, k))
+                        self.assertEqual(len({a, c}), 1)
+                        t = H.get_hecke_ti(reps[0], a, ell, reps=reps)
+                        self.assertIs(t, H.get_hecke_ti(reps[0], c, ell, reps=reps))
+                    for i in range(len(H.gens())):
+                        self.assertIn(H(H.gen(i).quaternion_rep), H.gens())
+                for k, a in enumerate(elements2):
+                    self.assertEqual(stored2[G2(a.quaternion_rep)], k)
+                x = loads(dumps(elements[0]))
+                self.assertEqual(hash(x), hash(x.parent()(x.quaternion_rep)))
+                self.assertEqual(x, x.parent()(x.quaternion_rep))
+
     def test_matrix_groups(self):
         for N, grouptype in ((11, "PSL2"), (5, "SL2")):
             G = MatrixGroup(N, grouptype=grouptype)
