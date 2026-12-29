@@ -1,7 +1,9 @@
 """Provenance check of a switched golden T1 run (WP 2d, C7): ``python check_switch_log.py LOGDIR``.
 
-Every item that uses a group (T1-11, 12, 13, 15, 16, 17, 18, SYN-E-01) has at least one group record, and every class of
+Every item that uses a group (T1-11, 12, 13, 16, 17, 18, SYN-E-01) has at least one group record, and every class of
 ``G`` / ``Gn`` / ``Gpn`` in it is from ``darmonpoints.groups`` or ``darmonpoints.sgroups``; the other items have none.
+T1-15 is one of the others: ``darmon_point(..., cohomological=False)`` works with modular symbols and builds no
+arithmetic group (the factory is not called and no old constructor is reached, or the guard would fail the item).
 Every item has a log (with the ``installed`` record) without ``leak`` or ``gap`` events.  Missing adapter members that
 were looked up (``missing``) are printed, not judged.  Exit status 1 otherwise.
 """
@@ -11,7 +13,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-WITH_GROUP = ("T1-11", "T1-12", "T1-13", "T1-15", "T1-16", "T1-17", "T1-18", "SYN-E-01")
+WITH_GROUP = ("T1-11", "T1-12", "T1-13", "T1-16", "T1-17", "T1-18", "SYN-E-01")
 NEW_PACKAGES = ("darmonpoints.groups.", "darmonpoints.sgroups.")
 
 

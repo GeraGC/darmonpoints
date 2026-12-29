@@ -5,7 +5,8 @@
 Every entry of every item must be equal (``seconds`` is ignored); a missing item or entry fails.  With
 ``--allow-store-negation`` (the OLD / OFF pair only: v1 against v2 stored Hecke representatives) the J of exactly the
 points of T1-12 marked ``replaces`` in refs/dp/expected_classes.json must be the negative of the first side's J, and all
-of them must be present.  Prints the number of values compared; exit status 1 on any difference.
+of them must be present.  Prints the number of values compared.  Exit status: 0 equal; 1 some value differs; 3 no
+value differs but something is missing (a dump, an entry, a negated point: a gap, e.g. a failing item).
 """
 import argparse
 import json
@@ -78,7 +79,11 @@ def is_negation(a, b):
 class Comparison:
     def __init__(self, negated=()):
         self.negated, self.seen = set(negated), set()
-        self.bad, self.values, self.points = [], 0, 0
+        self.bad, self.gaps, self.values, self.points = [], [], 0, 0
+
+    @property
+    def status(self):
+        return 1 if self.bad else 3 if self.gaps else 0
 
     def walk(self, a, b, where):
         if type(a) is not type(b):
@@ -124,12 +129,12 @@ class Comparison:
 
 def compare_item(cmp, item, kind, a, b):
     if len(a) != len(b):
-        cmp.bad.append("%s: %d entries != %d" % (item, len(a), len(b)))
+        cmp.gaps.append("%s: %d entries != %d" % (item, len(a), len(b)))
     for side, entries in (("first", a), ("second", b)):
         if kind == "check" and not any(e["name"].startswith("check:") for e in entries):
-            cmp.bad.append("%s: no check entry on the %s side" % (item, side))
+            cmp.gaps.append("%s: no check entry on the %s side" % (item, side))
         if item in DUMPED and not any(e["name"] == DUMPED[item] for e in entries):
-            cmp.bad.append("%s: no %s entry on the %s side" % (item, DUMPED[item], side))
+            cmp.gaps.append("%s: no %s entry on the %s side" % (item, DUMPED[item], side))
     for n, (x, y) in enumerate(zip(a, b)):
         where = "%s[%d %s]" % (item, n, x["name"])
         if x["name"] != y["name"]:
@@ -151,11 +156,11 @@ def compare(dir1, dir2, items=None, allow_store_negation=False):
         paths = [Path(d) / ("%s.dump.jsonl" % item) for d in (dir1, dir2)]
         missing = [str(p) for p in paths if not p.exists()]
         if missing:
-            cmp.bad.append("%s: missing dump %s" % (item, ", ".join(missing)))
+            cmp.gaps.append("%s: missing dump %s" % (item, ", ".join(missing)))
             continue
         compare_item(cmp, item, kinds[item], read_dump(paths[0]), read_dump(paths[1]))
     if allow_store_negation and "T1-12" in items and cmp.seen != cmp.negated:
-        cmp.bad.append("T1-12: %d of the %d negated points were not compared" % (
+        cmp.gaps.append("T1-12: %d of the %d negated points were not compared" % (
             len(cmp.negated - cmp.seen), len(cmp.negated)))
     return cmp
 
@@ -170,9 +175,11 @@ def main(argv=None):
     cmp = compare(a.dir1, a.dir2, a.items, a.allow_store_negation)
     for line in cmp.bad[:200]:
         print("DIFF", line)
-    print("items %d, values compared %d, Darmon points %d (%d as negatives), differences %d" % (
-        len(a.items or corpus_items()), cmp.values, cmp.points, len(cmp.seen), len(cmp.bad)))
-    return 1 if cmp.bad else 0
+    for line in cmp.gaps[:200]:
+        print("MISSING", line)
+    print("items %d, values compared %d, Darmon points %d (%d as negatives), differences %d, missing %d" % (
+        len(a.items or corpus_items()), cmp.values, cmp.points, len(cmp.seen), len(cmp.bad), len(cmp.gaps)))
+    return cmp.status
 
 
 if __name__ == "__main__":

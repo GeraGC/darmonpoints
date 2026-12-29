@@ -410,17 +410,21 @@ class TestCompare(unittest.TestCase):
             self.dumps(d, pts, drop=("T1-16",))
             self.assertEqual(compare_switch.compare(a, b, items).bad, [])
             self.assertEqual(len(compare_switch.compare(a, c, items).bad), 2)  # T1-12 J and T1-16 J
-            self.assertIn("missing dump", compare_switch.compare(a, d, items).bad[0])
-            self.assertIn("missing dump", compare_switch.compare(d, d, items).bad[0])
+            self.assertIn("missing dump", compare_switch.compare(a, d, items).gaps[0])
+            self.assertIn("missing dump", compare_switch.compare(d, d, items).gaps[0])
+            self.assertEqual(compare_switch.compare(a, d, items).bad, [])
+            self.assertEqual(compare_switch.main([a, d, "--items", *items]), 3)
             self.assertEqual(compare_switch.main([a, c, "--items", *items]), 1)
             self.assertEqual(compare_switch.main([a, b, "--items", *items]), 0)
             # an entry missing on one side, and an item with no value on both sides
             self.dumps(e, pts)
             path = Path(e, "T1-16.dump.jsonl")
             path.write_text("".join(path.read_text().splitlines(True)[:-1]))
-            self.assertTrue(compare_switch.compare(a, e, items).bad)
+            self.assertEqual(compare_switch.compare(a, e, items).status, 3)
             path.write_text(path.read_text().splitlines(True)[0])
-            self.assertTrue(compare_switch.compare(e, e, items).bad)
+            self.assertEqual(compare_switch.compare(e, e, items).status, 3)
+            # a value difference wins over a gap
+            self.assertEqual(compare_switch.compare(c, e, items).status, 1)
 
     def test_store_negation_only_at_listed_points(self):
         keys = compare_switch.negated_keys()
@@ -441,7 +445,7 @@ class TestCompare(unittest.TestCase):
                                             compare_switch.read_dump(Path(b, "T1-12.dump.jsonl")))
                 self.assertEqual(cmp.bad == [], ok, (emb, allow, cmp.bad))
                 if allow:  # the other listed points are not in this synthetic dump
-                    self.assertTrue(compare_switch.compare(a, b, ["T1-12"], True).bad)
+                    self.assertTrue(compare_switch.compare(a, b, ["T1-12"], True).gaps)
 
 
 class TestCheckSwitchLog(unittest.TestCase):
@@ -451,8 +455,9 @@ class TestCheckSwitchLog(unittest.TestCase):
         head = {"event": "installed"}
         cases = [("T1-11", [head, new], True), ("T1-11", [head], False), ("T1-11", [new], False),
                  ("T1-14", [head], True), ("T1-14", [head, new], False), ("T1-14", None, False),
-                 ("T1-15", [head, new, {"event": "leak", "class": "x"}], False),
-                 ("T1-15", [head, new, {"event": "gap", "message": "x"}], False)]
+                 ("T1-15", [head], True), ("T1-15", [head, new], False),
+                 ("T1-18", [head, new, {"event": "leak", "class": "x"}], False),
+                 ("T1-18", [head, new, {"event": "gap", "message": "x"}], False)]
         cases += [("T1-18", [head, new, dict(new, **{k: "darmonpoints.arithgroup.ArithGroup_rationalquaternion"})],
                    False) for k in ("G", "Gn", "Gpn")]
         for item, records, ok in cases:
