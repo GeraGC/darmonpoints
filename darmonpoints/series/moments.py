@@ -136,8 +136,12 @@ def matrix_residues(g, p, n):
 
 
 def _det_is_zero(g, p, n):
-    # three cases: exactly zero (True), certainly nonzero (False), zero to its precision (None)
+    # three cases: exactly zero (True), certainly nonzero (False), zero to its precision (None); a residue modulo m
+    # (Zmod) that is 0 is zero to its precision: its lifts include nonsingular matrices (verify fix round 2)
     D = g.determinant()
+    P = D.parent()
+    if hasattr(P, "characteristic") and P.is_finite() and P.characteristic() > 0:
+        return None if D == 0 else False
     try:
         if D.precision_absolute() != Infinity:
             if not D.is_zero():
@@ -154,7 +158,8 @@ def check_admissible(g, p, n):
     moments: `d` a unit, `p | c`, `\det g \ne 0`. Raise ``ValueError`` otherwise (`d` not a unit: as the old code;
     `p \nmid c`: the old code returned digits that the filtration does not determine; `\det g` an exact zero: the
     `\Sigma_0` condition), and ``PrecisionError`` if ``g`` is known modulo less than `p^n`. A determinant that is an
-    inexact zero (zero to its precision) is accepted: the action depends only on ``g`` modulo `p^n`.
+    inexact zero (zero to its precision, also `0` in ``Zmod(m)``) is accepted: the action depends only on ``g``
+    modulo `p^n`.
 
     EXAMPLES::
 

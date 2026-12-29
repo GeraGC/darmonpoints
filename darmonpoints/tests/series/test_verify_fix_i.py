@@ -1,5 +1,5 @@
 """WP 3b part i, verify fix round (PLAN/stage3/3b/REVIEW_FIX.md, "Verify fix round"). Each test class fails on the
-code before its fix (V1-V3: module.py of a78f3f0; logs in PLAN/stage3/3b/verify_fix2/).
+code before its fix (V1-V3: module.py of a78f3f0; V5: moments.py of a78f3f0; logs in PLAN/stage3/3b/verify_fix2/).
 
 V1. ebar -> e0: the chart matrix is scaled by p^v(d) (not by det P0), so admissible ebar -> e0 actions (c a unit)
     are computed again (independent Dirac-mass oracle).
@@ -7,6 +7,8 @@ V2. w_p and scalars: w_p acts in both directions between e0 and ebar; M and lamb
     are not both e0 (e0 alone keeps the old rule: p I raises there).
 V3. p-adic and Zmod matrices on the chart path: equal to the integer matrix; d zero to its precision raises
     PrecisionError; digits lost by the scaling raise PrecisionError; an exact zero d raises ValueError.
+V5. (new finding of the lift audit) a Zmod matrix whose determinant is 0 modulo m is zero to its precision, not
+    singular: it acts as its nonsingular lifts (e0 and ebar).
 """
 import unittest
 
@@ -235,6 +237,57 @@ class V3PadicZmodOnCharts(unittest.TestCase):
                 W.act(Matrix(ZZ, 2, 2, [1, 2, 0, 1]), w, to_chart=e0)
             checks += 7
         count("vfix.padic_zmod", checks)
+
+    def test_p2(self):
+        self._check(2)
+
+    def test_p3(self):
+        self._check(3)
+
+    def test_p5(self):
+        self._check(5)
+
+    def test_p7(self):
+        self._check(7)
+
+
+class V5ZmodZeroDeterminant(unittest.TestCase):
+    """New finding of the lift audit: a Zmod matrix whose determinant is 0 modulo m was rejected as singular
+    (ValueError), although its lifts include nonsingular matrices and the action depends only on g modulo p^n; it is
+    zero to its precision, as for p-adic entries."""
+
+    def _check(self, p):
+        r = seeded("vfix_zmod_det_p%s" % p)
+        ch = _charts(p)
+        checks = 0
+        for _ in range(scaled(8)):
+            n = r.choice([1, 2, 4])
+            V = MomentModule(p, n + 1)
+            reps, _ = random_moments(r, p, n)
+            v = V(reps)
+            # e0: g = [[p^n a, b], [p c, d]] modulo p^n has determinant 0 modulo p^n (b c = 0 there when p^(n-1) | b)
+            a, c, d = ZZ(r.randrange(1, 50)), ZZ(r.randrange(50)), rand_unit(r, p, p**n)
+            b = p ** (n - 1) * ZZ(r.randrange(50))
+            gZ_int = Matrix(ZZ, 2, 2, [p**n * a, b, p * c, d])
+            for m in (p**n, p ** (n + 1)):
+                gZ = Matrix(Zmod(m), 2, 2, gZ_int.list())
+                if gZ.det() != 0:
+                    continue
+                self.assertEqual(V.act(gZ, v), V.act(gZ_int, v))      # gZ_int is a nonsingular lift
+                K = Qp(p, n + 10)
+                self.assertEqual(V.act(Matrix(K, 2, 2, [K(e).add_bigoh(n) for e in gZ.list()]), v), V.act(gZ_int, v))
+                checks += 2
+            # through the chart path too (ebar -> ebar: P M adj(P) = p^2 g, scaled by p^2 from Zmod(p^(n+2)) to
+            # Zmod(p^n), where its determinant is 0)
+            W = MomentModule(p, n + 1, chart=ch["ebar"])
+            M = adj(ch["ebar"].matrix) * gZ_int * ch["ebar"].matrix
+            MZ = Matrix(Zmod(p ** (n + 2)), 2, 2, M.list())
+            self.assertEqual(W.act(MZ, W(reps)), W.act(M, W(reps)))
+            # an exact singular matrix still raises
+            with self.assertRaises(ValueError):
+                V.act(Matrix(ZZ, 2, 2, [0, 0, p, 1]), v)
+            checks += 2
+        count("vfix.zmod_det", checks)
 
     def test_p2(self):
         self._check(2)
