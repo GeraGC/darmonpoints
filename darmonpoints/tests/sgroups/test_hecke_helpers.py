@@ -246,7 +246,7 @@ class TestShapiroHints(unittest.TestCase):
         # l = None: U_p on the generators of Gpn (the group of level pN), with the embedding test of the old code
         for level in ((5, 6, 1), (3, 10, 1)):
             G = new_group(level)
-            reps = G.get_Up_reps()
+            reps = tuple(G.get_Up_reps())  # get_hecke_ti takes hashable arguments, as the old cached_method
             Gpn = G.Gpn
             for gamma in Gpn.gens()[:4]:
                 for g in reps:
