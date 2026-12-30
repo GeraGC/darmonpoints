@@ -648,8 +648,12 @@ class _IBLift:
             try:
                 Bo = Io.action_matrix(Mo.compute_action_data(g, Matrix(K, I2), Matrix(K, I2)))
                 old["act"] = Io.act(Fo, Bo)
-            except (ValueError, ArithmeticError, TypeError, KeyError, IndexError):
-                pass
+            except (ValueError, ArithmeticError, TypeError, KeyError, IndexError, AttributeError) as e:
+                # the old defects that test_mer lists; AttributeError: ``compute_action_data`` calls
+                # ``map_coefficients`` on a Laurent series when the quotient (b + a t)/(d + c t) of its series branch
+                # has a pole at t = 0 (seen with SERIES_SEED=2, verify fix round of 3bii); the new side is still checked
+                k = "old_act_raised.%s" % type(e).__name__
+                st[k] = st.get(k, 0) + 1
             R = PowerSeriesRing(L, "t", default_prec=n)
             for _ in range(4):
                 fl = [lift_elt(rng, c, L, p) for c in cf]
