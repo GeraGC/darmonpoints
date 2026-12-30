@@ -12,7 +12,7 @@ import darmonpoints
 PKG = os.path.dirname(darmonpoints.__file__)
 # ``moments`` is the compiled kernel that ``padic.integers`` imports (Stage 1)
 ALLOWED = {"core", "padic", "fields", "qalg", "groups", "coh", "moments"}
-MODULES = ["darmonpoints.coh", "darmonpoints.coh.actions", "darmonpoints.coh.cocycle", "darmonpoints.coh.cohomology", "darmonpoints.coh.homology"]
+MODULES = ["darmonpoints.coh", "darmonpoints.coh.actions", "darmonpoints.coh.cocycle", "darmonpoints.coh.cohomology", "darmonpoints.coh.homology", "darmonpoints.coh.divisors", "darmonpoints.coh.chains"]
 
 CODE = r"""
 import sys, types, json
@@ -38,6 +38,7 @@ class TestIndependence(unittest.TestCase):
         res = json.loads(out.stdout.strip().splitlines()[-1])
         self.assertEqual((res["old"], res["bad"]), ([], []), res)
         self.assertIn("darmonpoints.coh.homology", res["loaded"])
+        self.assertIn("darmonpoints.coh.chains", res["loaded"])
 
     def test_no_magma(self):
         from sage.interfaces.magma import magma

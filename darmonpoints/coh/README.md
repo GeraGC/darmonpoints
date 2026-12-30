@@ -1,8 +1,9 @@
-# darmonpoints.coh (L3, WP 3a part i)
+# darmonpoints.coh (L3, WP 3a)
 
-H^1, H_1, cocycles and the abelianization of a finitely presented group with coefficients. Successor of
-`cohomology_abstract.py`, `homology_abstract.py`, `darmonvonk._word_terms`, `representations.TrivialAction/MatrixAction`.
-Old modules are unchanged (oracle). Imports: Sage, `groups.element`, `groups.words`.
+H^1, H_1, cocycles, the abelianization, divisors and 1-chains of a finitely presented group with coefficients. Successor of
+`cohomology_abstract.py`, `homology_abstract.py`, `darmonvonk._word_terms`, `representations.TrivialAction/MatrixAction`, `divisors.py`, `homology.OneChains` (without Hecke operators) and
+`find_bounding_cycle`.
+Old modules are unchanged (oracle). Imports: Sage, `core.errors`, `padic.points`, `groups.element/words/relations`.
 
 A group `G` needs: `gens()`, `gen(i)`, `get_relation_words()`, `G(x)`, `G.one()`, elements with `word_rep`,
 `quaternion_rep`, `*`, `**`.
@@ -36,8 +37,9 @@ inexact module whose iterated action loses precision (divisors: up to several di
 ## Precision guarantee
 
 Exact modules: all results exact. Inexact modules: `coh` performs only the module's `act` (`act_work`, the module's own
-`reduce_work`), `+` and `-`; it never calls `add_bigoh`, `lift`, `lift_to_precision` or reduces. The precision of a
-result is that of the old code on the same input.
+`reduce_work`), `+` and `-` (through `actions.add_values`: a value with `raw_add` is added without capping); it never
+calls `add_bigoh`, `lift`, `lift_to_precision` or reduces. The precision of a result is that of the old code on the same
+input.
 
 ## State, equality, pickling
 
@@ -55,3 +57,36 @@ result is that of the old code on the same input.
 * `Cocycle["key"]` is a per-object attribute dictionary: ignored by arithmetic, `==`, hash; kept by pickle.
 * `space()` and `gen(i)` are built with the old sequence of Sage operations (identical bases, hence signs). With torsion,
   `gen(i)` for `i < dimension()` returns torsion generators (ported as is).
+
+## Divisors (`coh.divisors`)
+
+A point is (residue, absolute precision). **Cap only at the edges** (author decision 2026-12-29):
+
+* inside computations (construction, `act`, `apply_map`, `restrict`, `raw_add`, cocycle evaluation, chains,
+  `zero_degree_equivalent`, `pair_with`) every point keeps its own precision and points are merged only when residue and
+  precision agree, as the old keys on extensions of `Q_p` did (the old `Q_p` keys also merged different precisions and
+  some different points; not reproduced);
+* a divisor reports ONE `working_precision()`, the minimum over its inexact points, also over points that cancelled;
+* `==`, `is_zero`, `intersects` and the user's `+`, `-` cap the more precise side to that precision first
+  (`capped()`). So `==` is not transitive across precisions and the hash uses only the degree and the exact points.
+  `is_empty()` is the raw test (the old `is_zero`). Code that sums divisors inside a computation must use `raw_add` (or
+  `actions.add_values`), not `+`.
+
+A map changes precisions, so the discs of cancelled points are kept beside the divisor (invisible to iteration and the
+degree); `act`, `apply_map` map them too and their images bound the working precision of the result; `restrict` never
+raises it. `act` raises `core.errors.PrecisionError` when the denominator is an inexact zero (it is not known whether the
+point, or a point of a cancelled disc, goes to infinity; the old class chose infinity, a value that may be wrong). A
+denominator that is an exact zero still gives infinity.
+
+As in the old code, two points with the same residue and precision cancel exactly, and an evaluation does not see them,
+although the true points may differ beyond that precision: `working_precision()` records it.
+
+## Chains (`coh.chains`)
+
+`OneChains(G, V, emb=None)`; `V` a `Divisors` (action `v.act(g.matrix())`, at the group's embedding precision as old
+`g * v`; with `emb`: `v.act(emb(g.quaternion_rep, prec))`, `prec` the field's cap) or a coefficient module
+(`V.act`). `zero_degree_equivalent` needs `V.an_element` (divisors) and raises `core.errors.InconsistentElementError`
+when the result is not of degree zero (old: printed warning). `factor_into_generators` raises `AssertionError` on
+negative syllables as the old method. A chain keeps a zero value given for a new element (old), is unhashable, and
+its sums are raw. `a == b` means that `a - b` has no value left, except values present on both sides that are equal at
+their common precision (same group and module objects, else `TypeError`). Pickles hold `(g, D)` pairs.

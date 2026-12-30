@@ -4,7 +4,9 @@ The coefficient module protocol (WP 3a). A module is any object with the attribu
 actions only; a module representing a right action defines its own ``right_act`` (the left action of the inverse or
 adjugate), which ``coh`` never calls. No ``*`` is used for an action.
 
-Values use ``+``, ``-``, unary ``-`` and ``int * v`` (series values write multiplication additively).
+Values use ``+``, ``-``, unary ``-`` and ``int * v`` (series values write multiplication additively). Sums and
+differences inside ``coh`` go through :func:`add_values`: a value with a ``raw_add(other, sign)`` method (divisors,
+whose ``+`` caps the precision for the user) is added with that method.
 ``coh`` performs only ``act`` (or ``act_work``), ``+``, ``-``: it never calls ``add_bigoh``, ``lift``,
 ``lift_to_precision`` or reduces. The ``composable`` hooks may reduce, as the module defines.
 
@@ -72,6 +74,32 @@ def copy_of(V, v):
     """
     c = getattr(V, "copy", None)
     return deep_copy_value(v) if c is None else c(v)
+
+
+def add_values(a, b, sign=1):
+    r"""
+    ``a + sign * b`` (``sign`` 1 or -1) inside a computation: ``a.raw_add(b, sign)`` when the value has that method
+    (no precision capping), else ``a + b`` or ``a - b``.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.coh.actions import add_values
+        sage: add_values(5, 3, -1)
+        2
+    """
+    raw = getattr(a, "raw_add", None)
+    if raw is not None:
+        return raw(b, sign)
+    return a + b if sign > 0 else a - b
+
+
+def is_empty_value(V, v):
+    r"""
+    Whether the value ``v`` of the module ``V`` has no term left: ``v.is_empty()`` when it has that method (divisors:
+    no capping), else ``V.is_zero(v)``.
+    """
+    f = getattr(v, "is_empty", None)
+    return V.is_zero(v) if f is None else f()
 
 
 def same_module(V, W):

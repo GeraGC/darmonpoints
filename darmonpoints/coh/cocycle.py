@@ -12,7 +12,7 @@ from sage.rings.integer import Integer
 from sage.rings.integer_ring import ZZ
 
 from ..groups.element import GroupElement
-from .actions import copy_of, same_module
+from .actions import add_values, copy_of, same_module
 
 
 def word_terms(G, word):
@@ -123,7 +123,7 @@ class Cocycle:
         ans = copy_of(V, self._val[i]) if h is None else -V.act(h, self._val[i])
         for i, h, sign in terms[1:]:
             t = V.act(h, self._val[i])
-            ans = ans + t if sign > 0 else ans - t
+            ans = add_values(ans, t, sign)
         return ans if left_act_by is None else V.act(left_act_by, ans)
 
     def _horner(self, word, left_act_by):
@@ -164,7 +164,7 @@ class Cocycle:
             return all([function(v) for v in values])
         G = self._parent.group
         g1, g2 = _element(G, g1), _element(G, g2)
-        diff = self.evaluate(g1 * g2) - self.evaluate(g1) - V.act(g1, self.evaluate(g2))
+        diff = add_values(add_values(self.evaluate(g1 * g2), self.evaluate(g1), -1), V.act(g1, self.evaluate(g2)), -1)
         if function == -1:
             return diff
         return function(diff)
@@ -185,7 +185,7 @@ class Cocycle:
         if not isinstance(other, Cocycle):
             return NotImplemented
         self._compatible(other)
-        return self._new([a + b for a, b in zip(self._val, other._val)])
+        return self._new([add_values(a, b) for a, b in zip(self._val, other._val)])
 
     __radd__ = __add__
 
@@ -193,7 +193,7 @@ class Cocycle:
         if not isinstance(other, Cocycle):
             return NotImplemented
         self._compatible(other)
-        return self._new([a - b for a, b in zip(self._val, other._val)])
+        return self._new([add_values(a, b, -1) for a, b in zip(self._val, other._val)])
 
     def __neg__(self):
         return self._new([-a for a in self._val])

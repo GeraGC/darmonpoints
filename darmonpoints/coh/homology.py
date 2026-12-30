@@ -206,31 +206,30 @@ class HomologyGroup:
                 g = G(g)
             grad = self.twisted_fox_gradient(g.word_rep)
             return self.element_class(self, [V.coerce(a * vector(v)) for a in grad])
-        vi = self.space()(x)
+        return self._from_coordinates(self._lift(self.space()(x)))
+
+    def _lift(self, vi):
+        r"""
+        The vector in the ambient module of the class ``vi`` of :meth:`space`. Over ``ZZ`` the old second ``lift`` is
+        kept; over a field it is skipped (it sends a vector over ``GF(p)`` to a representative that is not a cycle
+        mod ``p``, so that ``space()(x)`` raised ``TypeError``).
+        """
         try:
             vi = self.space().lift(vi)
         except AttributeError:
             pass
-        try:
-            vi = vi.lift()
-        except AttributeError:
-            pass
-        return self._from_coordinates(vi)
+        if self.module.base_ring() is ZZ:
+            try:
+                vi = vi.lift()
+            except AttributeError:
+                pass
+        return vi
 
     def gen(self, i):
         key = ("gen", int(Integer(i)))
         if key in self._cache:
             return self._cache[key]
-        vi = self.space().gen(i)
-        try:
-            vi = self.space().lift(vi)
-        except AttributeError:
-            pass
-        try:
-            vi = vi.lift()
-        except AttributeError:
-            pass
-        ans = self._cache[key] = self._from_coordinates(vi)
+        ans = self._cache[key] = self._from_coordinates(self._lift(self.space().gen(i)))
         return ans
 
     def free_gens(self):
