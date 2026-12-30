@@ -1,12 +1,15 @@
 r"""
 The single series type of the series layer: :class:`SeriesModule`, :class:`SeriesElement`, :class:`ActionCache`
-(WP 3b part i: the moments kind; the kinds ``"log"``, ``"dlog"``, ``"mer"`` are WP 3b part ii).
+(WP 3b part i: the moments kind; part ii: the kinds ``"log"``, ``"dlog"``, ``"mer"``, whose series arithmetic,
+action data and tails are in :mod:`~darmonpoints.series.mer`).
 
 **Kinds.** ``"moments"`` (the old ``OCVn``: moments `\mu_0, \dots, \mu_n` of a distribution, moment `m` known modulo
 `p^{n - m}`; see :mod:`~darmonpoints.series.moments`), ``"log"`` (`\log F`, constant term exactly 0, weight 0),
-``"dlog"`` (`(\log F)'`, weight 2), ``"mer"`` (`F`, a principal unit, constant term exactly 1). In this part only the
-moments kind has elements; modules of the other kinds can be built (their protocol attributes are fixed), and their
-element operations raise ``NotImplementedError``.
+``"dlog"`` (`(\log F)'`, weight 2), ``"mer"`` (`F`, a principal unit, constant term exactly 1). Elements of the last
+three are truncated series with certified coefficient precisions and a tail bound (WP prompt B2; see
+:mod:`~darmonpoints.series.mer`); their module law is the sum for ``"log"``/``"dlog"`` and the PRODUCT for ``"mer"``
+(``x + y`` is `xy`, ``-x`` is `1/x`, ``k * x`` is `x^k`, as in the old ``MeromorphicFunctionsElement``; library code
+calls :meth:`SeriesElement.combine`, :meth:`SeriesElement.inverse`, :meth:`SeriesElement.power`).
 
 **The coefficient-module protocol** (``coh.actions.CoefficientModule`` of WP 3a, implemented by duck typing; no
 import of ``coh``): ``composable`` (``True`` for moments: a genuine finite matrix action, so the Horner evaluation
@@ -57,8 +60,13 @@ from sage.rings.finite_rings.integer_mod_ring import Zmod
 from sage.rings.infinity import Infinity
 from sage.rings.integer import Integer
 from sage.rings.integer_ring import ZZ
+from sage.rings.polynomial.polynomial_element import Polynomial as _SagePolynomial
+from sage.rings.power_series_ring_element import PowerSeries as _SagePowerSeries
 from sage.rings.rational_field import QQ
+from sage.structure.element import Element as _SageElement
 from sage.structure.element import Matrix as _SageMatrix
+from sage.structure.element import ModuleElement as _SageModuleElement
+from sage.structure.element import RingElement as _SageRingElement
 from sage.structure.element import Vector as _SageVector
 
 from darmonpoints.core.errors import PrecisionError
@@ -68,7 +76,30 @@ __all__ = ["KINDS", "ActionCache", "CacheKeys", "SeriesModule", "SeriesElement"]
 
 KINDS = ("moments", "log", "dlog", "mer")
 _WEIGHT = MappingProxyType({"moments": 0, "log": 0, "dlog": 2, "mer": 0})
-_PART_II = "the %r kind is implemented in WP 3b part ii"
+_MOMENTS_ONLY = "this operation exists for the moments kind only, not for %r"
+_SHORT_SERIES = ("the series is known modulo t^%s only, the module needs t^%s: unknown coefficients are never taken as "
+                 "zeros (truncate the series to a module of smaller prec, or pass the known polynomial as a list)")
+_DEFAULT = "default"
+
+
+def _iterable_sage_input(data):
+    r"""
+    Whether ``data`` may be read by iterating it: anything that is not a Sage element, and Sage module elements that
+    are neither ring elements nor matrices (vectors, divisors). Ring elements (Laurent series and polynomials, p-adic
+    numbers), matrices and other Sage elements (lazy series, whose iteration does not end) iterate to coefficients
+    without their positions or precision (verify of the 3bii review fixes).
+
+    EXAMPLES::
+
+        sage: from darmonpoints.series.module import _iterable_sage_input
+        sage: u = LaurentSeriesRing(Qp(5, 10), "u").gen()
+        sage: [_iterable_sage_input(x) for x in ([1, 2], vector(ZZ, [1, 2]), 5*u + O(u^3), matrix(ZZ, 2, [1, 2, 3, 4]))]
+        [True, True, False, False]
+    """
+    if not isinstance(data, _SageElement):
+        return True
+    return isinstance(data, _SageModuleElement) and not isinstance(data, (_SageRingElement, _SageMatrix))
+
 
 
 class ActionCache:
@@ -297,8 +328,8 @@ def _valuation(x, p):
 def _scale_out_d(x, p, n):
     # x / p^v with v = v_p(x[1, 1]) (the representative of the Moebius map of x whose d is a p-adic unit; v of
     # either sign); x itself when v = 0 or d is an exact zero (check_admissible then decides); PrecisionError when
-    # n > 0 and d is zero to its precision (the scaling, hence the action, is not determined by the known digits);
-    # for n = 0 and a p-adic d zero to its precision, v = precision_absolute(d) (the smallest valuation of a lift)
+    # d is zero to its precision (the scaling, hence the action, is not determined by the known digits), for every n
+    # (n = 0 included: part ii decision on the part i leftover)
     d = x[1, 1]
     P = d.parent()
     if P is ZZ or P is QQ:
@@ -313,10 +344,9 @@ def _scale_out_d(x, p, n):
         if N == 0:
             return x
         if dl % p**N == 0:
-            if n > 0:
-                raise PrecisionError("the lower right entry is zero modulo %s^%s: the scaling that makes it a unit "
-                                     "is not determined" % (p, N))
-            return x
+            # also at n = 0: the admissibility of the Moebius map does not depend on n (part ii decision)
+            raise PrecisionError("the lower right entry is zero modulo %s^%s: the scaling that makes it a unit "
+                                 "is not determined" % (p, N))
         v = dl.valuation(p)
         if v <= 0:
             return x
@@ -332,13 +362,9 @@ def _scale_out_d(x, p, n):
             A = d.precision_absolute()
             if A == Infinity:
                 return x
-            if n > 0:
-                raise PrecisionError("the lower right entry %s is zero to its precision: the scaling that makes it a "
-                                     "unit is not determined" % (d,))
-            # n = 0 (no digit is claimed): scale by the smallest valuation a lift of d can have, so that a ValueError
-            # (an entry not integral after the scaling) holds for every lift (follow-up fix: unscaled, entries with
-            # p in a denominator raised although lifts act)
-            v = A
+            # also at n = 0 (part ii decision on the part i leftover: which matrices act does not depend on n)
+            raise PrecisionError("the lower right entry %s is zero to its precision: the scaling that makes it a "
+                                 "unit is not determined" % (d,))
         else:
             v = d.valuation()
         if v == 0:
@@ -396,6 +422,20 @@ def _chart_matrix(M, c0, c1, p, n):
     return _scale_out_d(x, p, n)
 
 
+def _check_against_tail(coeffs, start, tail, p, default):
+    # ValueError if a coefficient of index >= max(start, 1) has a known valuation (below its absolute precision) that
+    # is smaller than the tail bound at its index (start = prec: the dropped coefficients)
+    for m in range(max(start, 1), len(coeffs)):
+        c = coeffs[m]
+        if c.is_zero():
+            continue
+        v = c.valuation()
+        b = tail.at(m, p)
+        if v < c.precision_absolute() and v < b:
+            raise ValueError("the coefficient of index %s has valuation %s, below the %s tail bound %s (%r): pass "
+                             "tail= explicitly (None = unknown)" % (m, v, "default" if default else "given", b, tail))
+
+
 def _rebuild_module(cls, K, p, prec, kind, chart, weight, embed, maxsize):
     M = cls.__new__(cls)
     SeriesModule.__init__(M, K, p, prec, kind, chart=chart, weight=weight, embed=embed, cache=ActionCache(maxsize))
@@ -426,6 +466,19 @@ class SeriesModule:
         Traceback (most recent call last):
         ...
         ValueError: unknown kind 'eta' (known: ('moments', 'log', 'dlog', 'mer'))
+
+    Over a ramified field there is no standard chart (``NotImplementedError``); the kinds ``"mer"``, ``"log"``,
+    ``"dlog"`` work with a chart given explicitly (their tails depend on `e`)::
+
+        sage: from darmonpoints.series.charts import Chart, ChartDomain
+        sage: E = Qp(3, 10).extension(QQ['x']([-3, 0, 1]), names='w')
+        sage: SeriesModule(E, 3, 4, "log")
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: ramified field: ...; over a ramified field pass a Chart explicitly (chart=...)
+        sage: M = SeriesModule(E, 3, 4, "log", chart=Chart("id", identity_matrix(ZZ, 2), ChartDomain(3)))
+        sage: M([0, E.gen()]).tail
+        TailBound(0, 1, 2)
     """
 
     exact = False
@@ -451,7 +504,12 @@ class SeriesModule:
                 raise ValueError("the field is %s-adic, not %s-adic" % (K.prime(), p))
             field_data = _field_data(K)
         if chart is None:
-            chart = standard_chart("e0", K, p)
+            try:
+                chart = standard_chart("e0", K, p)
+            except NotImplementedError as err:
+                # ramified K: the standard charts are not defined (charts.py); the series kinds work with a chart
+                # given explicitly (review 3bii, finding 5)
+                raise NotImplementedError("%s; over a ramified field pass a Chart explicitly (chart=...)" % (err,))
         elif not isinstance(chart, Chart):
             raise TypeError("chart must be a Chart")
         weight = _WEIGHT[kind] if weight is None else ZZ(weight)
@@ -662,15 +720,43 @@ class SeriesModule:
 
     def _need_moments(self):
         if self._kind != "moments":
-            raise NotImplementedError(_PART_II % (self._kind,))
+            raise NotImplementedError(_MOMENTS_ONLY % (self._kind,))
 
     # -- elements --------------------------------------------------------------------------------------------------
 
-    def __call__(self, data, chart=None):
+    def __call__(self, data, chart=None, tail=_DEFAULT, exact_poly=False):
         r"""
         The element of this module given by ``data`` in the chart ``chart`` (default: the module's chart).
 
-        Moments: ``data`` is a list, tuple or vector of `n + 1` entries (integers, rationals with denominator prime
+        Kinds ``"mer"``, ``"log"``, ``"dlog"``: ``data`` is a list of coefficients (elements of `K`, integers,
+        rationals; a list is a polynomial: missing ones up to ``prec`` are exact zeros, extra ones are dropped), a
+        :class:`~darmonpoints.padic.truncated.TruncatedSeries` over `K` of `t`-adic precision at least ``prec``, a
+        Sage polynomial or power series (of precision at least ``prec``; other Sage ring elements, e.g. Laurent
+        series or polynomials, lazy series and p-adic numbers, and matrices raise ``TypeError``: Sage's Laurent
+        series drop leading coefficients that are zero only to their precision, so they cannot certify the input;
+        convert explicitly. A Sage power series is read as Sage stores it: over extension fields of `\QQ_p` Sage
+        drops trailing coefficients that are zero only to their precision when the series is truncated, e.g.
+        ``R([1, 5, O(5^3)]).add_bigoh(3)`` has an exact zero at `t^2`; pass a list or a ``TruncatedSeries`` to keep
+        such coefficients),
+        an element of a module of the same kind and
+        field with ``prec`` at least this one (truncated; transported if it is in another chart), or a divisor (an
+        iterable of ``(point, multiplicity)`` pairs: :meth:`from_divisor`). A series known modulo `t^k` with
+        `k <` ``prec`` raises ``PrecisionError``: its coefficients `k, \ldots,` ``prec`` `- 1` are unknown and are
+        never taken as zeros. Given coefficients of index `\ge` ``prec`` (dropped) whose known valuation is below
+        the tail bound raise ``ValueError`` (they contradict it; the check is on the raw input, before the
+        ``"mer"`` normalisation by the constant term, as the tail bounds the raw data). The default tail (WP prompt B2) is an assumption on
+        the series that the caller makes; it is not checked against the coefficients of index `<` ``prec``
+        (``"mer"``: :func:`~darmonpoints.series.mer.is_ml_integral` says whether they satisfy the same bound
+        `v(F_m) \ge m`); pass ``tail`` explicitly (``None`` = unknown) for series of another kind.
+        ``"mer"``: divided by its constant term (certified; ``ValueError`` if that is an exact zero,
+        ``PrecisionError`` if it is zero to its precision), as the old constructor; ``"log"``: the constant term must be
+        zero to its precision (``ValueError`` otherwise) and becomes an exact 0. ``tail``: a
+        :class:`~darmonpoints.series.mer.TailBound`, ``None`` (unknown) or the default of the kind
+        (:func:`~darmonpoints.series.mer.default_tail`); ``exact_poly=True``: the old semantics (module documentation of
+        :mod:`~darmonpoints.series.mer`).
+
+        Moments: ``data`` is a list, tuple or vector of `n + 1` entries (a Sage ring element or matrix raises
+        ``TypeError``) (integers, rationals with denominator prime
         to `p`, residues modulo a multiple of `p^n`, elements of `\QQ_p`), or a moments element of the same prime and
         depth at least `n + 1` (truncated). Moment `m` gets precision `\min(n - m, A_m)`, `A_m` the absolute
         precision of the entry (`\infty` for exact entries). ``ValueError`` for a wrong length, a negative valuation
@@ -698,8 +784,33 @@ class SeriesModule:
             Traceback (most recent call last):
             ...
             ValueError: negative valuation
+            sage: from darmonpoints.series.module import SeriesModule
+            sage: M = SeriesModule(Qp(5, 10), 5, 4, "mer"); t = PowerSeriesRing(Qp(5, 10), "t").gen()
+            sage: M(1 + 5*t + O(t^2))
+            Traceback (most recent call last):
+            ...
+            PrecisionError: the series is known modulo t^2 only, the module needs t^4: ...
+            sage: M(1 + 5*t + 25*t^2 + O(t^5)).precisions(), M(1 + 5*t).precisions()
+            ([+Infinity, 11, 12, +Infinity], [+Infinity, 11, +Infinity, +Infinity])
+            sage: u = LaurentSeriesRing(Qp(5, 10), "u").gen()
+            sage: M(1 + 5*u + 25*u^2 + O(u^5))
+            Traceback (most recent call last):
+            ...
+            TypeError: cannot build a series from ... (LaurentSeries): pass a list, a polynomial, a power series or a TruncatedSeries
+            sage: M([1, 1, 1, 1, 1])
+            Traceback (most recent call last):
+            ...
+            ValueError: the coefficient of index 4 has valuation 0, below the default tail bound 4 (TailBound(0, 1, 0)): ...
+            sage: from darmonpoints.series.mer import TailBound, is_ml_integral
+            sage: M([1, 1, 1, 1, 1], tail=TailBound(0)).tail, M([1, 1, 1, 1, 1], tail=None).tail
+            (TailBound(0, 0, 0), None)
+            sage: M([1, 1, 1, 1]).tail, is_ml_integral(M([1, 1, 1, 1])), is_ml_integral(M([1, 5, 25, 5^3]))
+            (TailBound(0, 1, 0), False, True)
         """
-        self._need_moments()
+        if self._kind != "moments":
+            return self._series_call(data, chart, tail, exact_poly)
+        if tail is not _DEFAULT or exact_poly:
+            raise ValueError("tail and exact_poly are for the kinds mer, log, dlog")
         if chart is None:
             chart = self._chart
         elif not isinstance(chart, Chart):
@@ -718,6 +829,10 @@ class SeriesModule:
                 # transport, never relabel (review 3bi finding 4)
                 v = self.act_matrix(Matrix(ZZ, 2, 2, [1, 0, 0, 1]), v, to_chart=chart)
             return v
+        if not _iterable_sage_input(data):
+            # a polynomial, (Laurent) power series, ... is not a list of moments (review 3bii verify: iterating a
+            # Sage element gives its coefficients without their positions and precision)
+            raise TypeError("cannot build a vector of moments from %r: pass a list, tuple or vector" % (data,))
         try:
             entries = list(data)
         except TypeError:
@@ -751,8 +866,17 @@ class SeriesModule:
             sage: from darmonpoints.series.moments import MomentModule
             sage: z = MomentModule(5, 3).zero(); z.list(), z.precisions(), bool(z), z.is_zero()
             ([0, 0, 0], [2, 1, 0], False, True)
+            sage: from darmonpoints.series.module import SeriesModule
+            sage: z = SeriesModule(Qp(5, 6), 5, 3, "mer").zero(); z.coefficients(), bool(z)
+            ([1 + O(5^6), 0, 0], False)
         """
-        self._need_moments()
+        if self._kind != "moments":
+            from darmonpoints.padic.truncated import TruncatedSeries
+            from darmonpoints.series.mer import TailBound
+
+            K, n = self._K, self._prec
+            S = TruncatedSeries._make(K, [K.zero()] * n, [Infinity] * n, n)
+            return SeriesElement._make_series(self, self._chart, S, TailBound(Infinity), False)
         n = self._prec
         return SeriesElement._make(self, self._chart, (ZZ(0),) * (n + 1), tuple(n - m for m in range(n + 1)))
 
@@ -776,7 +900,6 @@ class SeriesModule:
             ...
             TypeError: cannot coerce 3 into a moments module
         """
-        self._need_moments()
         if isinstance(x, SeriesElement):
             if x.module() != self:
                 raise ValueError("the element belongs to another module")
@@ -1123,6 +1246,11 @@ class SeriesModule:
         The left action of the 2x2 matrix ``M`` on the element ``v``, expressed in the chart ``to_chart`` (default:
         the chart of ``v``); ``M`` is not modified.
 
+        Kinds ``"mer"``, ``"log"``, ``"dlog"``: `(MF)(x) = F(M^{-1}x)`, i.e. the series is composed with the Moebius
+        map `P_0 \operatorname{adj}(P_1 M)` through :func:`~darmonpoints.series.mer.action_data` (cached in
+        ``self.cache``) and :func:`~darmonpoints.series.mer.act_series` (precision and tail rules there:
+        ``PrecisionError`` when the tail does not certify the result).
+
         Moments: push-forward along the Moebius map of `x = P_1 M P_0^{-1}` (`P_0`, `P_1` the matrices of the
         source and target charts; `x = M` in a single chart; computed as `P_1 M \operatorname{adj}(P_0)`, divided by
         `p^{v_p(d)}` when the lower right entry `d` is not a unit, e.g. for the chart ``ebar``; see
@@ -1148,7 +1276,6 @@ class SeriesModule:
         """
         from darmonpoints.series.moments import act_on_moments
 
-        self._need_moments()
         v = self.coerce(v)
         if not isinstance(M, _SageMatrix):
             raise TypeError("act_matrix needs a 2x2 matrix")
@@ -1156,6 +1283,8 @@ class SeriesModule:
         c1 = c0 if to_chart is None else to_chart
         if not isinstance(c1, Chart):
             raise TypeError("to_chart must be a Chart")
+        if self._kind != "moments":
+            return self._act_series(M, v, c1)
         A = self._act_data(M, c0, c1)
         n = self._prec
         full = all(A_j == n - j for j, A_j in enumerate(v._precs))
@@ -1174,9 +1303,155 @@ class SeriesModule:
             sage: V.right_act(V.act(g, v), g) == V.act(matrix(ZZ, 2, 2, [2, 0, 0, 2]), v)
             True
         """
-        self._need_moments()
         M = self._as_matrix(g)
         return self.act_matrix(_adj(M), v)
+
+    # -- the kinds mer, log, dlog ----------------------------------------------------------------------------------
+
+    def _series_call(self, data, chart, tail, exact_poly):
+        from darmonpoints.padic.truncated import TruncatedSeries, _fix, _val
+        from darmonpoints.series import mer as _mer
+
+        K, n, kind = self._K, self._prec, self._kind
+        if chart is None:
+            chart = self._chart
+        elif not isinstance(chart, Chart):
+            raise TypeError("chart must be a Chart")
+        default = tail is _DEFAULT
+        if default:
+            tail = _mer.default_tail(kind, K)
+        elif tail is not None and not isinstance(tail, _mer.TailBound):
+            raise TypeError("tail must be a TailBound, None or omitted")
+        exact_poly = bool(exact_poly)
+        if isinstance(data, SeriesElement):
+            M = data.module()
+            if M.kind != kind or M.field_data != self._field_data or M.prec < n:
+                raise ValueError("cannot convert %r into %r" % (data, self))
+            S = data._data.truncate(n)
+            S = TruncatedSeries._make(K, [K(c) for c in S._c], list(S._A), n)
+            t = data._tail
+            if not data._exact and t is not None and M.prec > n:
+                # the dropped coefficients n .. prec - 1 join the tail (same slope and loss)
+                p = self._p
+                t = t.floor_mode()
+                c = t.c
+                vals = [(i, _val(r_, A)) for i, (r_, A) in enumerate(zip(data._data._c, data._data._A))
+                        if n <= i and A != Infinity]
+                if t.is_zero_tail():
+                    t = _mer.TailBound(min(v for _, v in vals), 0, 0) if vals else t
+                else:
+                    for i, v_ in vals:
+                        c = min(c, v_ - t.s * i + t.L * _mer._floor_log(i, p))
+                    t = _mer.TailBound(c, t.s, t.L)
+            v = SeriesElement._make_series(self, data._chart, S, t, data._exact)
+            if data._chart != chart:
+                v = self.act_matrix(Matrix(ZZ, 2, 2, [1, 0, 0, 1]), v, to_chart=chart)
+            return v
+        if isinstance(data, TruncatedSeries):
+            if data.base_ring() is not K and _field_data(data.base_ring()) != self._field_data:
+                raise ValueError("the series is over another field")
+            if data.prec() < n:
+                raise PrecisionError(_SHORT_SERIES % (data.prec(), n))
+            coeffs = data.coefficients()
+        elif isinstance(data, (_SagePolynomial, _SagePowerSeries)):
+            # a Sage power series known modulo t^k: the coefficients k .. n - 1 are unknown, never exact zeros. (Only
+            # polynomials and power series take this path, not any object with padded_list, e.g. Ore polynomials)
+            k = data.prec() if hasattr(data, "prec") else Infinity
+            if k != Infinity and k < n:
+                raise PrecisionError(_SHORT_SERIES % (k, n))
+            coeffs = list(data.list()) if k == Infinity else list(data.padded_list(max(n, k)))
+        else:
+            if not _iterable_sage_input(data):
+                # e.g. a Laurent series or polynomial or a lazy series: iterating it gives coefficients without their
+                # positions (from the valuation on) and without the t-adic precision (review 3bii verify); never
+                # guess. (Vectors and divisors, also Sage module elements, are iterated.)
+                raise TypeError("cannot build a series from %r (%s): pass a list, a polynomial, a power series or a "
+                                "TruncatedSeries" % (data, type(data).__name__))
+            try:
+                items = list(data)
+            except TypeError:
+                raise TypeError("cannot build a series from %r" % (data,))
+            if items and all(isinstance(x, tuple) and len(x) == 2 for x in items):
+                return self.from_divisor(items, chart=chart, exact_poly=exact_poly)
+            coeffs = items
+        first_is_one = bool(coeffs) and isinstance(coeffs[0], (int, Integer)) and coeffs[0] == 1
+        coeffs = [_mer._to_field(x, K) for x in coeffs]
+        if not exact_poly and tail is not None:
+            # a given coefficient of index >= prec (it is dropped) whose known valuation is below the tail bound
+            # contradicts the tail (review 3bii, finding 6b)
+            _check_against_tail(coeffs, n, tail, self._p, default)
+        coeffs = coeffs[:n]
+        coeffs += [K.zero()] * (n - len(coeffs))
+        S = TruncatedSeries(K, coeffs, n)
+        if kind == "mer":
+            c0, A0 = S._c[0], S._A[0]
+            if A0 == Infinity and c0.is_zero():
+                raise ValueError("the constant term is zero: not a principal unit")
+            if not (first_is_one or (A0 == Infinity and c0 == 1)):
+                v0 = _mer._vlow(c0, A0)
+                if v0 >= A0:
+                    raise PrecisionError("the constant term is zero to its precision: cannot normalise")
+                inv = _fix(~c0, A0 - 2 * v0)
+                S = S * inv[0].add_bigoh(inv[1])
+                if tail is not None:
+                    tail = tail.shift(-v0)
+            S = TruncatedSeries._make(K, [K.zero()] + list(S._c[1:]), [Infinity] + list(S._A[1:]), n)
+        elif kind == "log":
+            if not S._c[0].is_zero():
+                raise ValueError("the log kind has constant term 0, not %s" % (S[0],))
+            S = TruncatedSeries._make(K, [K.zero()] + list(S._c[1:]), [Infinity] + list(S._A[1:]), n)
+        return SeriesElement._make_series(self, chart, S, None if exact_poly else tail, exact_poly)
+
+    def from_divisor(self, D, chart=None, exact_poly=False):
+        r"""
+        The element of this module (``"mer"``: :func:`~darmonpoints.series.mer.from_divisor`; ``"log"``:
+        :func:`~darmonpoints.series.mer.log_series_of_divisor`; ``"dlog"``: the derivative of the latter,
+        `-\sum_Q n_Q \sum_m x_Q^{m+1} t^m`) of the divisor ``D`` (an iterable of ``(point, multiplicity)``), in the
+        chart ``chart`` (default: the module's chart).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.module import SeriesModule
+            sage: K = Qp(5, 8); D = [(K(1)/5, 1), (K(3)/25, -1)]
+            sage: F = SeriesModule(K, 5, 3, "mer").from_divisor(D); L = SeriesModule(K, 5, 3, "log").from_divisor(D)
+            sage: d = SeriesModule(K, 5, 2, "dlog").from_divisor(D); d.tail
+            TailBound(1, 1, 0)
+        """
+        from darmonpoints.series import mer as _mer
+
+        chart = self._chart if chart is None else chart
+        if self._kind == "mer":
+            return _mer.from_divisor(D, chart, self._prec, self._K, module=self, exact_poly=exact_poly)
+        if self._kind == "log":
+            return _mer.log_series_of_divisor(D, chart, self._prec, self._K, module=self, exact_poly=exact_poly)
+        if self._kind == "dlog":
+            L = SeriesModule(self._K, self._p, self._prec + 1, "log", chart=chart)
+            l = _mer.log_series_of_divisor(D, chart, self._prec + 1, self._K, module=L, exact_poly=exact_poly)
+            S = l._data.derivative()
+            t = None if exact_poly else _mer.derivative_tail(l._tail, self._p, _mer._e(self._K))
+            return SeriesElement._make_series(self, chart, S, t, exact_poly)
+        raise NotImplementedError("the pairing of moments with a divisor is series.convert (WP 3b part iii)")
+
+    def action_data(self, g, from_chart=None, to_chart=None, prec=None, cache=True):
+        r"""
+        :func:`~darmonpoints.series.mer.action_data` of this module (kinds ``"mer"``, ``"log"``, ``"dlog"``).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.module import SeriesModule
+            sage: M = SeriesModule(Qp(5, 8), 5, 2, "mer"); M.action_data(matrix(ZZ, 2, 2, [1, 1, 0, 1])).abcd
+            (1 + O(5^8), 4 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + 4*5^6 + 4*5^7 + O(5^8), 0, 1 + O(5^8))
+        """
+        from darmonpoints.series.mer import action_data
+
+        return action_data(self, g, from_chart, to_chart, prec=prec, cache=cache)
+
+    def _act_series(self, M, v, c1):
+        from darmonpoints.series.mer import act_series, action_data
+
+        A = action_data(self, M, v._chart, c1)
+        S, tail = act_series(self._kind, self._K, v._data, v._tail, v._exact, A)
+        return SeriesElement._make_series(self, c1, S, None if v._exact else tail, v._exact)
 
     # -- the work hooks of a composable module (3a correction C4) --------------------------------------------------
 
@@ -1262,9 +1537,11 @@ class SeriesModule:
                                    tuple(n - m for m in range(n + 1)))
 
 
-def _rebuild_element(module, chart, data, precs):
+def _rebuild_element(module, chart, data, precs, tail=None, exact=False):
     if chart is None:
         chart = module.chart
+    if module.kind != "moments":
+        return SeriesElement._make_series(module, chart, data, tail, exact)
     return SeriesElement._make(module, chart, tuple(data), tuple(precs))
 
 
@@ -1287,22 +1564,39 @@ class SeriesElement:
         ([2, 1, 0], [2, 1, 0])
     """
 
-    __slots__ = ("_module", "_chart", "_data", "_precs")
+    __slots__ = ("_module", "_chart", "_data", "_precs", "_tail", "_exact")
 
     @classmethod
-    def _make(cls, module, chart, data, precs):
+    def _make(cls, module, chart, data, precs, tail=None, exact=False):
         x = cls.__new__(cls)
         object.__setattr__(x, "_module", module)
         object.__setattr__(x, "_chart", chart)
         object.__setattr__(x, "_data", data)
         object.__setattr__(x, "_precs", precs)
+        object.__setattr__(x, "_tail", tail)
+        object.__setattr__(x, "_exact", exact)
         return x
+
+    @classmethod
+    def _make_series(cls, module, chart, S, tail, exact):
+        # an element of kind mer/log/dlog from its internal TruncatedSeries (mer: H = F - 1), copied
+        from darmonpoints.padic.truncated import TruncatedSeries
+
+        K = module.K
+        n = module.prec
+        if len(S) != n:
+            raise ValueError("the series has length %s, not %s" % (len(S), n))
+        S = TruncatedSeries._make(K, list(S._c), list(S._A), n)
+        precs = list(S._A)
+        if module.kind == "mer":
+            precs[0] = Infinity
+        return cls._make(module, chart, S, tuple(precs), None if exact else tail, bool(exact))
 
     def __setattr__(self, name, value):
         raise AttributeError("SeriesElement is immutable")
 
     def __reduce__(self):
-        return (_rebuild_element, (self._module, self._chart, self._data, self._precs))
+        return (_rebuild_element, (self._module, self._chart, self._data, self._precs, self._tail, self._exact))
 
     # -- attributes ------------------------------------------------------------------------------------------------
 
@@ -1397,13 +1691,85 @@ class SeriesElement:
             sage: v.coefficients()
             [1 + O(5^2), 2 + O(5), O(5^0)]
         """
-        return self.moments()
+        if self._module.kind == "moments":
+            return self.moments()
+        c = self._data.coefficients()
+        if self._module.kind == "mer":
+            c[0] = self._module.K(1)
+        return c
 
     def __len__(self):
         return len(self._data)
 
     def __repr__(self):
-        return "Moments %s with precisions %s (%s)" % (list(self._data), list(self._precs), self._chart.name)
+        if self._module.kind == "moments":
+            return "Moments %s with precisions %s (%s)" % (list(self._data), list(self._precs), self._chart.name)
+        t = "exact polynomial" if self._exact else "tail %s" % (self._tail,)
+        return "Series of kind %s %s (%s, %s)" % (self._module.kind, self.coefficients(), self._chart.name, t)
+
+    @property
+    def tail(self):
+        r"""
+        The tail bound (kinds ``"mer"``, ``"log"``, ``"dlog"``): a :class:`~darmonpoints.series.mer.TailBound`,
+        ``None`` (unknown) or ``+Infinity`` for an exact polynomial (WP prompt B2). Moments: ``None``.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.module import SeriesModule
+            sage: M = SeriesModule(Qp(5, 6), 5, 3, "log"); M([0, 5, 25]).tail, M([0, 5], exact_poly=True).tail
+            (TailBound(0, 1, 1), +Infinity)
+        """
+        return Infinity if self._exact else self._tail
+
+    @property
+    def exact_poly(self):
+        r"""
+        Whether the element is an exact polynomial (the old semantics, WP prompt B2).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.module import SeriesModule
+            sage: SeriesModule(Qp(5, 6), 5, 3, "mer")([1, 5], exact_poly=True).exact_poly
+            True
+        """
+        return self._exact
+
+    def series(self):
+        r"""
+        The internal truncated series, as a new :class:`~darmonpoints.padic.truncated.TruncatedSeries`
+        (``"mer"``: `F - 1`; ``"log"``: `\log F`; ``"dlog"``: `(\log F)'`).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.module import SeriesModule
+            sage: SeriesModule(Qp(5, 6), 5, 3, "mer")([1, 5]).series().coefficients()
+            [0, 5 + O(5^7), 0]
+        """
+        from darmonpoints.padic.truncated import TruncatedSeries
+
+        self._need_series()
+        S = self._data
+        return TruncatedSeries._make(S.base_ring(), list(S._c), list(S._A), len(S))
+
+    def power_series(self):
+        r"""
+        The Sage power series of the element (``"mer"``: `F`, with constant term 1; the old ``power_series``).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.module import SeriesModule
+            sage: SeriesModule(Qp(5, 6), 5, 3, "mer")([1, 5]).power_series()
+            1 + O(5^6) + (5 + O(5^7))*t + O(t^3)
+        """
+        from sage.rings.power_series_ring import PowerSeriesRing
+
+        self._need_series()
+        R = PowerSeriesRing(self._module.K, "t")
+        return R(self.coefficients()).add_bigoh(self._module.prec)
+
+    def _need_series(self):
+        if self._module.kind == "moments":
+            raise NotImplementedError("this operation is for the kinds mer, log, dlog")
 
     # -- moments ---------------------------------------------------------------------------------------------------
 
@@ -1504,7 +1870,10 @@ class SeriesElement:
 
     def valuation(self, l=None):
         r"""
-        The smallest valuation of a moment that is nonzero to its precision, or `n` if there is none (the
+        Kinds ``"mer"`` (of `F - 1`, the old ``valuation``), ``"log"``, ``"dlog"``: the smallest valuation (lower
+        bound for every lift) of a coefficient that is not a structural zero, ``+Infinity`` if there is none.
+
+        Moments: the smallest valuation of a moment that is nonzero to its precision, or `n` if there is none (the
         convention of :func:`darmonpoints.padic.linalg.filtration_valuation`; the old ``valuation`` took the
         valuations of all the residues modulo `p^n`, including the digits beyond the filtration).
 
@@ -1514,6 +1883,13 @@ class SeriesElement:
             sage: V = MomentModule(5, 4); V([5, 25, 50, 7]).valuation(), V.zero().valuation()
             (1, 3)
         """
+        if self._module.kind != "moments":
+            if l is not None and ZZ(l) != self._module.prime():
+                raise ValueError("This function can only be called with the base prime")
+            from darmonpoints.series.mer import _vlow
+
+            vals = [_vlow(c, A) for c, A in zip(self._data._c, self._data._A) if A != Infinity]
+            return min(vals) if vals else Infinity
         vals = [v for v in self.valuation_list(l) if v != Infinity]
         return min(vals) if vals else self._module.prec
 
@@ -1630,6 +2006,11 @@ class SeriesElement:
 
     def evaluate(self, D):
         r"""
+        Kinds ``"mer"``, ``"log"``, ``"dlog"``: the value at the divisor ``D`` (an iterable of ``(point,
+        multiplicity)`` pairs, e.g. a list or an old ``DivisorsElement``): ``"mer"`` `\prod_Q F(t_Q)^{n_Q}`,
+        ``"log"`` `\sum_Q n_Q L(t_Q)`, ``"dlog"`` `\sum_Q n_Q D(t_Q) t_Q'` (`t_Q` the chart coordinate of `Q`,
+        :meth:`evaluate_at_point`). Any degree is accepted. Single series, no cycles, no group.
+
         Moments: the value at a polynomial (:meth:`evaluate_at_poly`). The pairing with a divisor of degree 0 is the
         dictionary of WP 3b part iii (``series.convert``): ``NotImplementedError`` here.
 
@@ -1644,7 +2025,8 @@ class SeriesElement:
             ...
             NotImplementedError: the pairing of moments with a divisor is series.convert (WP 3b part iii)
         """
-        self._module._need_moments()
+        if self._module.kind != "moments":
+            return self._series_evaluate(D)
         if hasattr(D, "degree") and hasattr(D, "list") and not isinstance(D, (list, tuple)):
             return self.evaluate_at_poly(D)
         raise NotImplementedError("the pairing of moments with a divisor is series.convert (WP 3b part iii)")
@@ -1670,7 +2052,8 @@ class SeriesElement:
             sage: w = v.combine(V([Qp(5, 10)(1).add_bigoh(1), 20, 0])); w.list(), w.precisions()
             ([2, 2, 3], [1, 1, 0])
         """
-        self._module._need_moments()
+        if self._module.kind != "moments":
+            return self._series_combine(other)
         self._check_same(other)
         N = self._module._N
         data = tuple((a + b) % N for a, b in zip(self._data, other._data))
@@ -1688,7 +2071,8 @@ class SeriesElement:
             sage: v.inverse().list(), v.combine(v.inverse()).is_zero()
             ([24, 18, 22], True)
         """
-        self._module._need_moments()
+        if self._module.kind != "moments":
+            return self._series_inverse()
         N = self._module._N
         return SeriesElement._make(self._module, self._chart, tuple((-a) % N for a in self._data), self._precs)
 
@@ -1707,10 +2091,11 @@ class SeriesElement:
             ...
             TypeError: the exponent must be an integer
         """
-        self._module._need_moments()
         if not isinstance(k, (int, Integer)):
             raise TypeError("the exponent must be an integer")
         k = ZZ(k)
+        if self._module.kind != "moments":
+            return self._series_power(k)
         n = self._module.prec
         N = self._module._N
         vk = Infinity if k == 0 else k.valuation(self._module.prime())
@@ -1738,12 +2123,197 @@ class SeriesElement:
 
     __rmul__ = __mul__
 
+    # -- the kinds mer, log, dlog: module law, equality, evaluation ------------------------------------------------
+
+    def _tail_or_zero(self):
+        from darmonpoints.series.mer import TailBound
+
+        return TailBound(Infinity) if self._exact else self._tail
+
+    def _series_combine(self, other):
+        from darmonpoints.series import mer as _mer
+
+        self._check_same(other)
+        exact = self._exact and other._exact
+        t1, t2 = self._tail_or_zero(), other._tail_or_zero()
+        if self._module.kind == "mer":
+            S, t = _mer.mer_product(self._data, t1, other._data, t2)
+        else:
+            S, t = self._data + other._data, _mer._meet_tails(t1, t2)
+        return SeriesElement._make_series(self._module, self._chart, S, t, exact)
+
+    def _series_inverse(self):
+        from darmonpoints.series import mer as _mer
+
+        if self._module.kind == "mer":
+            S, t = _mer.mer_inverse(self._data, self._tail_or_zero())
+        else:
+            S, t = -self._data, self._tail
+        return SeriesElement._make_series(self._module, self._chart, S, t, self._exact)
+
+    def _series_power(self, k):
+        from darmonpoints.series import mer as _mer
+
+        M = self._module
+        if M.kind == "mer":
+            S, t = _mer.mer_power(self._data, self._tail_or_zero(), k)
+        else:
+            S = self._data * k
+            t = self._tail
+            if k == 0:
+                t = _mer.TailBound(Infinity)
+            elif t is not None:
+                t = t.shift(_mer._e(M.K) * k.valuation(M.prime()))
+        return SeriesElement._make_series(M, self._chart, S, t, self._exact)
+
+    def _series_equal(self, other):
+        if self._exact != other._exact:
+            return None
+        common = []
+        for a, A, b, B in zip(self._data._c, self._data._A, other._data._c, other._data._A):
+            C = min(A, B)
+            if C == Infinity:
+                if not (a.is_zero() and b.is_zero()):
+                    return None
+                common.append(C)
+                continue
+            if not (a - b).add_bigoh(C).is_zero():
+                return None
+            common.append(C)
+        if self._module.kind == "mer":
+            common[0] = Infinity
+        return common
+
+    def _coordinate(self, x):
+        from darmonpoints.padic.points import is_infinity
+        from darmonpoints.series.mer import _to_field
+
+        t = self._chart.coordinate(x)
+        if is_infinity(t):
+            raise ValueError("the point %s maps to infinity in the chart %s" % (x, self._chart.name))
+        return _to_field(t, self._module.K)
+
+    def _chain(self, x):
+        # d/dx of the chart coordinate (a x + b)/(c x + d): det(P)/(c x + d)^2
+        from darmonpoints.padic.points import is_infinity
+        from darmonpoints.series.mer import _to_field
+
+        if is_infinity(x):
+            raise ValueError("the derivative of the chart coordinate at infinity is not defined in this coordinate")
+        K = self._module.K
+        a, b, c, d = [_to_field(e, K) for e in self._chart.matrix.list()]
+        x = _to_field(x, K)
+        return (a * d - b * c) / (c * x + d) ** 2
+
+    def _eval(self, S, tail, t):
+        from darmonpoints.series.mer import eval_series
+
+        return eval_series(S, tail, self._exact, t)
+
+    def evaluate_at_point(self, x):
+        r"""
+        The value at the point ``x`` (an element of `K` or of a subfield, or infinity) of the series, through its
+        chart coordinate `t = P \cdot x` (which must be integral: ``ValueError`` otherwise; the old code raised
+        ``AssertionError``): ``"mer"`` `F(t)`, ``"log"`` `L(t)`, ``"dlog"`` `D(t)\,t'(x)` (the differential in the
+        variable `x`, with the chain-rule factor `\det P/(cx + d)^2`).
+
+        Precision: certified by :func:`~darmonpoints.series.mer.eval_series` with the tail of the element (exact
+        polynomials: the polynomial value, as the old code); ``PrecisionError`` if the tail is unknown or does not
+        give a convergent series at `t`.
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.module import SeriesModule
+            sage: K = Qp(5, 8); M = SeriesModule(K, 5, 4, "mer"); F = M.from_divisor([(K(1)/5, 1), (K(2)/5, -1)])
+            sage: F.evaluate_at_point(K(3)), (1 - 3*5/K(1)) / (1 - 3*5/K(2))
+            (1 + 5 + 5^2 + 4*5^3 + O(5^4), 1 + 5 + 5^2 + 4*5^3 + 3*5^4 + 5^6 + 4*5^7 + O(5^8))
+        """
+        self._need_series()
+        t = self._coordinate(x)
+        val = self._eval(self._data, self._tail, t)
+        kind = self._module.kind
+        if kind == "mer":
+            return self._module.K(1) + val
+        if kind == "log":
+            return val
+        return val * self._chain(x)
+
+    def _series_evaluate(self, D):
+        from darmonpoints.series.mer import _divisor_pairs
+
+        K = self._module.K
+        kind = self._module.kind
+        ans = K(1) if kind == "mer" else K(0)
+        for Q, n in _divisor_pairs(D):
+            v = self.evaluate_at_point(Q)
+            if kind == "mer" and n < 0 and v.is_zero():
+                raise PrecisionError("the value at %s is zero to its precision: its inverse is not determined" % (Q,))
+            ans = ans * v**n if kind == "mer" else ans + n * v
+        return ans
+
+    def evaluate_derivative(self, x, return_value=False):
+        r"""
+        ``"mer"``: `F'(t)\, t'(x)` (the old ``eval_derivative``; with ``return_value`` also `F(t)`); ``"log"``:
+        `L'(t)\,t'(x)`; ``"dlog"``: ``NotImplementedError``. Precision as :meth:`evaluate_at_point`, with the tail of
+        the derivative (:func:`~darmonpoints.series.mer.derivative_tail`).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.module import SeriesModule
+            sage: K = Qp(5, 8); F = SeriesModule(K, 5, 4, "mer")([1, 5, 25], exact_poly=True)
+            sage: F.evaluate_derivative(K(1), return_value=True)
+            (5 + 2*5^2 + O(5^9), 1 + 5 + 5^2 + O(5^8))
+        """
+        from darmonpoints.series.mer import derivative_coefficients
+
+        self._need_series()
+        if self._module.kind == "dlog":
+            raise NotImplementedError("the derivative of a dlog series is not defined here")
+        t = self._coordinate(x)
+        Sp, tp = derivative_coefficients(self._data, self._tail)
+        ans = self._eval(Sp, tp, t) * self._chain(x)
+        if return_value:
+            return ans, self.evaluate_at_point(x)
+        return ans
+
+    def eval_dlog(self, x):
+        r"""
+        The logarithmic derivative at the point ``x`` in the variable `x`: ``"mer"`` `(F'/F)(t)\,t'(x)` (the old
+        ``eval_dlog``), ``"log"`` `L'(t)\,t'(x)` (the old ``LogSeries.eval_dlog``), ``"dlog"`` :meth:`evaluate_at_point`.
+        Precision as :meth:`evaluate_at_point` (tails: :func:`~darmonpoints.series.mer.dlog_coefficients`).
+
+        EXAMPLES::
+
+            sage: from darmonpoints.series.module import SeriesModule
+            sage: K = Qp(5, 8); D = [(K(1)/5, 1)]
+            sage: F = SeriesModule(K, 5, 6, "mer").from_divisor(D); L = SeriesModule(K, 5, 6, "log").from_divisor(D)
+            sage: F.eval_dlog(K(1)) == L.eval_dlog(K(1)), L.eval_dlog(K(1))
+            (True, 4*5 + 3*5^2 + 3*5^3 + 3*5^4 + 3*5^5 + O(5^6))
+        """
+        from darmonpoints.series.mer import derivative_coefficients, dlog_coefficients
+
+        self._need_series()
+        kind = self._module.kind
+        if kind == "dlog":
+            return self.evaluate_at_point(x)
+        t = self._coordinate(x)
+        if kind == "mer":
+            Sp, tp = dlog_coefficients(self._data, None if self._exact else self._tail)
+        else:
+            Sp, tp = derivative_coefficients(self._data, self._tail)
+        return self._eval(Sp, tp, t) * self._chain(x)
+
     # -- equality --------------------------------------------------------------------------------------------------
 
     def equal_to_precision(self, other):
         r"""
         The list of common precisions (coefficient by coefficient, the smaller of the two) if ``other`` has the same
         module and chart and agrees with ``self`` to it; ``None`` otherwise.
+
+        Kinds ``"mer"``, ``"log"``, ``"dlog"``: the structure includes the semantics, so an exact polynomial
+        (``exact_poly=True``) and a series with a tail bound are never equal, even with identical coefficients
+        (``None``); two series with tail bounds are compared on their coefficients only (their tails are not
+        compared, as precisions are not).
 
         EXAMPLES::
 
@@ -1753,10 +2323,18 @@ class SeriesElement:
             [2, 0, 0]
             sage: V([1, 2, 3]).equal_to_precision(V([2, 2, 3])) is None
             True
+            sage: from darmonpoints.series.module import SeriesModule
+            sage: from darmonpoints.series.mer import TailBound
+            sage: M = SeriesModule(Qp(5, 10), 5, 4, "mer")
+            sage: M([1, 5]).equal_to_precision(M([1, 5], exact_poly=True)) is None, M([1, 5]) == M([1, 5], exact_poly=True)
+            (True, False)
+            sage: M([1, 5]).equal_to_precision(M([1, 5], tail=TailBound(3)))
+            [+Infinity, 11, +Infinity, +Infinity]
         """
         if not isinstance(other, SeriesElement) or other._module != self._module or other._chart != self._chart:
             return None
-        self._module._need_moments()
+        if self._module.kind != "moments":
+            return self._series_equal(other)
         p = self._module.prime()
         common = []
         for a, b, A, B in zip(self._data, other._data, self._precs, other._precs):
@@ -1787,7 +2365,8 @@ class SeriesElement:
             sage: V = MomentModule(5, 3); V([25, 5, 3]).is_zero(), V([5, 5, 3]).is_zero()
             (True, False)
         """
-        self._module._need_moments()
+        if self._module.kind != "moments":
+            return all(A == Infinity or c.is_zero() for c, A in zip(self._data._c, self._data._A))
         p = self._module.prime()
         return all(a % p**A == 0 for a, A in zip(self._data, self._precs))
 

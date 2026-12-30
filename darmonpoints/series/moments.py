@@ -69,7 +69,9 @@ def residue(x, p, n):
     `\ge n`.
 
     Raise ``ValueError`` (the types of the old code) for a negative valuation or ``p`` in a denominator,
-    ``PrecisionError`` for an element known modulo less than `p^n`, ``TypeError`` for anything else.
+    ``PrecisionError`` for an element known modulo less than `p^n`, ``TypeError`` for anything else, including
+    elements of lattice-precision rings (``ZpLC``, ``ZpLF``: their precision is a property of a lattice of several
+    elements, which this layer does not track; convert to a capped-relative ring first).
 
     EXAMPLES::
 
@@ -106,6 +108,7 @@ def residue(x, p, n):
             raise PrecisionError("%s is known modulo %s only, not %s^%s" % (x, m, p, n))
         return ZZ(x.lift()) % N
     if hasattr(x, "precision_absolute") and hasattr(P, "prime"):
+        _reject_lattice(P)
         if ZZ(P.prime()) != p:
             raise TypeError("%r is not a %s-adic number" % (x, p))
         if P.absolute_degree() != 1:
@@ -117,6 +120,16 @@ def residue(x, p, n):
             raise PrecisionError("%s is known modulo %s^%s only, not %s^%s" % (x, p, A, p, n))
         return ZZ(x.lift()) % N if not x.is_zero() else ZZ(0)
     raise TypeError("cannot read %r as a %s-adic integer" % (x, p))
+
+
+def _reject_lattice(P):
+    # lattice-precision rings (ZpLC, ZpLF): a typed refusal (part ii, part i leftover)
+    try:
+        t = P._prec_type()
+    except AttributeError:
+        return
+    if t in ("lattice-cap", "lattice-float"):
+        raise TypeError("lattice-precision rings (ZpLC, ZpLF) are not supported: convert to a capped-relative ring")
 
 
 def matrix_residues(g, p, n):
@@ -156,6 +169,7 @@ def _tracked(g, p):
         True
     """
     P = g.base_ring()
+    _reject_lattice(P)
     try:
         fm, fp = P.is_fixed_mod(), P.is_floating_point()
         if not (fm or fp) or ZZ(P.prime()) != p or P.absolute_degree() != 1:
@@ -197,9 +211,10 @@ def check_admissible(g, p, n):
     ``(a, b, c, d)`` (residues modulo `p^n`) if the 2x2 matrix ``g`` is admissible for the certified action on
     moments: `d` a unit, `p | c`, `\det g \ne 0`. Raise ``ValueError`` otherwise (`d` not a unit: as the old code;
     `p \nmid c`: the old code returned digits that the filtration does not determine; `\det g` an exact zero: the
-    `\Sigma_0` condition), and ``PrecisionError`` if ``g`` is known modulo less than `p^n`. A determinant that is an
-    inexact zero (zero to its precision, also `0` in ``Zmod(m)``) is accepted: the action depends only on ``g``
-    modulo `p^n`.
+    `\Sigma_0` condition), and ``PrecisionError`` if ``g`` is known modulo less than `p^{\max(n, 1)}`. A determinant
+    that is an inexact zero (zero to its precision, also `0` in ``Zmod(m)``) is accepted: the action depends only on
+    ``g`` modulo `p^n`. The conditions do not depend on `n`: at `n = 0` (nothing is claimed) the same matrices are
+    accepted and rejected as for `n \ge 1` (WP 3b part ii decision on the part i leftover; they are read modulo `p`).
 
     EXAMPLES::
 
@@ -215,12 +230,15 @@ def check_admissible(g, p, n):
         ...
         ValueError: the lower right entry 5 is not a unit
     """
-    a, b, c, d = matrix_residues(g, p, n)
-    if n > 0:
-        if d % p == 0:
-            raise ValueError("the lower right entry %s is not a unit" % (d,))
-        if c % p != 0:
-            raise ValueError("the lower left entry is not divisible by p: the action does not preserve the filtration")
+    # the conditions are properties of the Moebius map, the same for every n (part ii decision on the n = 0
+    # leftover): they are read modulo p, so at n = 0 the entries must still be known modulo p
+    a1, b1, c1, d1 = matrix_residues(g, p, max(n, 1))
+    if d1 % p == 0:
+        raise ValueError("the lower right entry %s is not a unit" % (d1,))
+    if c1 % p != 0:
+        raise ValueError("the lower left entry is not divisible by p: the action does not preserve the filtration")
+    N = p**n
+    a, b, c, d = a1 % N, b1 % N, c1 % N, d1 % N
     if _det_is_zero(g, p, n) is True:
         raise ValueError("the matrix is singular")
     # an inexact determinant that vanishes to its precision is accepted: the action on moments depends only on the

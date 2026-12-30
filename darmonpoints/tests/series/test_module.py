@@ -64,10 +64,14 @@ class TestConstruction(unittest.TestCase):
         self.assertIsNone(MomentModule(5, 5).K)
 
     def test_part_ii_kinds_refuse_elements(self):
+        # part i placeholder test, updated in part ii: the kinds log/dlog/mer now have elements (zero, __call__);
+        # the operations of the moments kind still raise NotImplementedError on them
         K = Qp(3, 10)
         for kind in ("log", "dlog", "mer"):
             M = SeriesModule(K, 3, 4, kind)
-            for f in (M.zero, M.basis, lambda: M([1, 2]), M.rank, lambda: M.action_matrix(Matrix(ZZ, 2, 2, [1, 0, 3, 1]))):
+            self.assertTrue(M.zero().is_zero())
+            self.assertEqual(len(M([0, 3]).coefficients()), 4) if kind != "mer" else M([1, 3])
+            for f in (M.basis, M.rank, lambda: M.action_matrix(Matrix(ZZ, 2, 2, [1, 0, 3, 1]))):
                 with self.assertRaises(NotImplementedError):
                     f()
 

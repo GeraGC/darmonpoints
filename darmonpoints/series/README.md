@@ -23,7 +23,15 @@ pickling, the coefficient-module protocol), `moments`. Part ii adds `mer` and th
   vector of depth `n + 1` has moment `m` known modulo `p^(n - m)` at most (the filtration); every element records its
   certified precision per coefficient (`precisions()`), and every public function states its guarantee in its
   docstring. Inputs known to fewer digits than a function needs raise `core.errors.PrecisionError`; an inexact zero is
-  never treated as an exact zero; buffers never pad unknown digits with zeros.
+  never treated as an exact zero; buffers never pad unknown digits with zeros, and a series known modulo `t^k` with
+  `k < prec` (a Sage power series with `O(t^k)`, a shorter `TruncatedSeries`) raises `PrecisionError` instead of
+  being padded with exact zeros (review 3bii); given coefficients of index `>= prec` that contradict the tail bound
+  raise `ValueError`. Other Sage ring elements (Laurent series and polynomials, lazy series, p-adic numbers) and
+  matrices raise `TypeError` in the series and moments constructors: iterating them gives coefficients without their
+  positions or `t`-adic precision, and Sage's Laurent series drop leading coefficients that are zero only to their
+  precision (verify of the 3bii review fixes). Sage power series over extension fields of `Q_p` drop trailing
+  coefficients that are zero only to their precision when truncated (`R([1, 5, O(5^3)]).add_bigoh(3)` stores an
+  exact zero at `t^2`); such a series is read as Sage stores it, so pass a list or a `TruncatedSeries` to keep them.
 - **Actions are left actions** (S2_COMMON). `SeriesModule.act(g, v)` / `SeriesElement.act(g)`: `g` a 2x2 matrix, or a
   group element mapped by the module's `embed`. Moments: push-forward along `z -> (az + b)/(cz + d)` (the old `OCVn`
   convention, `x.list() = (a, b, c, d)`), certified for admissible matrices (`d` a unit, `p | c`, `det != 0`), between
@@ -35,10 +43,14 @@ pickling, the coefficient-module protocol), `moments`. Part ii adds `mer` and th
 - **Charts.** The chart variable of `x` is `P x`; the value of a function series at `x` is `F(P x)`; `transition(c0, c1)
   = P0 adj(P1)` (`t0 = P0 P1^-1 t1`), `act_matrix(g, c0, c1) = P0 adj(P1 g)` (the old `get_action_data`). Standard
   charts for unramified `K`: `e0` (`P = 1`, domain `v(x) >= 0`, edge class `E0`) and `ebar` (`P = (0 1; p 0)`, domain
-  `v(x) <= -1` and `oo`, edge class `E1`); the derivation is in the docstring of `charts`.
+  `v(x) <= -1` and `oo`, edge class `E1`); the derivation is in the docstring of `charts`. Ramified `K`: no standard
+  chart (`NotImplementedError`); the kinds `mer`/`log`/`dlog` work with a chart given explicitly (their tails depend on
+  `e`; lift-tested over `Q_p(sqrt p)`, `p = 2, 3, 5`, with the identity chart).
 - **Equality and hash.** Charts, domains, layouts, modules: by value (matrix entries with their precisions; modules also
   by `embed`: the same object, `==`, or bound methods of one function with equal owners; review 3bi). Elements: same module and chart, coefficients equal to the smaller precision
   (`equal_to_precision`); not transitive, so `hash(element) = hash(module)`. Tests compare `precisions()` explicitly.
+  Kinds `mer`/`log`/`dlog`: an exact polynomial (`exact_poly=True`) never equals a series with a tail bound; tails of
+  two series are not compared.
 - **Caches.** No global cache and no `UniqueRepresentation`. A module owns an `ActionCache` (`maxsize`, LRU, `clear()`,
   `hits`/`misses`), or shares one passed as `cache=`; keys contain kind, field data, `p`, `prec`, source and target
   charts and every matrix entry with its precision. Caches are not pickled.

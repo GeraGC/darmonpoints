@@ -107,8 +107,9 @@ class TestProtocolAttributes(unittest.TestCase):
             M = SeriesModule(K, 5, 4, kind)
             self.assertFalse(M.composable, kind)
             self.assertFalse(M.exact, kind)
-            with self.assertRaises(NotImplementedError):
-                M.zero()
+            # part i asserted NotImplementedError here (placeholder); part ii: the zero of the module law
+            self.assertTrue(M.zero().is_zero())
+            self.assertFalse(bool(M.zero()))
         self.assertFalse(MomentModule(5, 4).exact)
         # director note 2026-12-29 18:15 (3a part i reads them with getattr)
         self.assertTrue(MomentModule(5, 4).finite_free)
