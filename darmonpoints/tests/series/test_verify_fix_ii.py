@@ -50,7 +50,8 @@ class _V1:
     p = None
 
     def test_padic_number_rejected(self):
-        """A p-adic number has ``padded_list`` (its digits) and used to be read as the series of its digits."""
+        """A p-adic number is not a series: TypeError (a Sage ring element; p-adic numbers have no padded_list and
+        are not iterable, so this already held before the verify fix round; pinned)."""
         p = self.p
         K = field("Qp", p, 10)
         for kind in KINDS:

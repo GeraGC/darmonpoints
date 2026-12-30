@@ -1354,8 +1354,7 @@ class SeriesModule:
             coeffs = data.coefficients()
         elif isinstance(data, (_SagePolynomial, _SagePowerSeries)):
             # a Sage power series known modulo t^k: the coefficients k .. n - 1 are unknown, never exact zeros. (Only
-            # univariate polynomials and power series: p-adic numbers also have padded_list, the list of their digits;
-            # verify of the 3bii review fixes)
+            # polynomials and power series take this path, not any object with padded_list, e.g. Ore polynomials)
             k = data.prec() if hasattr(data, "prec") else Infinity
             if k != Infinity and k < n:
                 raise PrecisionError(_SHORT_SERIES % (k, n))
