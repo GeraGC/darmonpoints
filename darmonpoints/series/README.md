@@ -26,7 +26,12 @@ pickling, the coefficient-module protocol), `moments`. Part ii adds `mer` and th
   never treated as an exact zero; buffers never pad unknown digits with zeros, and a series known modulo `t^k` with
   `k < prec` (a Sage power series with `O(t^k)`, a shorter `TruncatedSeries`) raises `PrecisionError` instead of
   being padded with exact zeros (review 3bii); given coefficients of index `>= prec` that contradict the tail bound
-  raise `ValueError`.
+  raise `ValueError`. Other Sage ring elements (Laurent series and polynomials, lazy series, p-adic numbers) and
+  matrices raise `TypeError` in the series and moments constructors: iterating them gives coefficients without their
+  positions or `t`-adic precision, and Sage's Laurent series drop leading coefficients that are zero only to their
+  precision (verify of the 3bii review fixes). Sage power series over extension fields of `Q_p` drop trailing
+  coefficients that are zero only to their precision when truncated (`R([1, 5, O(5^3)]).add_bigoh(3)` stores an
+  exact zero at `t^2`); such a series is read as Sage stores it, so pass a list or a `TruncatedSeries` to keep them.
 - **Actions are left actions** (S2_COMMON). `SeriesModule.act(g, v)` / `SeriesElement.act(g)`: `g` a 2x2 matrix, or a
   group element mapped by the module's `embed`. Moments: push-forward along `z -> (az + b)/(cz + d)` (the old `OCVn`
   convention, `x.list() = (a, b, c, d)`), certified for admissible matrices (`d` a unit, `p | c`, `det != 0`), between

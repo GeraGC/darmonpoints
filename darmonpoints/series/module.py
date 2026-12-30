@@ -60,8 +60,13 @@ from sage.rings.finite_rings.integer_mod_ring import Zmod
 from sage.rings.infinity import Infinity
 from sage.rings.integer import Integer
 from sage.rings.integer_ring import ZZ
+from sage.rings.polynomial.polynomial_element import Polynomial as _SagePolynomial
+from sage.rings.power_series_ring_element import PowerSeries as _SagePowerSeries
 from sage.rings.rational_field import QQ
+from sage.structure.element import Element as _SageElement
 from sage.structure.element import Matrix as _SageMatrix
+from sage.structure.element import ModuleElement as _SageModuleElement
+from sage.structure.element import RingElement as _SageRingElement
 from sage.structure.element import Vector as _SageVector
 
 from darmonpoints.core.errors import PrecisionError
@@ -75,6 +80,26 @@ _MOMENTS_ONLY = "this operation exists for the moments kind only, not for %r"
 _SHORT_SERIES = ("the series is known modulo t^%s only, the module needs t^%s: unknown coefficients are never taken as "
                  "zeros (truncate the series to a module of smaller prec, or pass the known polynomial as a list)")
 _DEFAULT = "default"
+
+
+def _iterable_sage_input(data):
+    r"""
+    Whether ``data`` may be read by iterating it: anything that is not a Sage element, and Sage module elements that
+    are neither ring elements nor matrices (vectors, divisors). Ring elements (Laurent series and polynomials, p-adic
+    numbers), matrices and other Sage elements (lazy series, whose iteration does not end) iterate to coefficients
+    without their positions or precision (verify of the 3bii review fixes).
+
+    EXAMPLES::
+
+        sage: from darmonpoints.series.module import _iterable_sage_input
+        sage: u = LaurentSeriesRing(Qp(5, 10), "u").gen()
+        sage: [_iterable_sage_input(x) for x in ([1, 2], vector(ZZ, [1, 2]), 5*u + O(u^3), matrix(ZZ, 2, [1, 2, 3, 4]))]
+        [True, True, False, False]
+    """
+    if not isinstance(data, _SageElement):
+        return True
+    return isinstance(data, _SageModuleElement) and not isinstance(data, (_SageRingElement, _SageMatrix))
+
 
 
 class ActionCache:
@@ -706,7 +731,14 @@ class SeriesModule:
         Kinds ``"mer"``, ``"log"``, ``"dlog"``: ``data`` is a list of coefficients (elements of `K`, integers,
         rationals; a list is a polynomial: missing ones up to ``prec`` are exact zeros, extra ones are dropped), a
         :class:`~darmonpoints.padic.truncated.TruncatedSeries` over `K` of `t`-adic precision at least ``prec``, a
-        Sage polynomial or power series (of precision at least ``prec``), an element of a module of the same kind and
+        Sage polynomial or power series (of precision at least ``prec``; other Sage ring elements, e.g. Laurent
+        series or polynomials, lazy series and p-adic numbers, and matrices raise ``TypeError``: Sage's Laurent
+        series drop leading coefficients that are zero only to their precision, so they cannot certify the input;
+        convert explicitly. A Sage power series is read as Sage stores it: over extension fields of `\QQ_p` Sage
+        drops trailing coefficients that are zero only to their precision when the series is truncated, e.g.
+        ``R([1, 5, O(5^3)]).add_bigoh(3)`` has an exact zero at `t^2`; pass a list or a ``TruncatedSeries`` to keep
+        such coefficients),
+        an element of a module of the same kind and
         field with ``prec`` at least this one (truncated; transported if it is in another chart), or a divisor (an
         iterable of ``(point, multiplicity)`` pairs: :meth:`from_divisor`). A series known modulo `t^k` with
         `k <` ``prec`` raises ``PrecisionError``: its coefficients `k, \ldots,` ``prec`` `- 1` are unknown and are
@@ -722,7 +754,8 @@ class SeriesModule:
         (:func:`~darmonpoints.series.mer.default_tail`); ``exact_poly=True``: the old semantics (module documentation of
         :mod:`~darmonpoints.series.mer`).
 
-        Moments: ``data`` is a list, tuple or vector of `n + 1` entries (integers, rationals with denominator prime
+        Moments: ``data`` is a list, tuple or vector of `n + 1` entries (a Sage ring element or matrix raises
+        ``TypeError``) (integers, rationals with denominator prime
         to `p`, residues modulo a multiple of `p^n`, elements of `\QQ_p`), or a moments element of the same prime and
         depth at least `n + 1` (truncated). Moment `m` gets precision `\min(n - m, A_m)`, `A_m` the absolute
         precision of the entry (`\infty` for exact entries). ``ValueError`` for a wrong length, a negative valuation
@@ -758,6 +791,11 @@ class SeriesModule:
             PrecisionError: the series is known modulo t^2 only, the module needs t^4: ...
             sage: M(1 + 5*t + 25*t^2 + O(t^5)).precisions(), M(1 + 5*t).precisions()
             ([+Infinity, 11, 12, +Infinity], [+Infinity, 11, +Infinity, +Infinity])
+            sage: u = LaurentSeriesRing(Qp(5, 10), "u").gen()
+            sage: M(1 + 5*u + 25*u^2 + O(u^5))
+            Traceback (most recent call last):
+            ...
+            TypeError: cannot build a series from ... (LaurentSeries): pass a list, a polynomial, a power series or a TruncatedSeries
             sage: M([1, 1, 1, 1, 1])
             Traceback (most recent call last):
             ...
@@ -790,6 +828,10 @@ class SeriesModule:
                 # transport, never relabel (review 3bi finding 4)
                 v = self.act_matrix(Matrix(ZZ, 2, 2, [1, 0, 0, 1]), v, to_chart=chart)
             return v
+        if not _iterable_sage_input(data):
+            # a polynomial, (Laurent) power series, ... is not a list of moments (review 3bii verify: iterating a
+            # Sage element gives its coefficients without their positions and precision)
+            raise TypeError("cannot build a vector of moments from %r: pass a list, tuple or vector" % (data,))
         try:
             entries = list(data)
         except TypeError:
@@ -1310,13 +1352,21 @@ class SeriesModule:
             if data.prec() < n:
                 raise PrecisionError(_SHORT_SERIES % (data.prec(), n))
             coeffs = data.coefficients()
-        elif hasattr(data, "padded_list") and hasattr(data, "parent"):
-            # a Sage power series known modulo t^k: the coefficients k .. n - 1 are unknown, never exact zeros
+        elif isinstance(data, (_SagePolynomial, _SagePowerSeries)):
+            # a Sage power series known modulo t^k: the coefficients k .. n - 1 are unknown, never exact zeros. (Only
+            # univariate polynomials and power series: p-adic numbers also have padded_list, the list of their digits;
+            # verify of the 3bii review fixes)
             k = data.prec() if hasattr(data, "prec") else Infinity
             if k != Infinity and k < n:
                 raise PrecisionError(_SHORT_SERIES % (k, n))
             coeffs = list(data.list()) if k == Infinity else list(data.padded_list(max(n, k)))
         else:
+            if not _iterable_sage_input(data):
+                # e.g. a Laurent series or polynomial or a lazy series: iterating it gives coefficients without their
+                # positions (from the valuation on) and without the t-adic precision (review 3bii verify); never
+                # guess. (Vectors and divisors, also Sage module elements, are iterated.)
+                raise TypeError("cannot build a series from %r (%s): pass a list, a polynomial, a power series or a "
+                                "TruncatedSeries" % (data, type(data).__name__))
             try:
                 items = list(data)
             except TypeError:
