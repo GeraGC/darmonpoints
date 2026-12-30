@@ -788,6 +788,53 @@ def action_data(module, g, from_chart=None, to_chart=None, prec=None, cache=True
     return module.cache.lookup(key, compute)
 
 
+def _square(S, n):
+    r"""
+    The first ``n`` coefficients of `S^2` (``S`` a :class:`~darmonpoints.padic.truncated.TruncatedSeries` with at
+    least ``n`` coefficients), certified with the symmetry of the square: coefficient `k` is
+    `\sum_{i < j,\ i + j = k} 2 s_i s_j + s_{k/2}^2`. With errors `e_i` (`v(e_i) \ge A_i`), the error of
+    `2 s_i s_j` is `2 (s_i e_j + s_j e_i + e_i e_j)` and that of `s_h^2` is `2 s_h e_h + e_h^2`, so the doubled terms
+    gain `v(2)` over the generic product (which treats `s_i s_j` and `s_j s_i` as independent): one digit at `p = 2`,
+    none at odd `p` (also for the diagonal terms). The same computed sums as ``(S * S).truncate(n)``, reduced modulo
+    the certified precision.
+
+    EXAMPLES::
+
+        sage: from darmonpoints.series.mer import _square
+        sage: from darmonpoints.padic.truncated import TruncatedSeries
+        sage: K = Qp(2, 10); S = TruncatedSeries(K, [K(1).add_bigoh(3), K(1).add_bigoh(3)], 2)
+        sage: _square(S, 2).precisions(), (S * S).truncate(2).precisions()
+        ([4, 4], [3, 3])
+    """
+    K = S._K
+    two = _e(K) if ZZ(K.prime()) == 2 else 0
+    c, A = S._c, S._A
+    vals = [Infinity if a == Infinity else _val(r, a) for r, a in zip(c, A)]
+    reps, precs = [], []
+    for k in range(n):
+        s, bound = None, Infinity
+        for i in range(k // 2 + 1):
+            j = k - i
+            if A[i] == Infinity or A[j] == Infinity:  # structural zeros
+                continue
+            if i < j:
+                term = 2 * c[i] * c[j]
+                b = min(vals[i] + A[j], vals[j] + A[i], A[i] + A[j]) + two
+            else:
+                term = c[i] * c[i]
+                b = min(vals[i] + A[i] + two, 2 * A[i])
+            s = term if s is None else s + term
+            bound = min(bound, b)
+        if s is None:
+            reps.append(K.zero())
+            precs.append(Infinity)
+        else:
+            r_, B = _fix(s, bound)
+            reps.append(r_)
+            precs.append(B)
+    return TruncatedSeries._make(K, reps, precs, n)
+
+
 def _compute_action_data(K, abcd, prec, weight, branch):
     a, b, c, d = abcd
     if d.is_zero():
@@ -834,7 +881,9 @@ def _compute_action_data(K, abcd, prec, weight, branch):
             rows_full.append(list(zip(z._c, z._A)))
             row = z
             for i in range(2, prec):
-                row = (row * z).truncate(n)
+                # z^2 by the certified square (the doubled cross terms gain v(2): one digit at p = 2, as the old Sage
+                # squaring; review 3bii verify, N1), the higher powers by certified products
+                row = _square(z, n) if i == 2 else (row * z).truncate(n)
                 rows_full.append(list(zip(row._c, row._A)))
     if weight == 0:
         rows = tuple(None if r is None else tuple(r[:prec]) for r in rows_full[:prec])
