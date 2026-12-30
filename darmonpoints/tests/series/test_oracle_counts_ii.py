@@ -18,6 +18,7 @@ with a larger cap, the exact result must agree modulo p^n (``unsound == 0``); th
 and lifts ("old unsound"). The old Mer / LogSeries functions (act, evaluate, product, inverse, power, from_divisor,
 log act / evaluate) run on the same exact-polynomial lift inputs as the new ones; new unsound must be 0, the old
 counts are recorded. The old ``MeromorphicFunctions`` monkey-patches Sage: every class runs in a forked child."""
+import os
 import unittest
 
 import sage.all  # noqa: F401
@@ -45,7 +46,8 @@ def _claimed(G, j):
 
 def _dump(st, tag):
     for k, v in st.items():
-        count("%s.%s" % (tag, k), v)
+        if k != "b4_cases":
+            count("%s.%s" % (tag, k), v)
     print("SERIES-ORACLE test_oracle_counts_ii %s %s" % (tag, st))
 
 
@@ -83,7 +85,8 @@ def _compare(tc, new_vals, new_precs, old_vals, label, st, exact_fn):
     """``_lift.compare`` index by index, except that an old claim above the new one that 12 completions do not refute
     (a B4 dominance violation: the new value is checked against the exact value first, by ``resolve``) is recorded,
     printed (``SERIES-B4``) and counted (``b4_underclaim``, digits in ``b4_digits``) instead of stopping the test;
-    the class asserts that such cases stay rare (REVIEW_FIX.md, new finding N1)."""
+    ``_b4_rare`` asserts that such cases are the listed ones (``KNOWN_B4``, default run) or stay rare (REVIEW_FIX.md,
+    new finding N1)."""
     for j, (x, A, y) in enumerate(zip(new_vals, new_precs, old_vals)):
         try:
             compare(tc, [x], [A], [y], label, st, exact_fn=(lambda r, j=j: [exact_fn(r)[j]]) if exact_fn else None)
@@ -93,10 +96,32 @@ def _compare(tc, new_vals, new_precs, old_vals, label, st, exact_fn):
             st["b4_underclaim"] = st.get("b4_underclaim", 0) + 1
             st["b4_digits"] = st.get("b4_digits", 0) + int(y.precision_absolute() - A)
             st["compared"] = st.get("compared", 0) + 1
+            st.setdefault("b4_cases", []).append((label, j, int(A), int(y.precision_absolute())))
             print("SERIES-B4 %r j=%s new_prec=%s old_prec=%s" % (label, j, A, y.precision_absolute()))
 
 
+# The B4 dominance violations that the default run (SERIES_SEED and SERIES_SCALE unset) meets, each examined by hand
+# (REVIEW_FIX.md, N1 and "Verify fix round"): the old claim holds for 400 exact completions, the new value is sound and
+# claims fewer digits. Entry: (label, index j, new precision, old precision). The three action_data cases of the review
+# fix (Qq, p = 2, z^2 row) are gone since the certified square (verify fix round); the evaluate case remains: the
+# coefficient-wise certified sum cannot see that the coefficient errors of a divisor series are correlated.
+KNOWN_B4 = {
+    ("evaluate", "leg", 7): [(1, 4, 7)],
+}
+
+
+def _default_run():
+    return os.environ.get("SERIES_SEED") in (None, "", "20261229") and os.environ.get("SERIES_SCALE") in (None, "", "1")
+
+
 def _b4_rare(tc, st):
+    """In the default run every B4 dominance violation must be one of ``KNOWN_B4`` (exactly; a new one fails the test,
+    verify fix round of 3bii); with another seed or scale the violations must stay rare (``<= max(3, compared / 200)``
+    per function, the review-fix rule) and are printed for examination."""
+    if _default_run():
+        for label, j, A, B in st.get("b4_cases", []):
+            tc.assertIn((j, A, B), KNOWN_B4.get(label, []),
+                        ("B4 dominance violation not in KNOWN_B4", label, j, A, B))
     tc.assertLessEqual(st.get("b4_underclaim", 0), max(3, st.get("compared", 0) // 200), st)
 
 

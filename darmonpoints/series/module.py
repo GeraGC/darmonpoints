@@ -743,7 +743,8 @@ class SeriesModule:
         iterable of ``(point, multiplicity)`` pairs: :meth:`from_divisor`). A series known modulo `t^k` with
         `k <` ``prec`` raises ``PrecisionError``: its coefficients `k, \ldots,` ``prec`` `- 1` are unknown and are
         never taken as zeros. Given coefficients of index `\ge` ``prec`` (dropped) whose known valuation is below
-        the tail bound raise ``ValueError`` (they contradict it). The default tail (WP prompt B2) is an assumption on
+        the tail bound raise ``ValueError`` (they contradict it; the check is on the raw input, before the
+        ``"mer"`` normalisation by the constant term, as the tail bounds the raw data). The default tail (WP prompt B2) is an assumption on
         the series that the caller makes; it is not checked against the coefficients of index `<` ``prec``
         (``"mer"``: :func:`~darmonpoints.series.mer.is_ml_integral` says whether they satisfy the same bound
         `v(F_m) \ge m`); pass ``tail`` explicitly (``None`` = unknown) for series of another kind.
